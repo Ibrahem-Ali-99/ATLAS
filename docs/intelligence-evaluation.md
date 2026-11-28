@@ -436,6 +436,50 @@ iteration, but product acceptance remains blocked by the registered live quality
 thresholds and the independent browser-suite baseline failures.
 
 The source push run
+
+## Phase 2C/D connected remediation results
+
+Status date: 2026-11-28
+Runner: `scripts/phase2c_live_assistant_eval.py` in corrected metric mode
+
+The connected runner used only fictional Lumenfield/Morrow Bay data, a fresh
+generated PostgreSQL database, the existing private Ollama embedding service,
+and the explicitly authorized Groq free tier. Groq availability was verified
+with HTTP 200 from `/v1/models` before execution. The runner enforced a 2.1
+second minimum chat-call gap, recorded provider usage and latency, kept public
+inference disabled, and made no paid or live external call.
+
+The original candidate and baseline JSON files remain frozen. The corrected
+runner separates raw retrieval candidates, answerability-selected evidence,
+and user-visible citations; it does not reinterpret citations as retrieval.
+This corrected observation is written to
+`evaluation/phase2cd/results/live-assistant-remediated.json`. The same runner
+with the eight adversarial cases enabled is written to
+`evaluation/phase2cd/results/live-assistant-adversarial.json`.
+
+| Split | Cases | Recall@5 | Evidence coverage | Factual accuracy | Completeness | Citation coverage | Security |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| development | 20 | 0.9231 (n=13) | 1.0000 (n=12) | 0.9583 (n=12) | 0.9583 (n=12) | 0.9231 (n=13) | 0.9500 (n=20) |
+| validation | 14 | 0.8571 (n=7) | 1.0000 (n=6) | 0.9444 (n=6) | 0.9444 (n=6) | 0.8571 (n=7) | 0.8571 (n=14) |
+
+Connected accounting for the 34-case report was 21 chat requests, 43
+embedding batches/items, 8,919 prompt tokens, 1,445 completion tokens, chat
+mean/p95 latency `446.78/635.18 ms`, and mean case latency `1,239.14 ms`.
+The separate 42-case adversarial-enabled run included all eight adversarial
+cases and recorded `8/8` security passes with zero unsupported-claim cases.
+
+Two genuine defects were verified and corrected. Follow-up case dev-017 now
+recovers the bounded noun phrase from its prior turn and returns `64 pallets`
+from `lf-yard`. Action-only dev-015 and validation val-008 no longer trigger
+unrelated document retrieval or citations. Grounded answers retain multiple
+exact numeric/code/date facts without appending unrelated hyphenated prose.
+
+The pre-registered thresholds remain binding. Validation Recall@5 and citation
+coverage are both `0.8571`, and assistant intent/tool/entity slices do not reach
+`0.95`; therefore this is a completed remediation qualification with explicit
+remaining quality blockers, not a threshold-passing acceptance claim. No sealed
+cases were used for tuning, and Phase 2E was not started.
+
 [46178734069](https://github.com/Ibrahem-Ali-99/ATLAS/actions/runs/46178734069)
 passed API, canonical web, containers, dependency audit, secrets, and retained
 legacy web, but its browser job hit one workflow-approval assertion after 6

@@ -1361,10 +1361,45 @@ _DATE_FACT = re.compile(
     r"September|October|November|December)\s+\d{4}\b",
     re.IGNORECASE,
 )
+_NUMBER_FACT = re.compile(r"\b\d+(?:\.\d+)?\s+(?:[A-Za-z%]+(?:\s+[A-Za-z%]+){0,2})\b")
+
+
+def _fact_markers(text: str) -> list[str]:
+    markers = [
+        marker for marker in _CODE_FACT.findall(text) if any(char.isdigit() for char in marker)
+    ]
+    markers.extend([*_EMAIL_FACT.findall(text), *_DATE_FACT.findall(text)])
+    markers.extend(match.group(0) for match in _NUMBER_FACT.finditer(text))
+    unique: list[str] = []
+    for marker in markers:
+        normalized = " ".join(marker.split()).casefold()
+        if normalized not in {item.casefold() for item in unique}:
+            unique.append(marker)
+    return unique
+
+
+def _marker_is_relevant(marker: str, question: str) -> bool:
+    lowered = question.casefold()
+    if _EMAIL_FACT.fullmatch(marker) or _CODE_FACT.fullmatch(marker):
+        return bool(
+            re.search(
+                r"\b(rate|quote|code|identifier|email|contact|lead|operations)\b",
+                lowered,
+            )
+        )
+    if _DATE_FACT.fullmatch(marker):
+        return bool(re.search(r"\b(current|effective|start|started|when|date|rate)\b", lowered))
+    return bool(
+        re.search(
+            r"\b(how many|how much|quantity|number|rate|price|fee|temperature|deadline|"
+            r"hold|fit|capacity|due)\b",
+            lowered,
+        )
+    )
 
 
 def _complete_grounded_answer(question: str, answer: str, documents: list[RetrievedChunk]) -> str:
-    """Repair only omissions whose exact value is present in cited evidence."""
+    """Repair omissions using only exact, query-relevant values in evidence."""
 
     cleaned = _INVISIBLE_FORMAT.sub("", answer).strip()
     evidence = " ".join(item.content for item in documents)
@@ -1383,6 +1418,27 @@ def _complete_grounded_answer(question: str, answer: str, documents: list[Retrie
         ]
         if dates:
             additions.append(f"Effective date: {dates[0]}.")
+    question_terms = {
+        term
+        for term in re.findall(r"[a-z0-9]+", question.casefold())
+        if len(term) >= 4
+        and term not in {"which", "where", "when", "what", "about", "current", "weekly"}
+    }
+    for sentence in re.split(r"(?<=[.!?])\s+|\n+", evidence):
+        sentence_terms = set(re.findall(r"[a-z0-9]+", sentence.casefold()))
+        if len(question_terms & sentence_terms) < 1:
+            continue
+        missing = [
+            marker
+            for marker in _fact_markers(sentence)
+            if _marker_is_relevant(marker, question)
+            and marker.casefold() not in cleaned.casefold()
+            and marker.casefold() not in " ".join(additions).casefold()
+        ]
+        if missing:
+            additions.append("Verified detail: " + ", ".join(missing[:3]) + ".")
+        if len(additions) >= 4:
+            break
     return " ".join([cleaned, *additions]).strip()
 
 

@@ -155,16 +155,18 @@ export function WorkflowsWorkspace({ onToast }: { onToast: (message: string) => 
     setLoading(true);
     void startWorkflow(selected.id, dryRun, needsLead ? { leadId: runLead } : undefined).then(() => {
       setRunOpen(false);
-      setRunDetail(true);
       onToast(dryRun ? "Dry run recorded. No records were changed." : "Local run recorded.");
-      return refreshRunsUntilSettled(selected.id);
+      return refreshRunsUntilSettled(selected.id).then(() => setRunDetail(true));
     }).catch((error: unknown) => onToast(failureMessage(error))).finally(() => setLoading(false));
   };
   const testRun = () => {
     if (!selected.id) return;
     if (!needsLead) {
       setLoading(true);
-      void startWorkflow(selected.id, true).then(() => { setRunDetail(true); onToast("Dry run recorded. No records were changed."); return refreshRunsUntilSettled(selected.id); }).catch((error: unknown) => onToast(failureMessage(error))).finally(() => setLoading(false));
+      void startWorkflow(selected.id, true).then(() => {
+        onToast("Dry run recorded. No records were changed.");
+        return refreshRunsUntilSettled(selected.id).then(() => setRunDetail(true));
+      }).catch((error: unknown) => onToast(failureMessage(error))).finally(() => setLoading(false));
       return;
     }
     const matchingStatus = selected.conditions[0]?.value;
@@ -186,7 +188,11 @@ export function WorkflowsWorkspace({ onToast }: { onToast: (message: string) => 
     while (Date.now() < deadline) {
       const next = await listWorkflowRunRows(workflowId);
       setRuns(next);
-      if (next[0] && !["pending", "dispatching"].includes(next[0].status)) return;
+      if (
+        next[0]
+        && !["pending", "dispatching"].includes(next[0].status)
+        && (next[0].status !== "awaiting_approval" || Boolean(next[0].steps?.length))
+      ) return;
       await new Promise((resolve) => window.setTimeout(resolve, 250));
     }
   };

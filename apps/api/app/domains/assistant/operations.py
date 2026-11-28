@@ -278,12 +278,18 @@ def leads_for_question(db: Session, organization_id: uuid.UUID, question: str) -
 
 
 def needs_stored_excerpt(question: str) -> bool:
-    """A second clause asks for a stored fact as well as the action."""
+    """A second clause explicitly asks for a stored fact as well as the action."""
 
     text = " ".join(question.split())
-    if len(text) < 40:
-        return False
-    return bool(re.search(r"[.?!]|\b(include|including|before|still|what|when)\b", text, re.I))
+    return bool(
+        re.search(
+            r"\b(include|including|mention|according to|based on|from the|"
+            r"in the (?:record|notes?|document)|what|when|where|which|how many|how much|"
+            r"status|inquiry|note|notes)\b",
+            text,
+            re.I,
+        )
+    )
 
 
 def relates_written_person(question: str) -> bool:

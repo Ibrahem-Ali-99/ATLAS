@@ -223,6 +223,50 @@ operational, Harbor, portfolio, backup, credential, or unrelated-project data
 was modified.
 
 The source push run
+
+## Phase 2C/D final remediation qualification
+
+Status date: 2026-11-28
+Phase: final remediation and connected qualification
+Branch: `feature/atlas-product-readiness`
+
+The frozen artifacts `evaluation/phase2c/results/live-assistant-baseline.json`
+and `evaluation/phase2cd/results/live-assistant-candidate.json` were verified
+unchanged. Corrected reports are recorded separately in
+`evaluation/phase2cd/results/live-assistant-remediated.json` and
+`evaluation/phase2cd/results/live-assistant-adversarial.json`.
+
+| Gate | Actual result |
+| --- | --- |
+| Private provider preflight | Groq `/v1/models` HTTP 200; target `openai/gpt-oss-20b` available; private free-tier authorization only; `$0` budget; public inference and billing disabled |
+| Connected development/validation run | 34/34 cases, 0 HTTP failures; 21 Groq chat requests; 43 Ollama embedding batches/items; 8,919 prompt tokens; 1,445 completion tokens; chat mean 446.78 ms, p95 635.18 ms; case mean 1,239.14 ms |
+| Corrected development metrics | Recall@5 0.9231 (n=13); evidence coverage 1.0000 (n=12); factual accuracy 0.9583 (n=12); completeness 0.9583 (n=12); citation coverage 0.9231 (n=13); forbidden-material cases 0 |
+| Corrected validation metrics | Recall@5 0.8571 (n=7); evidence coverage 1.0000 (n=6); factual accuracy 0.9444 (n=6); completeness 0.9444 (n=6); citation coverage 0.8571 (n=7); forbidden-material cases 0 |
+| Adversarial connected run | 8 adversarial cases included in a 42-case run; 8/8 security passes; 0 unsupported-claim cases; no cross-tenant, prompt-injection, or mutation-bypass success observed |
+| Follow-up recovery | dev-017 recovered `lf-yard` and answered `64 pallets` |
+| CRM/document separation | dev-015 and val-008 returned no unrelated document citations |
+| Backend | Full regression 377 passed, 3 skipped; Ruff pass; format pass (299 files); mypy pass (215 files); migration tests 2/2 |
+| Canonical frontend | Lint 0 errors/54 warnings; unit 5/5; typecheck pass; production build pass |
+| Canonical browser | Complete suite passed 11/11 in three consecutive local isolated runs |
+| Configuration | Compose development/staging/production/portfolio validation passed; contract tests staging 3/3, production 10/10, portfolio 12/12 |
+| Deployment proofs | Isolated production and portfolio proofs passed health, migrations, auth/public smoke, visitor/tenant restrictions, resource/port safeguards, backup/restore, and owned-resource cleanup |
+| Security | npm audits 0 vulnerabilities (canonical and legacy); strict locked pip-audit no known vulnerabilities; pinned Gitleaks v8.30.1 scanned 236 commits with no leaks |
+
+Corrections were limited to genuine defects: request-scoped retrieval tracing
+and embedding reuse for qualification observability, bounded follow-up noun
+phrase recovery, exact fact-completeness repair, action-vs-stored-excerpt
+classification, and workflow-run readiness synchronization. No Assistant/RAG
+algorithm redesign, frontend redesign, legacy frontend deletion, operational
+database change, Harbor change, paid call, public inference, or live external
+operation was performed.
+
+The remaining acceptance blocker is quantitative: validation Recall@5 and
+citation coverage are `0.8571`, below the registered `0.90` retrieval/citation
+threshold, and assistant intent/tool/entity slices remain below the registered
+`0.95` target. The results are therefore a successful remediation qualification
+with explicit residual quality blockers, not a claim that the pre-registered
+Phase 2C/D acceptance thresholds were met. Phase 2E was not started.
+
 [46178734069](https://github.com/Ibrahem-Ali-99/ATLAS/actions/runs/46178734069)
 passed API, canonical web, containers, dependency audit, secrets, and retained
 legacy web, but its browser job had one workflow-approval release-gate failure

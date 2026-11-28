@@ -100,7 +100,9 @@ def search_chunks(
     query = query_text.strip()
     if len(query) < 2:
         return []
-    vector = embedder.embed([query])[0]
+    from app.domains.knowledge.trace import embed_query, record_retrieval
+
+    vector = embed_query(embedder, query)
     custom = getattr(embedder, "settings", None)
     settings = custom if isinstance(custom, Settings) else get_settings()
     lock_embedding_index(db, organization_id, shared=True)
@@ -159,12 +161,25 @@ def search_chunks(
             if candidate.chunk.id in strict_ids:
                 candidate.lexical_strict = True
                 candidate.lexical = True
+    raw_ranked = sorted(
+        fused.values(), key=lambda item: _hybrid_rank(item, query_terms), reverse=True
+    )
     if pipeline == "answerable":
         evidence = _answerable(query, fused, query_terms, limit)
     else:
         evidence = _select_evidence(
             fused, pipeline, query_terms, settings.rag_vector_only_max_distance
         )
+    record_retrieval(
+        query=query,
+        pipeline=pipeline,
+        raw_candidates=[
+            {"chunk_id": str(item.chunk.id), "title": item.title} for item in raw_ranked[:20]
+        ],
+        selected_evidence=[
+            {"chunk_id": str(item.chunk.id), "title": item.title} for item in evidence[:limit]
+        ],
+    )
     from app.domains.observability.tracing import record_operation
 
     record_operation(

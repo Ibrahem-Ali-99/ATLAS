@@ -33,6 +33,7 @@ from app.domains.assistant.tools import ToolContext, ToolOutcome, execute_tool, 
 from app.domains.identity.models import MembershipRole
 from app.domains.identity.service import get_membership
 from app.domains.knowledge.retrieval import RetrievedChunk
+from app.domains.knowledge.trace import embedding_cache_scope
 from app.integrations.language import ChatClient, EmbeddingClient, ModelToolResult
 
 MAX_ROUNDS = 3
@@ -102,22 +103,23 @@ def orchestrate_turn(
                 and not decision.direct
                 and not decision.tools
             )
-        if needs_model_plan and chat is not None:
-            try:
-                plan = _run_model(db, execution, context, chat, question, history, summary)
-            except AppError as exc:
-                if exc.code not in {
-                    "llm_failed",
-                    "llm_unavailable",
-                    "llm_unconfigured",
-                    "llm_unauthorized",
-                    "llm_timeout",
-                    "llm_rate_limited",
-                }:
-                    raise
+        with embedding_cache_scope():
+            if needs_model_plan and chat is not None:
+                try:
+                    plan = _run_model(db, execution, context, chat, question, history, summary)
+                except AppError as exc:
+                    if exc.code not in {
+                        "llm_failed",
+                        "llm_unavailable",
+                        "llm_unconfigured",
+                        "llm_unauthorized",
+                        "llm_timeout",
+                        "llm_rate_limited",
+                    }:
+                        raise
+                    plan = _run_local(db, execution, context, question, history, summary)
+            else:
                 plan = _run_local(db, execution, context, question, history, summary)
-        else:
-            plan = _run_local(db, execution, context, question, history, summary)
     except AppError as exc:
         executions.fail_execution(db, execution.id, exc.code, exc.message)
         if exc.code.startswith("embedding_") or exc.code.startswith("llm_"):
@@ -352,15 +354,23 @@ def _fill_knowledge(
     query = rewrite_question(question, history, [])[:500]
     if len(query.strip()) < 2:
         return outcomes
-    refreshed = [
-        *outcomes,
-        _run_one(db, execution, context, "search_knowledge", {"query": query}),
-    ]
-    if any(outcome.documents for outcome in refreshed):
-        return refreshed
+    queries = [query]
+    prior = next((text for role, text in reversed(history) if role == "user" and text.strip()), "")
+    if prior and prior.strip() not in queries:
+        queries.append(prior.strip()[:500])
     anchor = _history_anchor(history)
-    if anchor and anchor != query:
-        refreshed.append(_run_one(db, execution, context, "search_knowledge", {"query": anchor}))
+    if anchor and anchor not in queries:
+        queries.append(anchor)
+        anchor_terms = anchor.split()
+        if len(anchor_terms) > 2:
+            narrowed_anchor = " ".join(anchor_terms[-2:])
+            if narrowed_anchor not in queries:
+                queries.append(narrowed_anchor)
+    refreshed = list(outcomes)
+    for candidate in queries:
+        refreshed.append(_run_one(db, execution, context, "search_knowledge", {"query": candidate}))
+        if any(outcome.documents for outcome in refreshed):
+            break
     return refreshed
 
 
