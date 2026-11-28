@@ -359,4 +359,10 @@ The final repository CI run for the recorded baseline was
 [46171960343](https://github.com/Ibrahem-Ali-99/ATLAS/actions/runs/46171960343)
 on the consolidated feature commit; all seven jobs passed, including API,
 canonical web, browser, containers, dependency audit, secrets, and retained
-legacy web.
+legacy web. A later documentation-only run
+[46172269702](https://github.com/Ibrahem-Ali-99/ATLAS/actions/runs/46172269702)
+passed API, canonical web, containers, dependency audit, secrets, and retained
+legacy web, but its browser job had one workflow-approval UI timeout after 6
+tests passed; 4 later tests were not run. No source or application behavior
+changed between the two runs, and the GitHub connector could not rerun the
+failed job because the integration lacks Actions write permission.

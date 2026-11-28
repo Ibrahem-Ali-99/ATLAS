@@ -219,6 +219,7 @@ and was dropped after the run.
 | Assistant/RAG algorithm changes | None, as required |
 | Operational data preservation | Pass: operational, Harbor, portfolio, backup, credential, and unrelated-project data preserved |
 | GitHub CI | Pass: run [46171960343](https://github.com/Ibrahem-Ali-99/ATLAS/actions/runs/46171960343); all 7 jobs passed, including secrets and dependency audit |
+| Latest docs-only CI observation | Browser job failed once on [46172269702](https://github.com/Ibrahem-Ali-99/ATLAS/actions/runs/46172269702): 6 passed, 1 workflow-approval UI timeout, 4 not run; all other jobs passed |
 
 The genuine live failures are recorded rather than masked: some evidence-backed
 questions received clarification or generic answers, multi-fact answers were
