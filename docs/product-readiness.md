@@ -145,10 +145,10 @@ The connected retrieval-only artifact is
 `evaluation/phase2b/results/ollama-embedding-baseline.json`: 20 cases total
 (13 development, 7 validation), genuine Ollama `nomic-embed-text:v1.5`, 768
 dimensions, HTTP 200, and 0 chat/paid/public calls. Single-query results were
-development Recall@5 `0.9615`, MRR `0.9231`; validation Recall@5 `1.0000`,
-MRR `0.8571`. Fragment fusion retained recall but reduced development MRR to
-`0.8269`, so it remains an explicit experiment rather than a default release
-behavior.
+development Recall@5 `0.9615`, MRR `0.9231`, nDCG@5 `0.9073`; validation
+Recall@5 `1.0000`, MRR `0.8571`, nDCG@5 `0.8946`. Fragment fusion retained
+recall but reduced development MRR to `0.8269` and nDCG@5 to `0.8488`, so it
+remains an explicit experiment rather than a default release behavior.
 
 The migration test passed on the disposable migration database, and the
 repository Alembic head is `20261128_0058`. The complete Phase 2B qualification
@@ -163,7 +163,7 @@ results are:
 | Canonical frontend | Pass: lint 0 errors/54 warnings, unit 5 passed, typecheck pass, production build pass |
 | Canonical Playwright | Pass: 11 passed |
 | Configuration contracts | Pass: staging 3, production 10, portfolio 12; local development exercised by the canonical backend/frontend gates |
-| Connected retrieval baseline | Pass: Ollama `nomic-embed-text:v1.5`, HTTP 200, 768 dimensions, 20 retrieval-only cases; 0 chat, paid, or public calls |
+| Connected retrieval baseline | Pass: Ollama `nomic-embed-text:v1.5`, HTTP 200, 768 dimensions, 20 retrieval-only cases; development Recall@5/MRR/nDCG@5 `0.9615/0.9231/0.9073`, validation `1.0000/0.8571/0.8946`; batch embedding latency `2603.4 ms`; 0 chat, paid, or public calls |
 | Isolated deployment proof | Pass: production and portfolio proofs completed with owned-resource cleanup; production smoke empty, portfolio smoke empty and Harbor restored |
 | Security | Pass: npm audit 0 vulnerabilities, strict locked pip-audit no known vulnerabilities, Gitleaks no leaks across 223 commits |
 | GitHub CI | Pass: run [46165453340](https://github.com/Ibrahem-Ali-99/ATLAS/actions/runs/46165453340), all 6 jobs passed, including API, canonical web, browser, containers, dependency-audit, secrets, and legacy-web |

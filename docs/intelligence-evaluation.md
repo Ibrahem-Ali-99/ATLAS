@@ -280,12 +280,14 @@ embeddings over HTTP 200. The run covered 13 development and 7 validation
 cases, with no chat calls, paid-provider calls, public inference, or database
 writes.
 
-| Split | Cases | Single-query Recall@5 | Single-query MRR | Decomposed Recall@5 | Decomposed MRR |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| development | 13 | 0.9615 | 0.9231 | 0.9615 | 0.8269 |
-| validation | 7 | 1.0000 | 0.8571 | 1.0000 | 0.8571 |
+| Split | Cases | Single Recall@5 | Single MRR | Single nDCG@5 | Decomposed Recall@5 | Decomposed MRR | Decomposed nDCG@5 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| development | 13 | 0.9615 | 0.9231 | 0.9073 | 0.9615 | 0.8269 | 0.8488 |
+| validation | 7 | 1.0000 | 0.8571 | 0.8946 | 1.0000 | 0.8571 | 0.8946 |
 
 The result supports the connected embedding path and supports keeping the
 existing default ranker while the decomposition experiment remains available
 for a later validation-led iteration. Generation remains separately blocked
-pending explicit provider authorization and budget.
+pending explicit provider authorization and budget. The recorded batch embedding
+latency was `2603.4 ms`; a production retrieval p95 was not inferred from this
+small fixture run.

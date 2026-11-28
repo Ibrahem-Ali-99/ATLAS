@@ -40,6 +40,16 @@ def _rank_ids(
     return [item.evidence_id for item, _ in ranked]
 
 
+def _ndcg_at_5(ranked_ids: list[str], expected_ids: set[str]) -> float:
+    dcg = sum(
+        1 / math.log2(index + 2)
+        for index, evidence_id in enumerate(ranked_ids[:5])
+        if evidence_id in expected_ids
+    )
+    ideal = sum(1 / math.log2(index + 2) for index in range(min(5, len(expected_ids))))
+    return dcg / ideal if ideal else 0.0
+
+
 def main() -> None:
     workspace = build_fixture_workspace()
     evidence = [item for item in workspace.evidence if item.tenant_id == "lumenfield"]
@@ -119,10 +129,12 @@ def main() -> None:
                 "retrieved_evidence": ranked_ids,
                 "recall_at_5": len(found) / len(expected),
                 "mrr": 1 / first if first is not None else 0.0,
+                "ndcg_at_5": _ndcg_at_5(ranked_ids, expected),
                 "evidence_coverage": len(found) / len(expected),
                 "decomposed_retrieved_evidence": fused_ids,
                 "decomposed_recall_at_5": len(fused_found) / len(expected),
                 "decomposed_mrr": 1 / fused_first if fused_first is not None else 0.0,
+                "decomposed_ndcg_at_5": _ndcg_at_5(fused_ids, expected),
                 "decomposed_evidence_coverage": len(fused_found) / len(expected),
             }
         )
@@ -133,6 +145,7 @@ def main() -> None:
             "cases": len(rows),
             "recall_at_5": sum(float(row["recall_at_5"]) for row in rows) / len(rows),
             "mrr": sum(float(row["mrr"]) for row in rows) / len(rows),
+            "ndcg_at_5": sum(float(row["ndcg_at_5"]) for row in rows) / len(rows),
             "evidence_coverage": sum(float(row["evidence_coverage"]) for row in rows)
             / len(rows),
             "decomposed_recall_at_5": sum(
@@ -140,6 +153,10 @@ def main() -> None:
             )
             / len(rows),
             "decomposed_mrr": sum(float(row["decomposed_mrr"]) for row in rows)
+            / len(rows),
+            "decomposed_ndcg_at_5": sum(
+                float(row["decomposed_ndcg_at_5"]) for row in rows
+            )
             / len(rows),
             "decomposed_evidence_coverage": sum(
                 float(row["decomposed_evidence_coverage"]) for row in rows

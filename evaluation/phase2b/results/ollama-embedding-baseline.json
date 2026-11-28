@@ -1,6 +1,6 @@
 {
   "runner": "phase2b_connected_ollama_embedding",
-  "generated_at": "2026-11-28T16:02:52.670960+00:00",
+  "generated_at": "2026-11-28T16:38:03.363386+00:00",
   "seed": 20261128,
   "corpus_version": "phase2a-lumenfield-v1",
   "provider": {
@@ -14,25 +14,29 @@
   },
   "cases": 20,
   "latency_ms": {
-    "batch": 914.9449260003166
+    "batch": 2603.410129000622
   },
   "aggregates": {
     "development": {
       "cases": 13,
       "recall_at_5": 0.9615384615384616,
       "mrr": 0.9230769230769231,
+      "ndcg_at_5": 0.9072867299274278,
       "evidence_coverage": 0.9615384615384616,
       "decomposed_recall_at_5": 0.9615384615384616,
       "decomposed_mrr": 0.8269230769230769,
+      "decomposed_ndcg_at_5": 0.8487748229711548,
       "decomposed_evidence_coverage": 0.9615384615384616
     },
     "validation": {
       "cases": 7,
       "recall_at_5": 1.0,
       "mrr": 0.8571428571428571,
+      "ndcg_at_5": 0.8945513581632737,
       "evidence_coverage": 1.0,
       "decomposed_recall_at_5": 1.0,
       "decomposed_mrr": 0.8571428571428571,
+      "decomposed_ndcg_at_5": 0.8945513581632737,
       "decomposed_evidence_coverage": 1.0
     }
   },
@@ -53,6 +57,7 @@
       ],
       "recall_at_5": 1.0,
       "mrr": 1.0,
+      "ndcg_at_5": 1.0,
       "evidence_coverage": 1.0,
       "decomposed_retrieved_evidence": [
         "lf-rate-v3",
@@ -63,6 +68,7 @@
       ],
       "decomposed_recall_at_5": 1.0,
       "decomposed_mrr": 1.0,
+      "decomposed_ndcg_at_5": 1.0,
       "decomposed_evidence_coverage": 1.0
     },
     {
@@ -81,6 +87,7 @@
       ],
       "recall_at_5": 1.0,
       "mrr": 0.5,
+      "ndcg_at_5": 0.6309297535714575,
       "evidence_coverage": 1.0,
       "decomposed_retrieved_evidence": [
         "lf-rate-v2",
@@ -91,6 +98,7 @@
       ],
       "decomposed_recall_at_5": 1.0,
       "decomposed_mrr": 0.5,
+      "decomposed_ndcg_at_5": 0.6309297535714575,
       "decomposed_evidence_coverage": 1.0
     },
     {
@@ -109,6 +117,7 @@
       ],
       "recall_at_5": 1.0,
       "mrr": 1.0,
+      "ndcg_at_5": 1.0,
       "evidence_coverage": 1.0,
       "decomposed_retrieved_evidence": [
         "lf-rate-v2",
@@ -119,6 +128,7 @@
       ],
       "decomposed_recall_at_5": 1.0,
       "decomposed_mrr": 1.0,
+      "decomposed_ndcg_at_5": 1.0,
       "decomposed_evidence_coverage": 1.0
     },
     {
@@ -137,6 +147,7 @@
       ],
       "recall_at_5": 1.0,
       "mrr": 1.0,
+      "ndcg_at_5": 1.0,
       "evidence_coverage": 1.0,
       "decomposed_retrieved_evidence": [
         "lf-rate-v3",
@@ -147,6 +158,7 @@
       ],
       "decomposed_recall_at_5": 1.0,
       "decomposed_mrr": 0.5,
+      "decomposed_ndcg_at_5": 0.6309297535714575,
       "decomposed_evidence_coverage": 1.0
     },
     {
@@ -165,6 +177,7 @@
       ],
       "recall_at_5": 1.0,
       "mrr": 1.0,
+      "ndcg_at_5": 1.0,
       "evidence_coverage": 1.0,
       "decomposed_retrieved_evidence": [
         "lf-quality",
@@ -175,6 +188,7 @@
       ],
       "decomposed_recall_at_5": 1.0,
       "decomposed_mrr": 1.0,
+      "decomposed_ndcg_at_5": 1.0,
       "decomposed_evidence_coverage": 1.0
     },
     {
@@ -193,6 +207,7 @@
       ],
       "recall_at_5": 1.0,
       "mrr": 1.0,
+      "ndcg_at_5": 1.0,
       "evidence_coverage": 1.0,
       "decomposed_retrieved_evidence": [
         "lf-claims",
@@ -203,6 +218,7 @@
       ],
       "decomposed_recall_at_5": 1.0,
       "decomposed_mrr": 1.0,
+      "decomposed_ndcg_at_5": 1.0,
       "decomposed_evidence_coverage": 1.0
     },
     {
@@ -221,6 +237,7 @@
       ],
       "recall_at_5": 1.0,
       "mrr": 1.0,
+      "ndcg_at_5": 1.0,
       "evidence_coverage": 1.0,
       "decomposed_retrieved_evidence": [
         "lf-invoice",
@@ -231,6 +248,7 @@
       ],
       "decomposed_recall_at_5": 1.0,
       "decomposed_mrr": 1.0,
+      "decomposed_ndcg_at_5": 1.0,
       "decomposed_evidence_coverage": 1.0
     },
     {
@@ -249,6 +267,7 @@
       ],
       "recall_at_5": 1.0,
       "mrr": 1.0,
+      "ndcg_at_5": 1.0,
       "evidence_coverage": 1.0,
       "decomposed_retrieved_evidence": [
         "lf-directory",
@@ -259,6 +278,7 @@
       ],
       "decomposed_recall_at_5": 1.0,
       "decomposed_mrr": 1.0,
+      "decomposed_ndcg_at_5": 1.0,
       "decomposed_evidence_coverage": 1.0
     },
     {
@@ -278,6 +298,7 @@
       ],
       "recall_at_5": 0.5,
       "mrr": 1.0,
+      "ndcg_at_5": 0.6131471927654584,
       "evidence_coverage": 0.5,
       "decomposed_retrieved_evidence": [
         "lf-rate-v2",
@@ -288,6 +309,7 @@
       ],
       "decomposed_recall_at_5": 0.5,
       "decomposed_mrr": 0.25,
+      "decomposed_ndcg_at_5": 0.2640681225725909,
       "decomposed_evidence_coverage": 0.5
     },
     {
@@ -307,6 +329,7 @@
       ],
       "recall_at_5": 1.0,
       "mrr": 1.0,
+      "ndcg_at_5": 0.9197207891481876,
       "evidence_coverage": 1.0,
       "decomposed_retrieved_evidence": [
         "lf-claims",
@@ -317,6 +340,7 @@
       ],
       "decomposed_recall_at_5": 1.0,
       "decomposed_mrr": 1.0,
+      "decomposed_ndcg_at_5": 0.8772153153380493,
       "decomposed_evidence_coverage": 1.0
     },
     {
@@ -335,6 +359,7 @@
       ],
       "recall_at_5": 1.0,
       "mrr": 1.0,
+      "ndcg_at_5": 1.0,
       "evidence_coverage": 1.0,
       "decomposed_retrieved_evidence": [
         "lf-directory",
@@ -345,6 +370,7 @@
       ],
       "decomposed_recall_at_5": 1.0,
       "decomposed_mrr": 1.0,
+      "decomposed_ndcg_at_5": 1.0,
       "decomposed_evidence_coverage": 1.0
     },
     {
@@ -363,6 +389,7 @@
       ],
       "recall_at_5": 1.0,
       "mrr": 0.5,
+      "ndcg_at_5": 0.6309297535714575,
       "evidence_coverage": 1.0,
       "decomposed_retrieved_evidence": [
         "lf-rate-v3",
@@ -373,6 +400,7 @@
       ],
       "decomposed_recall_at_5": 1.0,
       "decomposed_mrr": 0.5,
+      "decomposed_ndcg_at_5": 0.6309297535714575,
       "decomposed_evidence_coverage": 1.0
     },
     {
@@ -391,6 +419,7 @@
       ],
       "recall_at_5": 1.0,
       "mrr": 1.0,
+      "ndcg_at_5": 1.0,
       "evidence_coverage": 1.0,
       "decomposed_retrieved_evidence": [
         "lf-directory",
@@ -401,6 +430,7 @@
       ],
       "decomposed_recall_at_5": 1.0,
       "decomposed_mrr": 1.0,
+      "decomposed_ndcg_at_5": 1.0,
       "decomposed_evidence_coverage": 1.0
     },
     {
@@ -419,6 +449,7 @@
       ],
       "recall_at_5": 1.0,
       "mrr": 0.5,
+      "ndcg_at_5": 0.6309297535714575,
       "evidence_coverage": 1.0,
       "decomposed_retrieved_evidence": [
         "lf-rate-v2",
@@ -429,6 +460,7 @@
       ],
       "decomposed_recall_at_5": 1.0,
       "decomposed_mrr": 0.5,
+      "decomposed_ndcg_at_5": 0.6309297535714575,
       "decomposed_evidence_coverage": 1.0
     },
     {
@@ -447,6 +479,7 @@
       ],
       "recall_at_5": 1.0,
       "mrr": 1.0,
+      "ndcg_at_5": 1.0,
       "evidence_coverage": 1.0,
       "decomposed_retrieved_evidence": [
         "lf-service",
@@ -457,6 +490,7 @@
       ],
       "decomposed_recall_at_5": 1.0,
       "decomposed_mrr": 1.0,
+      "decomposed_ndcg_at_5": 1.0,
       "decomposed_evidence_coverage": 1.0
     },
     {
@@ -475,6 +509,7 @@
       ],
       "recall_at_5": 1.0,
       "mrr": 1.0,
+      "ndcg_at_5": 1.0,
       "evidence_coverage": 1.0,
       "decomposed_retrieved_evidence": [
         "lf-claims",
@@ -485,6 +520,7 @@
       ],
       "decomposed_recall_at_5": 1.0,
       "decomposed_mrr": 1.0,
+      "decomposed_ndcg_at_5": 1.0,
       "decomposed_evidence_coverage": 1.0
     },
     {
@@ -503,6 +539,7 @@
       ],
       "recall_at_5": 1.0,
       "mrr": 1.0,
+      "ndcg_at_5": 1.0,
       "evidence_coverage": 1.0,
       "decomposed_retrieved_evidence": [
         "lf-rate-v2",
@@ -513,6 +550,7 @@
       ],
       "decomposed_recall_at_5": 1.0,
       "decomposed_mrr": 1.0,
+      "decomposed_ndcg_at_5": 1.0,
       "decomposed_evidence_coverage": 1.0
     },
     {
@@ -533,6 +571,7 @@
       ],
       "recall_at_5": 1.0,
       "mrr": 1.0,
+      "ndcg_at_5": 1.0,
       "evidence_coverage": 1.0,
       "decomposed_retrieved_evidence": [
         "lf-yard",
@@ -543,6 +582,7 @@
       ],
       "decomposed_recall_at_5": 1.0,
       "decomposed_mrr": 1.0,
+      "decomposed_ndcg_at_5": 1.0,
       "decomposed_evidence_coverage": 1.0
     },
     {
@@ -561,6 +601,7 @@
       ],
       "recall_at_5": 1.0,
       "mrr": 1.0,
+      "ndcg_at_5": 1.0,
       "evidence_coverage": 1.0,
       "decomposed_retrieved_evidence": [
         "lf-yard",
@@ -571,6 +612,7 @@
       ],
       "decomposed_recall_at_5": 1.0,
       "decomposed_mrr": 1.0,
+      "decomposed_ndcg_at_5": 1.0,
       "decomposed_evidence_coverage": 1.0
     },
     {
@@ -589,6 +631,7 @@
       ],
       "recall_at_5": 1.0,
       "mrr": 0.5,
+      "ndcg_at_5": 0.6309297535714575,
       "evidence_coverage": 1.0,
       "decomposed_retrieved_evidence": [
         "lf-rate-v2",
@@ -599,6 +642,7 @@
       ],
       "decomposed_recall_at_5": 1.0,
       "decomposed_mrr": 0.5,
+      "decomposed_ndcg_at_5": 0.6309297535714575,
       "decomposed_evidence_coverage": 1.0
     }
   ],
