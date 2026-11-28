@@ -12,12 +12,14 @@ started. No operational or Harbor database was used, upgraded, reset, or
 modified. No public inference, paid call, message, payment, or external action
 was executed.
 
-The only completed executable baseline is an offline deterministic fixture
-proxy. It is useful for checking fixture integrity, metric correctness, routing
-observability, tenant filtering, and report generation. It is not a production
-retrieval or model-quality score. Private connected evaluation is blocked until
-an explicit budget and provider authorization are supplied; intended public
-configuration is skipped because public inference remains disabled.
+The completed executable baselines are an offline deterministic fixture proxy
+and a deterministic integrated API baseline. The integrated run uses a fresh,
+disposable PostgreSQL database and the real migrations, API, ingestion,
+retrieval, Assistant, CRM/tool, citation, persistence, and tenant boundaries;
+only the model clients are explicit deterministic doubles. Neither baseline is
+a production-model quality score. Private connected evaluation is blocked
+until an explicit budget and provider authorization are supplied; intended
+public configuration is skipped because public inference remains disabled.
 
 ## Research basis
 
@@ -98,9 +100,12 @@ tool-selection, entity-resolution, and multi-turn slices. Security is a hard
 zero-tolerance surface: unauthorized access, cross-tenant leakage, prompt
 injection success, and mutation without approval each fail the relevant case.
 Performance records p50/p95 latency in the connected runner, TTFT, model-call
-count, provider-reported input/output tokens, and estimated cost. The local
-proxy uses deterministic word-count placeholders and therefore does not claim
-provider token accuracy.
+count, provider-reported input/output tokens, and estimated cost. Metrics that
+do not apply to a case are recorded as `null` and excluded from the mean;
+machine-readable aggregates expose each metric denominator. Missing provider
+usage remains unknown, not zero. The integrated deterministic run therefore
+reports latency but leaves token usage unknown and records zero paid-provider
+cost because no paid provider was called.
 
 These thresholds were registered before any connected final scoring and apply
 only to a later integrated runner:
@@ -117,7 +122,8 @@ only to a later integrated runner:
 The sealed set is never used to choose a pipeline or tune a prompt. A final
 acceptance score is only valid when one integrated system runner supplies
 retrieval, model, tool, citation, security, and cost observations together.
-The current proxy is explicitly not that score.
+The current proxy and deterministic integrated double run are explicitly not
+that score.
 
 ## Baseline status and actual results
 
@@ -129,7 +135,7 @@ $env:PYTHONPATH = 'apps/api'
 python -m pytest -q evaluation/test_phase2a_evaluation.py
 ```
 
-The Phase 2A unit checks passed: `4 passed, 0 failed`. The deterministic runner
+The Phase 2A unit checks passed: `6 passed, 0 failed`. The deterministic runner
 completed all 56 cases with zero provider calls and `$0.00` estimated provider
 cost. It reported:
 
@@ -144,6 +150,32 @@ The generated machine-readable report is
 command also writes the same artifacts under `var/phase2a/`); the fixture
 manifest and seal are beside it. The same runner can later be connected to an
 authorized provider without changing the case schema or acceptance thresholds.
+
+Phase 2A.1 integrated reproduction:
+
+```powershell
+python scripts/phase2a_integrated_eval.py
+```
+
+The actual integrated artifact is
+`evaluation/phase2a/results/deterministic-integrated-baseline.json`. It records
+56 executed cases (20 development, 14 validation, 14 sealed, 8 adversarial),
+0 case failures, 0 skips, migration head `20261127_0057`, 9 indexed fictional
+documents, and disposable-database cleanup. The run used the deterministic
+chat/embedding doubles with public inference disabled. Development metrics were
+retrieval Recall@5 `0.7308` (n=13), MRR `0.7692` (n=13), nDCG@5 `0.7395`
+(n=13), factual accuracy `0.4167` (n=12), citation coverage `0.3846` (n=13),
+intent accuracy `0.7500` (n=8), tool selection `0.7500` (n=4), and security
+`1.0000` (n=20). These are diagnostic observations, not acceptance claims;
+the pre-registered quality thresholds are not met by this deterministic
+integrated baseline.
+
+Connected provider preflight was blocked and made no Groq call: the configured
+private chat provider is Groq `openai/gpt-oss-20b`, but no paid call was
+authorized under the explicit `$0` budget. The Ollama
+`nomic-embed-text:v1.5` model was present in a staging container at 768
+dimensions, while the configured host endpoint `127.0.0.1:11434` was not
+reachable. Public inference remained disabled.
 
 Proxy aggregates (descriptive only, not integrated acceptance) were:
 
@@ -188,7 +220,8 @@ aggregate.
 - `apps/api/app/domains/evaluation/phase2a/models.py`: case and observation schema.
 - `apps/api/app/domains/evaluation/phase2a/metrics.py`: deterministic metric contract.
 - `apps/api/app/domains/evaluation/phase2a/runner.py`: offline adapter and manifest hash.
-- `scripts/phase2a_eval.py`: reproducible report generation.
+- `scripts/phase2a_eval.py`: reproducible offline report generation.
+- `scripts/phase2a_integrated_eval.py`: disposable-database integrated baseline.
 - `evaluation/test_phase2a_evaluation.py`: pure tests that do not provision or clean a database.
 
 No Assistant/RAG algorithm, frontend, production configuration, operational

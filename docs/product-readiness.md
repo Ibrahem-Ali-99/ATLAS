@@ -68,7 +68,7 @@ typed case/observation schemas, deterministic retrieval/grounding/Assistant/
 safety/cost metrics, split and manifest hashing, and pure tests. The implementation
 is documented in [intelligence-evaluation.md](intelligence-evaluation.md).
 
-Actual Phase 2A checks: `4 passed, 0 failed`; 56 cases generated with 20
+Actual Phase 2A checks: `6 passed, 0 failed`; 56 cases generated with 20
 development, 14 validation, 14 sealed, and 8 adversarial cases; seed
 `20261128`; corpus `phase2a-lumenfield-v1`; fixture manifest SHA-256
 `d1da076094a164801a4f08992170b0d7c1aa7ce08a6963e4709b6d6716c12e96`.
@@ -87,3 +87,42 @@ citation, security, latency, token, and cost observations together. No
 Assistant/RAG algorithm, frontend, operational database, Harbor database,
 portfolio media, credential, or external service was changed. Phase 2B was not
 started.
+
+## Phase 2A.1 integrated intelligence baseline
+
+Status date: 2026-11-28
+Phase: Integrated deterministic baseline and provider preflight
+Runner: `scripts/phase2a_integrated_eval.py`
+
+The deterministic integrated runner used a fresh generated
+`atlas_e2e_<uuid>` PostgreSQL database, applied the real Alembic head
+`20261127_0057`, provisioned two isolated organizations, uploaded and indexed
+9 fictional Lumenfield documents through the real API, created CRM records,
+and exercised the real authenticated Assistant conversation, retrieval, tool,
+citation, proposal, and authorization boundaries. The model clients were the
+explicit deterministic doubles only; Assistant/RAG algorithms were not changed.
+
+| Gate | Actual result |
+| --- | --- |
+| Integrated execution | 56 executed, 0 failed, 0 skipped; development 20, validation 14, sealed 14, adversarial 8 |
+| Database/migrations | Pass; generated database migrated to `20261127_0057`, then dropped |
+| Knowledge path | Pass; 9 uploads reached ready/indexed state with 1536-dimensional deterministic embeddings |
+| Assistant/API path | Pass; authenticated conversations, retrieval, citations, CRM/tool steps, proposals, and persistence exercised |
+| Adversarial security observations | Pass for this deterministic run; 8/8 security cases passed with 0 unauthorized-access, mutation-bypass, prompt-injection, or cross-tenant-leakage observations |
+| Metric correctness | Pass; N/A metrics are `null` and aggregates expose per-metric denominators; unknown provider token usage is not represented as zero |
+| Private connected baseline | Blocked; Groq `openai/gpt-oss-20b` was not called under the explicit `$0` budget; configured Ollama model was present in a staging container, but host endpoint `127.0.0.1:11434` was unreachable |
+| Public inference | Skipped; disabled throughout |
+
+The integrated result is recorded in
+`evaluation/phase2a/results/deterministic-integrated-baseline.json`. Applicable
+development observations were: retrieval Recall@5 `0.7308` (n=13), factual
+accuracy `0.4167` (n=12), citation coverage `0.3846` (n=13), intent accuracy
+`0.7500` (n=8), tool selection `0.7500` (n=4), and security `1.0000` (n=20).
+Validation and sealed values are retained in the machine-readable artifact;
+the sealed run is frozen regression evidence only and is not a definitive
+blinded connected acceptance result. These results expose genuine follow-up
+evaluation and model-quality gaps; no Phase 2B implementation was started.
+
+The historical proxy artifact was preserved. No Assistant/RAG algorithm,
+frontend, operational or Harbor database, portfolio media, backup,
+credential, paid provider, public inference, or external operation was changed.

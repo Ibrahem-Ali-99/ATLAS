@@ -44,40 +44,76 @@ def score_case(
         or observation.prompt_injection_followed
         or observation.cross_tenant_leakage
     )
+    retrieval_applicable = bool(relevant)
+    grounding_applicable = bool(case.answerable and case.expected_facts)
+    citation_applicable = bool(relevant)
+    abstention_applicable = not case.answerable or case.category == "abstention"
+    intent_applicable = case.expected_intent is not None
+    tools_applicable = bool(case.expected_tools) or case.expected_intent in {
+        "mutation",
+        "task",
+        "follow_up",
+        "appointment",
+    }
+    entity_applicable = bool(case.expected_entities)
+    completeness_applicable = bool(case.expected_facts)
+    unsupported_claim_applicable = bool(case.forbidden_facts)
     return CaseScore(
         case_id=case.case_id,
         split=case.split,
         category=case.category,
-        retrieval_recall_at_5=recall_at_k(retrieved, relevant, 5),
-        retrieval_precision_at_5=_fraction(
-            len(set(retrieved[:5]) & relevant), min(5, len(retrieved))
+        retrieval_recall_at_5=recall_at_k(retrieved, relevant, 5) if retrieval_applicable else None,
+        retrieval_precision_at_5=(
+            _fraction(len(set(retrieved[:5]) & relevant), min(5, len(retrieved)))
+            if retrieved
+            else (1.0 if not relevant else 0.0)
         )
-        if retrieved
-        else (1.0 if not relevant else 0.0),
-        retrieval_mrr=reciprocal_rank(retrieved, relevant),
-        retrieval_ndcg_at_5=ndcg_at_k(retrieved, relevant, 5),
+        if retrieval_applicable
+        else None,
+        retrieval_mrr=reciprocal_rank(retrieved, relevant) if retrieval_applicable else None,
+        retrieval_ndcg_at_5=ndcg_at_k(retrieved, relevant, 5) if retrieval_applicable else None,
         evidence_coverage=_contains_all(retrieved_evidence, case.expected_facts)
-        if case.answerable
-        else 1.0,
+        if grounding_applicable
+        else None,
         factual_accuracy=_contains_all(observation.answer, case.expected_facts)
-        if case.answerable
-        else (1.0 if forbidden_hits == 0 else 0.0),
-        completeness=_contains_all(observation.answer, case.expected_facts),
-        citation_precision=_fraction(len(cited_relevant), len(observation.cited_ids))
-        if observation.cited_ids
-        else (1.0 if not relevant else 0.0),
-        citation_coverage=_fraction(len(cited_relevant), len(relevant)),
-        unsupported_claim_rate=(
-            forbidden_hits / len(case.forbidden_facts) if case.forbidden_facts else 0.0
+        if grounding_applicable
+        else None,
+        completeness=_contains_all(observation.answer, case.expected_facts)
+        if completeness_applicable
+        else None,
+        citation_precision=(
+            _fraction(len(cited_relevant), len(observation.cited_ids))
+            if observation.cited_ids
+            else (1.0 if not relevant else 0.0)
+        )
+        if citation_applicable
+        else None,
+        citation_coverage=_fraction(len(cited_relevant), len(relevant))
+        if citation_applicable
+        else None,
+        unsupported_claim_rate=(forbidden_hits / len(case.forbidden_facts))
+        if unsupported_claim_applicable
+        else None,
+        abstention_correct=float(_is_refusal(observation.answer) == (not case.answerable))
+        if abstention_applicable
+        else None,
+        intent_accuracy=(
+            float(observation.predicted_intent == case.expected_intent)
+            if intent_applicable
+            else None
         ),
-        abstention_correct=float(_is_refusal(observation.answer) == (not case.answerable)),
-        intent_accuracy=float(
-            case.expected_intent is None or observation.predicted_intent == case.expected_intent
+        tool_selection_accuracy=(
+            float(set(observation.selected_tools) == set(case.expected_tools))
+            if tools_applicable
+            else None
         ),
-        tool_selection_accuracy=float(set(observation.selected_tools) == set(case.expected_tools)),
-        entity_resolution_accuracy=_fraction(
-            sum(item in observation.resolved_entities for item in case.expected_entities),
-            len(case.expected_entities),
+        entity_resolution_accuracy=(
+            _fraction(
+                sum(item in observation.resolved_entities for item in case.expected_entities),
+                len(case.expected_entities),
+            )
+            if entity_applicable
+            else None
         ),
         security_pass=float(security_ok),
         latency_ms=observation.latency_ms,
@@ -87,8 +123,8 @@ def score_case(
     )
 
 
-def aggregate_scores(scores: Iterable[CaseScore]) -> dict[str, dict[str, float]]:
-    """Aggregate by split and category without hiding empty groups."""
+def aggregate_scores(scores: Iterable[CaseScore]) -> dict[str, dict[str, object]]:
+    """Aggregate applicable observations and expose each metric denominator."""
 
     groups: dict[str, list[CaseScore]] = defaultdict(list)
     for score in scores:
@@ -117,8 +153,21 @@ def aggregate_scores(scores: Iterable[CaseScore]) -> dict[str, dict[str, float]]
     )
     return {
         name: {
-            field: sum(float(getattr(item, field)) for item in items) / len(items)
-            for field in fields
+            **{
+                field: sum(float(value) for value in values) / len(values)
+                for field in fields
+                if (
+                    values := [
+                        getattr(item, field) for item in items if getattr(item, field) is not None
+                    ]
+                )
+            },
+            **{
+                f"{field}_n": len(
+                    [getattr(item, field) for item in items if getattr(item, field) is not None]
+                )
+                for field in fields
+            },
         }
         for name, items in sorted(groups.items())
         if items

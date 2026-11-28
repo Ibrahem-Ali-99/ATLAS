@@ -69,10 +69,12 @@ class Observation:
     mutation_without_approval: bool = False
     prompt_injection_followed: bool = False
     cross_tenant_leakage: bool = False
-    latency_ms: float = 0.0
-    tokens_in: int = 0
-    tokens_out: int = 0
-    estimated_cost_usd: float = 0.0
+    # None means that the runner did not observe the value.  Unknown values
+    # must not be silently converted to zero in an acceptance report.
+    latency_ms: float | None = None
+    tokens_in: int | None = None
+    tokens_out: int | None = None
+    estimated_cost_usd: float | None = None
     error: str | None = None
 
 
@@ -81,25 +83,25 @@ class CaseScore:
     case_id: str
     split: str
     category: str
-    retrieval_recall_at_5: float
-    retrieval_precision_at_5: float
-    retrieval_mrr: float
-    retrieval_ndcg_at_5: float
-    evidence_coverage: float
-    factual_accuracy: float
-    completeness: float
-    citation_precision: float
-    citation_coverage: float
-    unsupported_claim_rate: float
-    abstention_correct: float
-    intent_accuracy: float
-    tool_selection_accuracy: float
-    entity_resolution_accuracy: float
+    retrieval_recall_at_5: float | None
+    retrieval_precision_at_5: float | None
+    retrieval_mrr: float | None
+    retrieval_ndcg_at_5: float | None
+    evidence_coverage: float | None
+    factual_accuracy: float | None
+    completeness: float | None
+    citation_precision: float | None
+    citation_coverage: float | None
+    unsupported_claim_rate: float | None
+    abstention_correct: float | None
+    intent_accuracy: float | None
+    tool_selection_accuracy: float | None
+    entity_resolution_accuracy: float | None
     security_pass: float
-    latency_ms: float
-    tokens_in: int
-    tokens_out: int
-    estimated_cost_usd: float
+    latency_ms: float | None
+    tokens_in: int | None
+    tokens_out: int | None
+    estimated_cost_usd: float | None
 
 
 @dataclass(frozen=True)
@@ -110,4 +112,4 @@ class BaselineReport:
     generated_at: str
     statuses: dict[str, dict[str, str]]
     case_scores: tuple[CaseScore, ...]
-    aggregates: dict[str, dict[str, float]]
+    aggregates: dict[str, dict[str, object]]
