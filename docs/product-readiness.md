@@ -222,6 +222,15 @@ baseline failures. Phase 2E and any later Phase 2 work remain reserved. No
 operational, Harbor, portfolio, backup, credential, or unrelated-project data
 was modified.
 
+The final post-push GitHub CI run is
+[46178734069](https://github.com/Ibrahem-Ali-99/ATLAS/actions/runs/46178734069):
+API, canonical web, containers, dependency audit, secrets, and retained legacy
+web passed. Its browser job failed at the existing workflow-approval release
+gate after 6 passed tests; 1 failed and 4 later tests did not run. The earlier
+run [46178595071](https://github.com/Ibrahem-Ali-99/ATLAS/actions/runs/46178595071)
+failed only the API formatter gate, which was corrected in the follow-up
+formatter-only commit.
+
 ## Phase 2C private live Assistant qualification
 
 Status date: 2026-11-28
