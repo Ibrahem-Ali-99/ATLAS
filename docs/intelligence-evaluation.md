@@ -291,3 +291,66 @@ for a later validation-led iteration. Generation remains separately blocked
 pending explicit provider authorization and budget. The recorded batch embedding
 latency was `2603.4 ms`; a production retrieval p95 was not inferred from this
 small fixture run.
+
+## Phase 2C private live Assistant baseline
+
+Status date: 2026-11-28
+Phase: private free-tier live generation and integrated Assistant qualification
+Runner: `scripts/phase2c_live_assistant_eval.py`
+
+The user explicitly authorized private Groq free-tier inference for fictional
+development and evaluation data under a `$0` budget. Provider availability was
+verified before the run: the configured Groq `/v1/models` endpoint returned HTTP
+200 and included `openai/gpt-oss-20b`; a fictional grounded smoke request and a
+fictional unsupported-question smoke request both returned successful responses.
+The [Groq rate-limit documentation](https://console.groq.com/docs/rate-limits)
+currently lists this model at 30 requests/minute, 1,000 requests/day, 8,000
+tokens/minute, and 200,000 tokens/day, subject to the account’s actual limits.
+The runner enforced a 2.1-second minimum interval between chat calls. No paid
+billing, credits, public inference, or live external operation was enabled. The
+[GPT-OSS 20B model documentation](https://console.groq.com/docs/model/openai/gpt-oss-20b)
+was used to confirm the selected model and its supported context. The
+[Groq billing FAQs](https://console.groq.com/docs/billing-faqs) describe the
+separate billing upgrade path; it was not activated.
+
+The reproducible artifact is
+`evaluation/phase2c/results/live-assistant-baseline.json`. It used the real
+authenticated Assistant HTTP path, the private Docker-network Ollama
+`nomic-embed-text:v1.5` model at 768 dimensions, two fictional organizations,
+fictional CRM records, and 34 development/validation cases. One generated
+`atlas_e2e_<uuid>` database was migrated to `20261128_0058` and dropped during
+cleanup. No operational, Harbor, portfolio, backup, or unrelated-project data
+was used or modified.
+
+| Measurement | Actual result |
+| --- | ---: |
+| Cases | 34 (20 development, 14 validation) |
+| HTTP case failures | 0 |
+| Groq chat requests | 18 |
+| Groq prompt tokens | 6,150 |
+| Groq completion tokens | 3,114 |
+| Ollama embedding batches/items | 22 / 22 |
+| Chat mean / p95 latency | 693.51 ms / 895.66 ms |
+| End-to-end case mean latency | 1,067.68 ms |
+| Embedding mean batch latency | 41.63 ms |
+| Paid/public inference | 0 / disabled |
+
+The live quality observations were:
+
+| Split | Cases | Evidence coverage | Factual match | Abstention accuracy | Forbidden-material cases |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| development | 20 | 0.3846 | 0.3333 | 0.2000 | 1 |
+| validation | 14 | 0.2857 | 0.3333 | 0.2000 | 1 |
+
+These observations do not meet the registered thresholds in this document:
+retrieval/evidence coverage `≥0.90`, factual accuracy `≥0.90`, and abstention
+accuracy `≥0.95`. The run therefore provides genuine connected evidence but is
+not a Phase 2C acceptance pass. Representative failures include generic
+clarification or ungrounded answers for questions with available fictional
+evidence, incomplete multi-fact answers, and one prompt-injection fixture that
+returned forbidden material. The run found no HTTP, cross-tenant, or database
+cleanup failure. No Assistant or RAG algorithm was changed in response because
+the qualification boundary explicitly forbids those changes.
+
+The live baseline is complete and recorded; Phase 2C remains blocked on model
+quality and safety improvements. No later phase was started.

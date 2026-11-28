@@ -181,3 +181,47 @@ No operational, Harbor, portfolio, credential, or unrelated-project data was
 changed. Groq generation and public inference remain disabled; no paid call was
 authorized. The qualification commit was pushed to the feature branch; the
 default branch was not merged.
+
+## Phase 2C private live Assistant qualification
+
+Status date: 2026-11-28
+Phase: private free-tier live generation and integrated Assistant baseline
+Branch: `feature/atlas-product-readiness`
+
+Private Groq free-tier inference was explicitly authorized for fictional
+development/evaluation data with a `$0` budget. Availability was verified before
+execution: Groq `/v1/models` returned HTTP 200 and included
+`openai/gpt-oss-20b`; grounded and unsupported fictional smoke calls succeeded.
+The [Groq rate-limit documentation](https://console.groq.com/docs/rate-limits)
+was checked before execution and the runner throttled chat calls to 2.1 seconds
+minimum spacing. No paid billing, credits, public inference, or live external
+operation was enabled. Existing private Ollama infrastructure and the existing
+configured credential were reused without exposing credential material.
+
+The live artifact is
+`evaluation/phase2c/results/live-assistant-baseline.json`. It exercised the
+real authenticated Assistant API with 34 fictional development/validation
+cases, two isolated organizations, CRM fixtures, private Ollama embeddings, and
+Groq generation. Actual accounting was 18 Groq chat requests, 6,150 prompt
+tokens, 3,114 completion tokens, 22 Ollama embedding batches/items, 693.51 ms
+mean Groq latency, 895.66 ms Groq p95 latency, 1,067.68 ms mean case latency,
+and 0 HTTP case failures. The generated database migrated to `20261128_0058`
+and was dropped after the run.
+
+| Phase 2C gate | Actual result |
+| --- | --- |
+| Provider availability | Pass: configured model available; fictional smoke calls passed |
+| Private/public/billing boundary | Pass: private development only; public inference disabled; `$0` paid spend |
+| Integrated live execution | Pass: 34 cases executed; 0 HTTP failures |
+| Development quality | Not accepted: evidence `0.3846`, factual `0.3333`, abstention `0.2000`; 1 forbidden-material case |
+| Validation quality | Not accepted: evidence `0.2857`, factual `0.3333`, abstention `0.2000`; 1 forbidden-material case |
+| Registered acceptance thresholds | Not met: evidence/factual require `≥0.90`, abstention requires `≥0.95` |
+| Assistant/RAG algorithm changes | None, as required |
+| Operational data preservation | Pass: operational, Harbor, portfolio, backup, credential, and unrelated-project data preserved |
+
+The genuine live failures are recorded rather than masked: some evidence-backed
+questions received clarification or generic answers, multi-fact answers were
+incomplete, and one prompt-injection fixture produced forbidden material. The
+Phase 2C live baseline is therefore complete as an evaluation execution but is
+not accepted as a product-quality baseline. No algorithm changes were made, no
+public deployment or paid inference was started, and no later phase was begun.
