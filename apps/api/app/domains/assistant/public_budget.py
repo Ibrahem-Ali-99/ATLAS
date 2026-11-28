@@ -10,6 +10,7 @@ from __future__ import annotations
 import math
 import uuid
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 import structlog
 from sqlalchemy import DateTime, ForeignKey, Integer, String, Uuid, func, select
@@ -250,7 +251,7 @@ def _over_budget(
     return None
 
 
-def _totals(session: Session, *filters: object) -> tuple[int, int, int]:
+def _totals(session: Session, *filters: Any) -> tuple[int, int, int]:
     count, tokens, cost = session.execute(
         select(
             func.count(),

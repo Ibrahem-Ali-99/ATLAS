@@ -743,16 +743,14 @@ function EmailSettingsCard({
 function ResendAdministratorTest({ organizationId, credentialVersion }: { organizationId: string; credentialVersion?: number }) {
   const queryClient = useQueryClient();
   const status = useQuery({ queryKey: ["resend-test", organizationId], queryFn: () => getResendTestStatus(organizationId) });
-  const [owner, setOwner] = useState("");
+  const [owner, setOwner] = useState<string | undefined>();
   const [recipient, setRecipient] = useState("delivered@resend.dev");
   const [notice, setNotice] = useState<string | null>(null);
   const approved = status.data?.approved_recipient;
-  useEffect(() => {
-    if (approved) setOwner((current) => current || approved);
-  }, [approved]);
+  const ownerValue = owner ?? approved ?? "";
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ["resend-test", organizationId] });
   const approve = useMutation({
-    mutationFn: () => approveResendTestRecipient(organizationId, owner.trim() || null, credentialVersion ?? 0),
+    mutationFn: () => approveResendTestRecipient(organizationId, ownerValue.trim() || null, credentialVersion ?? 0),
     onSuccess: (saved) => {
       setNotice(saved.approved_recipient ? `Approved ${saved.approved_recipient} for the administrator test.` : "Cleared the approved test recipient.");
       refresh();
@@ -784,9 +782,9 @@ function ResendAdministratorTest({ organizationId, credentialVersion }: { organi
     </dl>}
     <div className="mt-3 grid gap-3 md:grid-cols-[minmax(0,1fr)_auto]">
       <label className="grid gap-1 text-sm">Account-owner address
-        <Input value={owner} onChange={(event) => setOwner(event.target.value)} autoComplete="off" placeholder="The address registered on the Resend account" />
+        <Input value={ownerValue} onChange={(event) => setOwner(event.target.value)} autoComplete="off" placeholder="The address registered on the Resend account" />
       </label>
-      <Button size="sm" className="self-end" variant="outline" disabled={!credentialVersion || approve.isPending} onClick={() => approve.mutate()}>{owner.trim() ? "Approve address" : "Clear address"}</Button>
+      <Button size="sm" className="self-end" variant="outline" disabled={!credentialVersion || approve.isPending} onClick={() => approve.mutate()}>{ownerValue.trim() ? "Approve address" : "Clear address"}</Button>
     </div>
     <div className="mt-3 grid gap-3 md:grid-cols-[minmax(0,1fr)_auto]">
       <label className="grid gap-1 text-sm">Test recipient

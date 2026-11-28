@@ -141,9 +141,7 @@ def main() -> int:
         print(f"Sign-in email: {SHOWCASE_EMAIL}")
     else:
         print("Sign-in was not enabled. Set ATLAS_HARBOR_PASSWORD to choose a password.")
-    print(
-        "Point a sandbox API at atlas_harbor and this storage directory before opening it."
-    )
+    print("Point a sandbox API at atlas_harbor and this storage directory before opening it.")
     return 0
 
 

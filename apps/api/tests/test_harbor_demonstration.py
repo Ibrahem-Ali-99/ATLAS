@@ -242,14 +242,11 @@ def test_visitor_workspace_is_a_connected_harbor_dataset(client: TestClient, db)
     assert oldest is not None
     assert oldest <= datetime.now(UTC) - timedelta(days=90)
     assert oldest >= datetime.now(UTC) - timedelta(days=SPAN_DAYS + 1)
-    assert (
-        db.scalar(
-            select(func.count())
-            .select_from(Document)
-            .where(Document.organization_id == org, Document.origin == Origin.demo)
-        )
-        == len(visitor_documents())
-    )
+    assert db.scalar(
+        select(func.count())
+        .select_from(Document)
+        .where(Document.organization_id == org, Document.origin == Origin.demo)
+    ) == len(visitor_documents())
     assert (
         db.scalar(
             select(func.count())

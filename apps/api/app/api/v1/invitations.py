@@ -58,13 +58,9 @@ def create(body: InvitationCreate, admin: CsrfAdmin, db: DbSession) -> Invitatio
     "/organizations/{organization_id}/invitations/{invitation_id}/resend",
     response_model=InvitationCreated,
 )
-def resend(
-    invitation_id: uuid.UUID, admin: CsrfAdmin, db: DbSession
-) -> InvitationCreated:
+def resend(invitation_id: uuid.UUID, admin: CsrfAdmin, db: DbSession) -> InvitationCreated:
     refuse_visitor_organization(admin.organization)
-    invitation, token = resend_invitation(
-        db, admin.organization.id, admin.user.id, invitation_id
-    )
+    invitation, token = resend_invitation(db, admin.organization.id, admin.user.id, invitation_id)
     return InvitationCreated(
         id=invitation.id,
         email=invitation.email,

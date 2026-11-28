@@ -4,7 +4,7 @@ import time
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal, cast
 
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy import or_, select
@@ -16,7 +16,7 @@ from app.domains.assistant.operations import ProposalDraft
 from app.domains.assistant.routing import Intent
 from app.domains.automation.models import WorkflowRun, WorkflowTask
 from app.domains.crm import service as crm
-from app.domains.crm.models import Contact, LeadStatus, Opportunity
+from app.domains.crm.models import Contact, Lead, LeadStatus, Opportunity
 from app.domains.identity.models import MembershipRole
 from app.domains.identity.service import list_team
 from app.domains.inbox.models import InboxConversation
@@ -133,7 +133,7 @@ def execute_tool(ctx: ToolContext, name: str, arguments: dict[str, Any]) -> Tool
         return _failed(name, parsed.model_dump(mode="json"), started, "The lookup failed.", None)
     outcome.duration_ms = _elapsed(started)
     outcome.arguments = parsed.model_dump(mode="json")
-    return outcome
+    return cast(ToolOutcome, outcome)
 
 
 def _schema(name: str, description: str, model: type[BaseModel]) -> dict[str, Any]:
@@ -190,9 +190,7 @@ def _list_contacts(ctx: ToolContext, args: QueryArgs) -> ToolOutcome:
         page=1,
         page_size=size,
     )
-    payload_rows = [
-        {"name": row.full_name, "email": row.email, "title": row.title} for row in rows
-    ]
+    payload_rows = [{"name": row.full_name, "email": row.email, "title": row.title} for row in rows]
     records = [
         _crm("contact", row.id, row.full_name, row.email or row.title or row.full_name)
         for row in rows
@@ -207,7 +205,7 @@ def _list_leads(ctx: ToolContext, args: LeadArgs) -> ToolOutcome:
     size = _cap(args.limit)
     term = args.query.strip() or None
     if args.needs_attention:
-        rows = []
+        rows: list[Lead] = []
         total = 0
         for status in _ATTENTION:
             found, count = crm.list_leads(
@@ -254,7 +252,7 @@ def _list_leads(ctx: ToolContext, args: LeadArgs) -> ToolOutcome:
             "title": row.title,
             "status": _enum(row.status),
             "notes": _clip(row.notes),
-            "contact": contact_names.get(row.contact_id),
+            "contact": (contact_names.get(row.contact_id) if row.contact_id is not None else None),
         }
         for row in rows[:size]
     ]
@@ -385,7 +383,8 @@ def _search_inbox(ctx: ToolContext, args: InboxArgs) -> ToolOutcome:
 
 def _analytics(ctx: ToolContext, _args: QueryArgs) -> ToolOutcome:
     data = snapshot(ctx.db, ctx.organization_id, scope=DataScope.all)
-    qualification = data.get("qualification") if isinstance(data.get("qualification"), dict) else {}
+    raw_qualification = data.get("qualification")
+    qualification: dict[str, Any] = raw_qualification if isinstance(raw_qualification, dict) else {}
     notice = data.get("provenance_notice")
     payload = {
         "companies_total": data.get("companies_total", 0),
@@ -417,7 +416,7 @@ def _knowledge(ctx: ToolContext, args: KnowledgeArgs) -> ToolOutcome:
             args.query,
             ctx.embedder,
             limit=5,
-            pipeline=PRODUCTION_PIPELINE,
+            pipeline=cast(Literal["answerable"], PRODUCTION_PIPELINE),
         )
         if item.confidence >= 0.5
     ]
@@ -496,9 +495,7 @@ def _workflow_runs(ctx: ToolContext, args: WorkflowArgs) -> ToolOutcome:
         }
         for row in rows
     ]
-    records = [
-        _crm("workflow_run", row.id, _enum(row.kind), _enum(row.status)) for row in rows
-    ]
+    records = [_crm("workflow_run", row.id, _enum(row.kind), _enum(row.status)) for row in rows]
     payload: dict[str, Any] = {
         "runs": payload_rows,
         "total": len(rows),

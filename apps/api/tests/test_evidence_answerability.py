@@ -109,9 +109,7 @@ def test_answerable_pipeline_keeps_development_quality(db: Session) -> None:
             question = rewrite_question(question, history, [])
         titles = [
             row.document_title
-            for row in search_chunks(
-                db, organization.id, question, embedder, pipeline="answerable"
-            )
+            for row in search_chunks(db, organization.id, question, embedder, pipeline="answerable")
         ]
         relevant = set(case["relevant"])
         recalls.append(recall_at_k(titles, relevant, 5))

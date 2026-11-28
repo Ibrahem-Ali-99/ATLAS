@@ -1040,7 +1040,7 @@ def _report_rows(
         ]
         if owner_user_id is not None:
             filters.append(Opportunity.owner_user_id == owner_user_id)
-        rows = db.scalars(
+        opportunity_rows = db.scalars(
             select(Opportunity).where(*filters).order_by(Opportunity.created_at).limit(5000)
         ).all()
         return ["title", "stage", "currency", "value", "created_at"], [
@@ -1051,7 +1051,7 @@ def _report_rows(
                 "" if item.value is None else str(item.value),
                 item.created_at.isoformat(),
             ]
-            for item in rows
+            for item in opportunity_rows
         ]
     if report == "conversations":
         filters = [
@@ -1061,7 +1061,7 @@ def _report_rows(
         ]
         if channel:
             filters.append(InboxConversation.channel == channel)
-        rows = db.scalars(
+        conversation_rows = db.scalars(
             select(InboxConversation)
             .where(*filters)
             .order_by(InboxConversation.created_at)
@@ -1069,10 +1069,10 @@ def _report_rows(
         ).all()
         return ["subject", "channel", "status", "created_at"], [
             [item.subject, item.channel, item.status.value, item.created_at.isoformat()]
-            for item in rows
+            for item in conversation_rows
         ]
     if report == "tasks":
-        rows = db.scalars(
+        task_rows = db.scalars(
             select(WorkflowTask)
             .where(
                 WorkflowTask.organization_id == organization_id,
@@ -1089,10 +1089,10 @@ def _report_rows(
                 item.priority,
                 "" if item.due_at is None else item.due_at.isoformat(),
             ]
-            for item in rows
+            for item in task_rows
         ]
     if report == "appointments":
-        rows = db.scalars(
+        appointment_rows = db.scalars(
             select(CalendarBooking)
             .where(
                 *_filters(CalendarBooking, organization_id, scope),
@@ -1104,7 +1104,7 @@ def _report_rows(
         ).all()
         return ["status", "starts_at", "ends_at"], [
             [item.status.value, item.starts_at.isoformat(), item.ends_at.isoformat()]
-            for item in rows
+            for item in appointment_rows
         ]
     if report == "campaigns":
         payload = _campaigns(db, organization_id, start, end)
@@ -1112,7 +1112,7 @@ def _report_rows(
             [str(item["status"]), str(item["count"])] for item in payload["deliveries"]
         ]
     if report == "workflows":
-        rows = db.scalars(
+        workflow_rows = db.scalars(
             select(WorkflowRun)
             .where(
                 WorkflowRun.organization_id == organization_id,
@@ -1123,9 +1123,9 @@ def _report_rows(
             .limit(5000)
         ).all()
         return ["status", "created_at"], [
-            [_value(item.status), item.created_at.isoformat()] for item in rows
+            [_value(item.status), item.created_at.isoformat()] for item in workflow_rows
         ]
-    rows = db.scalars(
+    approval_rows = db.scalars(
         select(Approval)
         .where(
             *_filters(Approval, organization_id, scope),
@@ -1137,5 +1137,5 @@ def _report_rows(
     ).all()
     return ["action", "status", "created_at"], [
         [_value(item.action_type), _value(item.status), item.created_at.isoformat()]
-        for item in rows
+        for item in approval_rows
     ]

@@ -1,7 +1,7 @@
 import json
 import time
 import uuid
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from typing import Annotated, Literal, cast
 
@@ -146,9 +146,7 @@ def list_assistant_executions(member: Member, db: DbSession, page: int = 1) -> E
 
 
 @router.get("/assistant-executions/{execution_id}", response_model=ExecutionOut)
-def get_assistant_execution(
-    execution_id: uuid.UUID, member: Member, db: DbSession
-) -> ExecutionOut:
+def get_assistant_execution(execution_id: uuid.UUID, member: Member, db: DbSession) -> ExecutionOut:
     from app.domains.assistant import executions
 
     row, steps = executions.get_execution(
@@ -161,7 +159,7 @@ def get_assistant_execution(
     return _execution_detail(row, steps)
 
 
-def _execution_detail(row: object, steps: list[object]) -> ExecutionOut:
+def _execution_detail(row: object, steps: Sequence[object]) -> ExecutionOut:
     from app.domains.assistant.models import AssistantExecution, AssistantExecutionStep
 
     if not isinstance(row, AssistantExecution):

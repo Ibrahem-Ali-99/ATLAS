@@ -60,8 +60,7 @@ DOCUMENTS: list[dict[str, str]] = [
     {
         "filename": "plover-closure.txt",
         "text": (
-            "Plover Dock gates are closed on 26 December 2026. "
-            "The gates reopen on 4 January 2027."
+            "Plover Dock gates are closed on 26 December 2026. The gates reopen on 4 January 2027."
         ),
     },
     {

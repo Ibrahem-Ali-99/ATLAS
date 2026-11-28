@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import Image from "next/image";
 
 import "./site.css";
 
@@ -53,7 +54,7 @@ export function ProductShot({
           <span>ATLAS</span>
           <span>{label}</span>
         </header>
-        <img src={src} alt={alt} width={1440} height={900} />
+        <Image src={src} alt={alt} width={1440} height={900} />
       </div>
       <figcaption className="site-caption">{caption}</figcaption>
     </figure>

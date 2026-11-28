@@ -93,13 +93,15 @@ def orchestrate_turn(
     context = _context(db, conversation, embedder)
     decision = plan_request(question, history)
     try:
-        needs_model_plan = (
-            _tool_client(chat)
-            and not decision.general
-            and not decision.direct
-            and not decision.tools
-        )
-        if needs_model_plan:
+        needs_model_plan = False
+        if chat is not None:
+            needs_model_plan = (
+                _tool_client(chat)
+                and not decision.general
+                and not decision.direct
+                and not decision.tools
+            )
+        if needs_model_plan and chat is not None:
             try:
                 plan = _run_model(db, execution, context, chat, question, history, summary)
             except AppError as exc:
@@ -321,9 +323,7 @@ def _run_one(
     return outcome
 
 
-def _private_answer(
-    question: str, history: list[tuple[str, str]]
-) -> TurnPlan | None:
+def _private_answer(question: str, history: list[tuple[str, str]]) -> TurnPlan | None:
     decision = plan_request(question, history)
     if decision.direct == PRIVATE_ANSWER:
         return TurnPlan(mode="direct", answer=PRIVATE_ANSWER)
@@ -387,8 +387,7 @@ def _linked_contact(
         )
     if len(contacts) == 1:
         answer = (
-            f"Yes. {contacts[0].full_name} is named in {title} "
-            "and is a contact in this workspace."
+            f"Yes. {contacts[0].full_name} is named in {title} and is a contact in this workspace."
         )
     else:
         names = ", ".join(contact.full_name for contact in contacts[:4])
@@ -489,9 +488,7 @@ def _assemble(
         )
     if payloads and any(payload for payload in payloads):
         composed = compose_answer("", payloads)
-        if model_text and (
-            answer_uses_results(model_text, payloads) or composed == CLARIFY_ANSWER
-        ):
+        if model_text and (answer_uses_results(model_text, payloads) or composed == CLARIFY_ANSWER):
             answer = model_text
         else:
             answer = composed

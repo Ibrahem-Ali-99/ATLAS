@@ -1,12 +1,14 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 
 import { ApiError, apiFetch, setCsrfToken } from "@/lib/api";
 import { isDemoSession } from "@/lib/demo-session";
 import type { AuthSession } from "@/lib/types";
 
 export function useDemoRestart() {
+  const router = useRouter();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -18,7 +20,7 @@ export function useDemoRestart() {
         method: "POST",
       });
       setCsrfToken(started.csrf_token);
-      window.location.assign("/overview");
+      router.push("/overview");
     } catch (caught) {
       setPending(false);
       setError(caught instanceof ApiError ? caught.message : "The demonstration could not be restarted.");

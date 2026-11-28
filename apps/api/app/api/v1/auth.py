@@ -28,8 +28,8 @@ from app.domains.identity.schemas import (
 )
 from app.domains.identity.service import (
     authenticate,
-    create_password_reset,
     change_password,
+    create_password_reset,
     list_memberships,
     normalize_email,
     reset_password,

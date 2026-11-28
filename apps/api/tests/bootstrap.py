@@ -44,6 +44,7 @@ def postgres_url(database: str) -> str:
 
 _load_postgres_defaults()
 
+
 def test_database_name() -> str:
     requested = os.environ.get("ATLAS_TEST_DATABASE", "atlas_test").strip()
     if requested == "atlas_test" or re.fullmatch(r"atlas_rehearsal_[a-z0-9_]{1,40}", requested):

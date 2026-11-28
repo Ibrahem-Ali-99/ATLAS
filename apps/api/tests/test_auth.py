@@ -220,5 +220,10 @@ def test_password_change_checks_the_current_password_and_keeps_this_session(
     assert changed.status_code == 204
     assert client.get("/api/v1/auth/me").status_code == 200
     client.cookies.clear()
-    assert client.post("/api/v1/auth/login", json={"email": user.email, "password": PASSWORD}).status_code == 401
+    assert (
+        client.post(
+            "/api/v1/auth/login", json={"email": user.email, "password": PASSWORD}
+        ).status_code
+        == 401
+    )
     assert login(client, user.email, "replacement-password")["user"]["email"] == user.email

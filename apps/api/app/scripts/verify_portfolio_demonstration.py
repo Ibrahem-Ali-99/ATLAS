@@ -14,7 +14,9 @@ from __future__ import annotations
 import re
 from pathlib import Path
 from types import SimpleNamespace
+from typing import cast
 
+from app.core.config import Settings
 from app.domains.billing.service import PLAN_DEFINITIONS
 from app.domains.billing.test_catalog import TEST_PRICES
 from app.scripts.portfolio_demo import (
@@ -231,12 +233,12 @@ def _require_portfolio_guards(failures: list[str]) -> None:
             continue
         failures.append(f"The portfolio guard accepted the database {name}")
     try:
-        assert_sandbox(_sandbox_settings())
+        assert_sandbox(cast(Settings, _sandbox_settings()))
     except RuntimeError as exc:
         failures.append(f"A sandbox configuration was refused: {exc}")
     for label, settings in _blocked_settings():
         try:
-            assert_sandbox(settings)
+            assert_sandbox(cast(Settings, settings))
         except RuntimeError:
             continue
         failures.append(f"The portfolio guard accepted {label}")
@@ -300,7 +302,7 @@ def _require_prepared_scene(document: str, failures: list[str]) -> None:
         'title="Bonded warehousing overview"',
         '"title": "Send the service sheet"',
         '"otherwise_actions": []',
-        'status=DocumentStatus.pending',
+        "status=DocumentStatus.pending",
         '"provider": "simulation"',
         'name="Q3 cold-storage briefing"',
     ):

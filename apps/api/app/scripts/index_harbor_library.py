@@ -115,6 +115,7 @@ def _store_library(db: Session, organization: Organization, user: User) -> int:
                 Document.archived_at.is_(None),
             )
         )
+        document: Document | None = None
         try:
             if existing is None:
                 document = store_upload(
@@ -141,7 +142,10 @@ def _store_library(db: Session, organization: Organization, user: User) -> int:
         except AppError as exc:
             if exc.code != "duplicate_document":
                 raise
-            document = existing if existing is not None else _by_name(db, organization.id, filename)
+            fallback_document = (
+                existing if existing is not None else _by_name(db, organization.id, filename)
+            )
+            document = fallback_document
         if document is not None and document.title != title:
             document.title = title[:200]
             db.commit()

@@ -1,6 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -18,6 +19,7 @@ export function LaunchDemoButton({
   className?: string;
   label?: string;
 }) {
+  const router = useRouter();
   const session = useQuery(sessionQueryOptions);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -31,7 +33,7 @@ export function LaunchDemoButton({
 
   async function launch() {
     if (demo) {
-      window.location.assign("/overview");
+      router.push("/overview");
       return;
     }
     if (session.isSuccess) {
@@ -47,7 +49,7 @@ export function LaunchDemoButton({
     try {
       const started = await apiFetch<AuthSession>("/api/v1/demo/sessions", { method: "POST" });
       setCsrfToken(started.csrf_token);
-      window.location.assign("/overview");
+      router.push("/overview");
     } catch (caught) {
       setPending(false);
       setError(caught instanceof ApiError ? caught.message : "The demo could not be started.");

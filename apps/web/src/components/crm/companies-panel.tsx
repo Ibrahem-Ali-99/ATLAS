@@ -57,7 +57,6 @@ export function CompaniesPanel({ organizationId, selectedId: requestedId, onNavi
   const [includeArchived, setIncludeArchived] = useState(false);
   const [sort, setSort] = useState("name");
   const [open, setOpen] = useState(false);
-  const [held, setHeld] = useState<Company | null>(null);
   const selectedId = requestedId ?? null;
   const companies = useQuery({
     queryKey: ["companies", organizationId, query, page, includeArchived, sort],
@@ -78,10 +77,7 @@ export function CompaniesPanel({ organizationId, selectedId: requestedId, onNavi
     enabled: Boolean(selectedId && !selectedInList),
   });
   const fresh = selectedInList ?? record.data ?? null;
-  const selected = fresh ?? (held?.id === selectedId ? held : null);
-  useEffect(() => {
-    if (fresh && fresh.id === selectedId) setHeld(fresh);
-  }, [fresh, selectedId]);
+  const selected = fresh;
 
   return (
     <div className={selected ? "grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(20rem,0.8fr)]" : "min-w-0"}>

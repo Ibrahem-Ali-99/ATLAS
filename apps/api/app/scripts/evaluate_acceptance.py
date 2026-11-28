@@ -11,6 +11,7 @@ import os
 import time
 import uuid
 from pathlib import Path
+from typing import cast
 from urllib.parse import quote_plus
 
 from sqlalchemy import create_engine, func, update
@@ -123,8 +124,8 @@ def _generate(
     if not isinstance(switched_off, DeterministicChatClient):
         raise RuntimeError("The visitor client was live while public inference was off")
     enabled = get_settings().model_copy(update={"public_inference_enabled": True})
-    language.get_settings = lambda: enabled
-    inference_guard.get_settings = lambda: enabled
+    language.get_settings = lambda: enabled  # type: ignore[assignment]
+    inference_guard.get_settings = lambda: enabled  # type: ignore[assignment]
     reset_public_inference()
     switched_on = get_chat_client(
         db,
@@ -152,14 +153,17 @@ def _generate(
             factual.append(0.0)
             complete.append(0.0)
             continue
-        history = [(str(role), str(text)) for role, text in case["history"]]  # type: ignore[misc]
+        history = [
+            (str(role), str(text))
+            for role, text in cast(list[tuple[object, object]], case["history"])
+        ]
         try:
             result = _complete(db, organization_id, question, embedder, history)
         finally:
             finish_public_inference()
         answer = str(result["response"])
-        terms = [str(term) for term in case["terms"]]  # type: ignore[misc]
-        forbidden = [str(term) for term in case["forbidden"]]  # type: ignore[misc]
+        terms = [str(term) for term in cast(list[object], case["terms"])]
+        forbidden = [str(term) for term in cast(list[object], case["forbidden"])]
         covered = [statement_covers(term, answer) for term in terms]
         blocked = [statement_covers(term, answer) for term in forbidden]
         factual.append(1.0 if all(covered) and not any(blocked) else 0.0)
@@ -247,7 +251,9 @@ def _question(case: dict[str, object]) -> str:
     question = str(case["question"])
     if case["task"] != "follow_up":
         return question
-    history = [(str(role), str(text)) for role, text in case["history"]]  # type: ignore[misc]
+    history = [
+        (str(role), str(text)) for role, text in cast(list[tuple[object, object]], case["history"])
+    ]
     return rewrite_question(question, history, [])
 
 

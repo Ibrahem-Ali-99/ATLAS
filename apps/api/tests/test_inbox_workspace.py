@@ -112,9 +112,7 @@ def test_archive_keeps_messages_and_a_new_customer_message_returns_the_thread(
     client.cookies.clear()
     other_session = login(client, "inbox-outsider@example.com", PASSWORD)
     other_root = f"/api/v1/organizations/{_org(other_session)}/inbox"
-    blocked = client.post(
-        f"{other_root}/{mine.id}/restore", headers=_csrf(other_session)
-    )
+    blocked = client.post(f"{other_root}/{mine.id}/restore", headers=_csrf(other_session))
     assert blocked.status_code == 404
     client.cookies.clear()
     headers = _csrf(login(client, "inbox-owner@example.com", PASSWORD))
@@ -160,9 +158,15 @@ def test_reply_approval_uses_the_channel_recipient_and_does_not_send(
     headers = _csrf(session)
     root = f"/api/v1/organizations/{_org(session)}"
     conversation = _thread(db, organization.id, subject="Fictional quay note")
-    body = {"recipient": "fictional@example.com", "subject": "Fictional quay note", "body": "We can review this internally."}
+    body = {
+        "recipient": "fictional@example.com",
+        "subject": "Fictional quay note",
+        "body": "We can review this internally.",
+    }
 
-    missing_lead = client.post(f"{root}/inbox/{conversation.id}/submit-for-approval", json=body, headers=headers)
+    missing_lead = client.post(
+        f"{root}/inbox/{conversation.id}/submit-for-approval", json=body, headers=headers
+    )
     assert missing_lead.status_code == 422
     assert missing_lead.json()["error"]["code"] == "approval_requires_lead"
 
@@ -170,25 +174,41 @@ def test_reply_approval_uses_the_channel_recipient_and_does_not_send(
     assert company.status_code == 201, company.text
     contact = client.post(
         f"{root}/contacts",
-        json={"full_name": "Fictional Recipient", "email": "fictional@example.com", "company_id": company.json()["id"]},
+        json={
+            "full_name": "Fictional Recipient",
+            "email": "fictional@example.com",
+            "company_id": company.json()["id"],
+        },
         headers=headers,
     )
     assert contact.status_code == 201, contact.text
     lead = client.post(
         f"{root}/leads",
-        json={"title": "Fictional quay request", "company_id": company.json()["id"], "contact_id": contact.json()["id"]},
+        json={
+            "title": "Fictional quay request",
+            "company_id": company.json()["id"],
+            "contact_id": contact.json()["id"],
+        },
         headers=headers,
     )
     assert lead.status_code == 201, lead.text
-    linked = client.patch(f"{root}/inbox/{conversation.id}/lead", json={"lead_id": lead.json()["id"]}, headers=headers)
+    linked = client.patch(
+        f"{root}/inbox/{conversation.id}/lead", json={"lead_id": lead.json()["id"]}, headers=headers
+    )
     assert linked.status_code == 200, linked.text
 
-    missing_inquiry = client.post(f"{root}/inbox/{conversation.id}/submit-for-approval", json=body, headers=headers)
+    missing_inquiry = client.post(
+        f"{root}/inbox/{conversation.id}/submit-for-approval", json=body, headers=headers
+    )
     assert missing_inquiry.status_code == 422
     assert missing_inquiry.json()["error"]["code"] == "reply_inquiry_required"
     inquiry = client.post(
         f"{root}/inquiries",
-        json={"subject": "Fictional quay note", "body": "Please review the quay note.", "lead_id": lead.json()["id"]},
+        json={
+            "subject": "Fictional quay note",
+            "body": "Please review the quay note.",
+            "lead_id": lead.json()["id"],
+        },
         headers=headers,
     )
     assert inquiry.status_code == 201, inquiry.text

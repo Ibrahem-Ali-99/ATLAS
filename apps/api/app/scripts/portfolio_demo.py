@@ -209,9 +209,7 @@ def _named[T](
     value: str,
 ) -> T | None:
     table = cast(Any, model)
-    return db.scalar(
-        select(model).where(table.organization_id == organization_id, column == value)
-    )
+    return db.scalar(select(model).where(table.organization_id == organization_id, column == value))
 
 
 def _extra_crm(

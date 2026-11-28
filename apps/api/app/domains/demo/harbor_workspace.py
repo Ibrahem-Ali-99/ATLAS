@@ -448,9 +448,7 @@ def _knowledge(
         path.write_bytes(payload)
         document.storage_path = str(path)
         pieces = (
-            [body]
-            if title in short_titles
-            else [item.content for item in chunk_pages([(1, body)])]
+            [body] if title in short_titles else [item.content for item in chunk_pages([(1, body)])]
         )
         if not pieces:
             pieces = [body]
@@ -520,7 +518,7 @@ def _workflows(
 ) -> tuple[list[WorkflowDefinition], list[WorkflowRun]]:
     definitions: list[WorkflowDefinition] = []
     runs: list[WorkflowRun] = []
-    for index, (slug, name, description, definition) in enumerate(WORKFLOWS):
+    for index, (slug, name, description, workflow_definition) in enumerate(WORKFLOWS):
         row = _stamp(
             WorkflowDefinition(
                 organization_id=organization.id,
@@ -529,7 +527,7 @@ def _workflows(
                 description=description,
                 version=1,
                 active=False,
-                definition=definition,
+                definition=workflow_definition,
                 created_by=user.id,
             ),
             moment(index, len(WORKFLOWS), now=now),
@@ -537,7 +535,7 @@ def _workflows(
         definitions.append(row)
         db.add(row)
     db.flush()
-    for index, definition in enumerate(definitions):
+    for index, workflow_row in enumerate(definitions):
         for copy in range(2):
             lead = leads[(index * 2 + copy) % len(leads)]
             branch = "matched" if copy == 0 else "otherwise"
@@ -547,11 +545,11 @@ def _workflows(
                     organization_id=organization.id,
                     kind=WorkflowKind.follow_up,
                     status=WorkflowStatus.completed,
-                    idempotency_key=_key(organization, f"workflow:{definition.slug}:{copy}"),
+                    idempotency_key=_key(organization, f"workflow:{workflow_row.slug}:{copy}"),
                     lead_id=lead.id,
                     origin=Origin.demo,
                     payload={
-                        "workflow_definition_id": str(definition.id),
+                        "workflow_definition_id": str(workflow_row.id),
                         "outcome": "completed",
                         "manual": True,
                         "branch": branch,

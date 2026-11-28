@@ -9,6 +9,7 @@ from __future__ import annotations
 import math
 import os
 import time
+from typing import cast
 
 from app.core.errors import AppError
 from app.domains.assistant.prompts import GROUNDED_SYSTEM
@@ -31,9 +32,7 @@ def _dense_development(cases: list[dict[str, object]]) -> None:
     documents = [(item["filename"].removesuffix(".txt"), item["text"]) for item in DOCUMENTS]
     wanted = {"paraphrase", "hard_negative", "unsupported"}
     probes = [
-        case
-        for case in cases
-        if case["task"] in {"retrieve", "abstain"} and case["kind"] in wanted
+        case for case in cases if case["task"] in {"retrieve", "abstain"} and case["kind"] in wanted
     ]
     texts = [str(case["question"]) for case in probes] + [text for _title, text in documents]
     started = time.perf_counter()
@@ -67,7 +66,7 @@ def _dense_development(cases: list[dict[str, object]]) -> None:
             print("dense_dev_abstain_nearest", case["kind"], nearest, round(distance, 4))
             continue
         retrieve_total += 1
-        relevant = set(case["relevant"])  # type: ignore[arg-type]
+        relevant = set(cast(list[str], case["relevant"]))
         if set(kept) & relevant:
             hits += 1
     print("dense_dev_paraphrase_hits", hits, "of", retrieve_total)

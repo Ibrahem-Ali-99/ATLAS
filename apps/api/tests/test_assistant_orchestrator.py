@@ -98,9 +98,7 @@ def test_customers_employees_and_leads_skip_the_document_library(
     assert stolen.status_code == 404
 
 
-def test_one_company_returns_one_record_and_one_citation(
-    client: TestClient, db: Session
-) -> None:
+def test_one_company_returns_one_record_and_one_citation(client: TestClient, db: Session) -> None:
     client.app.dependency_overrides[get_chat_client] = lambda: ForbiddenChat()
     client.app.dependency_overrides[get_embedding_client] = lambda: HashEmbeddingClient()
     admin = make_user(db, "ada@example.com", full_name="Ada Lovelace")
@@ -140,9 +138,7 @@ def test_one_company_returns_one_record_and_one_citation(
     assert answer["sources"][0]["title"] == "Harbor & Co."
 
 
-def test_greeting_and_general_knowledge_do_not_search(
-    client: TestClient, db: Session
-) -> None:
+def test_greeting_and_general_knowledge_do_not_search(client: TestClient, db: Session) -> None:
     class Talk:
         def __init__(self) -> None:
             self.systems: list[str] = []
@@ -214,15 +210,11 @@ def test_compare_and_overdue_select_business_tools() -> None:
     assert [name for name, _arguments in followed.tools] == ["list_companies"]
     from app.domains.assistant.routing import asks_for_stored_appointment
 
-    assert not asks_for_stored_appointment(
-        "Check whether Monday morning is open on the calendar."
-    )
+    assert not asks_for_stored_appointment("Check whether Monday morning is open on the calendar.")
     assert asks_for_stored_appointment("Which appointments are stored?")
     one = plan_request("Name one company stored in this workspace", [])
     assert one.tools == [("list_companies", {"query": "", "limit": 1})]
-    industry = plan_request(
-        "Name one company stored in this workspace and its industry.", []
-    )
+    industry = plan_request("Name one company stored in this workspace and its industry.", [])
     assert industry.tools[0] == ("list_companies", {"query": "", "limit": 1})
     contact = plan_request("Show me a contact and their email", [])
     assert contact.tools == [("list_contacts", {"query": ""})]
@@ -247,9 +239,7 @@ def test_compare_and_overdue_select_business_tools() -> None:
     from app.domains.assistant.prompts import general_prompt
     from app.domains.assistant.routing import Intent, route_question
 
-    pallet = (
-        "A customer orders 240 pallets and cancels 15% of the order. How many remain?"
-    )
+    pallet = "A customer orders 240 pallets and cancels 15% of the order. How many remain?"
     reasoning = plan_request(pallet, [])
     assert reasoning.general is True
     assert reasoning.tools == []

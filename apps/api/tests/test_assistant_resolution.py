@@ -84,7 +84,9 @@ def test_compound_requests_resolve_people_and_wait_for_approval(
 ) -> None:
     owner = make_user(db, "resolution-owner@example.com")
     outsider = make_user(db, "resolution-outsider@example.com")
-    organization = make_organization(db, "Resolution Workspace", f"resolution-{uuid.uuid4().hex[:8]}")
+    organization = make_organization(
+        db, "Resolution Workspace", f"resolution-{uuid.uuid4().hex[:8]}"
+    )
     other = make_organization(db, "Other Resolution", f"other-resolution-{uuid.uuid4().hex[:8]}")
     make_membership(db, owner, organization, MembershipRole.admin)
     make_membership(db, outsider, other, MembershipRole.admin)
@@ -113,7 +115,8 @@ def test_compound_requests_resolve_people_and_wait_for_approval(
         thread,
         headers,
         "Prepare a follow-up for Ada Shore about the north shelf. "
-        "Include the pallet count, and tell me what still has to be approved before anything is sent.",
+        "Include the pallet count, and tell me what still has to be approved before anything "
+        "is sent.",
     )
     compound_text = compound["message"]["content"]
     assert "41" in compound_text
@@ -137,7 +140,11 @@ def test_compound_requests_resolve_people_and_wait_for_approval(
     )
     booked_text = booked["message"]["content"].lower()
     assert "approv" in booked_text
-    assert "sent" not in booked_text or "does not send" in booked_text or "nothing is booked" in booked_text
+    assert (
+        "sent" not in booked_text
+        or "does not send" in booked_text
+        or "nothing is booked" in booked_text
+    )
     kinds = {item["kind"] for item in booked["message"]["proposals"]}
     assert "appointment" in kinds
     assert "follow_up" in kinds

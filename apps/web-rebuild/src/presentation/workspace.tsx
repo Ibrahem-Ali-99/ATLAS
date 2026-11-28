@@ -447,10 +447,9 @@ function Overview({
     return () => window.clearTimeout(timer);
   }, [toast]);
 
-  const activities = data?.activities ?? [];
   const filteredActivities = useMemo(
-    () => activities.filter((item) => `${item.company} ${item.text} ${item.detail}`.toLowerCase().includes(search.toLowerCase())),
-    [activities, search],
+    () => (data?.activities ?? []).filter((item) => `${item.company} ${item.text} ${item.detail}`.toLowerCase().includes(search.toLowerCase())),
+    [data?.activities, search],
   );
 
   async function saveOpportunity() {

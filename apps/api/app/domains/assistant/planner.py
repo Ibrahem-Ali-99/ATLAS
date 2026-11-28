@@ -6,7 +6,7 @@ search the document library unless the question is about that library.
 
 import re
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, cast
 
 from app.domains.assistant.routing import (
     allows_ungrounded_chat,
@@ -94,9 +94,7 @@ _FILLER = {
 _WORKSPACE_HINT = re.compile(r"\b(workspace|stored|crm|our records)\b")
 _RECORD_TOPIC = re.compile(r"\b(phone|address|booking|pallet|hours)\b")
 _EXPLAIN = re.compile(r"\b(explain|describe|overview|how does|what is a|what is an|what are)\b")
-_FIGURE = re.compile(
-    r"\b(how much|how many|when|code|fee|rate|address|phone|salary|temperature)\b"
-)
+_FIGURE = re.compile(r"\b(how much|how many|when|code|fee|rate|address|phone|salary|temperature)\b")
 _REFERENCE = re.compile(r"\b(that|this|those|them|it|mentioned|earlier)\b")
 _NOISE = re.compile(
     r"\b(what|whats|what's|is|the|a|an|of|our|my|please|show|me|list|who|are|does|do|"
@@ -352,9 +350,7 @@ def _select(
     if _ANALYTICS.search(text):
         tools.append(("business_analytics", {}))
     if _WORKFLOWS.search(text):
-        tools.append(
-            ("list_workflow_runs", _with_limit({"failed_only": "fail" in text}, count))
-        )
+        tools.append(("list_workflow_runs", _with_limit({"failed_only": "fail" in text}, count)))
     if _CALENDAR.search(text) and not knowledge:
         tools.append(("check_availability", {}))
     if _PROVIDERS.search(text):
@@ -460,8 +456,8 @@ def _names_a_record(question: str) -> bool:
 
 
 def _payload_limit(payloads: list[dict[str, Any]]) -> int | None:
-    limits = [
-        payload.get("limited_to")
+    limits: list[int] = [
+        cast(int, payload.get("limited_to"))
         for payload in payloads
         if isinstance(payload.get("limited_to"), int)
     ]
@@ -525,10 +521,7 @@ def _companies(payload: dict[str, Any]) -> str:
         return "No companies are stored in this workspace."
     if isinstance(limit, int) and len(rows) == 1:
         industry = rows[0].get("industry") or "no industry is stored"
-        return (
-            f"{rows[0]['name']} is one company stored in this workspace. "
-            f"Industry: {industry}."
-        )
+        return f"{rows[0]['name']} is one company stored in this workspace. Industry: {industry}."
     if isinstance(limit, int):
         lines = [
             f"- {row['name']} ({row.get('industry') or 'industry not stored'})" for row in rows
@@ -616,8 +609,7 @@ def _inbox(payload: dict[str, Any]) -> str:
     if not rows:
         return "No inbox conversations match that request."
     lines = [
-        f"- {row.get('subject') or 'Untitled'} ({row.get('channel') or 'message'})"
-        for row in rows
+        f"- {row.get('subject') or 'Untitled'} ({row.get('channel') or 'message'})" for row in rows
     ]
     return "Inbox conversations:\n" + "\n".join(lines)
 
@@ -648,9 +640,7 @@ def _runs(payload: dict[str, Any]) -> str:
         error = row.get("error") or "no error text was stored"
         attempts = row.get("attempts")
         tried = f" Tried {attempts} times." if isinstance(attempts, int) and attempts else ""
-        lines.append(
-            f"- {row.get('kind') or 'workflow'} is {row.get('status')}: {error}.{tried}"
-        )
+        lines.append(f"- {row.get('kind') or 'workflow'} is {row.get('status')}: {error}.{tried}")
     return "Workflow runs:\n" + "\n".join(lines)
 
 

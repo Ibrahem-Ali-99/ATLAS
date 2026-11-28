@@ -9,6 +9,7 @@ from __future__ import annotations
 import math
 import os
 import re
+from typing import cast
 
 from app.core.errors import AppError
 from app.domains.evaluation.rag_dataset import DEVELOPMENT, DOCUMENTS
@@ -25,8 +26,8 @@ def main() -> None:
         raise SystemExit("retrieval experiment is blocked: set ATLAS_LIVE_RAG=yes")
     passages = []
     for item in DOCUMENTS:
-        title = item["filename"].removesuffix(".txt")
-        passages.append(PassageView(title, title, item["text"]))
+        passage_title = item["filename"].removesuffix(".txt")
+        passages.append(PassageView(passage_title, passage_title, item["text"]))
     questions = [case for case in DEVELOPMENT if case["task"] in {"retrieve", "abstain"}]
     texts = [str(case["question"]) for case in questions] + [item.content for item in passages]
     try:
@@ -53,8 +54,8 @@ def main() -> None:
             key=lambda pair: pair[1],
         )
         if case["task"] == "abstain":
-            title, distance = ranked[0]
-            print("HARD_NEGATIVE", case["kind"], title.title, round(distance, 4), question[:70])
+            nearest, distance = ranked[0]
+            print("HARD_NEGATIVE", case["kind"], nearest.title, round(distance, 4), question[:70])
         lexical = _lexical(question, passages)
         dense = [item for item, distance in ranked if distance <= 0.45][:5]
         fused = _fuse(lexical, [item for item, distance in ranked if distance <= 0.55][:8])
@@ -81,7 +82,7 @@ def _metrics(rows: list[tuple[dict[str, object], list[str]]]) -> str:
         if case["task"] == "abstain":
             abstentions.append(1.0 if not titles else 0.0)
             continue
-        relevant = set(case["relevant"])  # type: ignore[arg-type]
+        relevant = set(cast(list[str], case["relevant"]))
         recalls.append(recall_at_k(titles, relevant, 5))
         ranks.append(reciprocal_rank(titles, relevant))
         discounted.append(ndcg_at_k(titles, relevant, 5))
@@ -109,16 +110,12 @@ def _fuse(lexical: list[PassageView], dense: list[PassageView]) -> list[PassageV
         scores[item.key] = scores.get(item.key, 0.0) + 1 / (60 + position)
         items[item.key] = item
     ordered = sorted(items.values(), key=lambda item: scores[item.key], reverse=True)
-    return [
-        PassageView(item.key, item.title, item.content, scores[item.key]) for item in ordered
-    ]
+    return [PassageView(item.key, item.title, item.content, scores[item.key]) for item in ordered]
 
 
 def _terms(text: str) -> set[str]:
     return {
-        token
-        for token in _TOKEN.findall(text.lower())
-        if len(token) >= 4 and token not in _STOP
+        token for token in _TOKEN.findall(text.lower()) if len(token) >= 4 and token not in _STOP
     }
 
 

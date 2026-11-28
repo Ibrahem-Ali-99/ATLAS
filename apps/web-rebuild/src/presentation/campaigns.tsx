@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   BadgeCheck,
@@ -69,7 +69,7 @@ export function CampaignsWorkspace({ onToast }: { onToast: (message: string) => 
   const [loading, setLoading] = useState(false);
   const emptyCampaign: Campaign = { id: "", name: "No campaigns", status: "Draft", audience: "No segment", recipients: 0, owner: "Workspace", updated: "", subject: "", body: "", segmentId: null, scheduledAt: null };
   const selected = campaigns.find((campaign) => campaign.id === selectedId) || campaigns[0] || emptyCampaign;
-  const mapRow = (row: { id: string; name: string; status: string; segment_id: string | null; delivery_mode: string; updated_at: string; subject: string | null; body: string | null; scheduled_at?: string | null }, audienceName?: string): Campaign => ({
+  const mapRow = useCallback((row: { id: string; name: string; status: string; segment_id: string | null; delivery_mode: string; updated_at: string; subject: string | null; body: string | null; scheduled_at?: string | null }, audienceName?: string): Campaign => ({
     id: row.id,
     name: row.name,
     status: campaignStatus(row.status),
@@ -81,17 +81,17 @@ export function CampaignsWorkspace({ onToast }: { onToast: (message: string) => 
     body: row.body || "",
     segmentId: row.segment_id,
     scheduledAt: row.scheduled_at ?? null,
-  });
-  const reload = () => Promise.all([listCampaignRows(), listSegments()]).then(([rows, nextSegments]) => {
+  }), [segments]);
+  const reload = useCallback(() => Promise.all([listCampaignRows(), listSegments()]).then(([rows, nextSegments]) => {
     setSegments(nextSegments);
     const next = rows.map((row) => mapRow(row, nextSegments.find((segment) => segment.id === row.segment_id)?.name));
     setCampaigns(next);
     setSelectedId((current) => next.some((campaign) => campaign.id === current) ? current : next[0]?.id || "");
-  });
+  }), [mapRow]);
   useEffect(() => {
     reload().catch((error: unknown) => onToast(failureMessage(error)));
     campaignTransport().then((result) => setTransport(`${result.mode}${result.ready ? " · ready" : ""}${result.detail ? ` · ${result.detail}` : ""}`)).catch((error: unknown) => setTransport(failureMessage(error)));
-  }, [onToast]);
+  }, [onToast, reload]);
   const filtered = useMemo(() => campaigns.filter((campaign) =>
     `${campaign.name} ${campaign.audience} ${campaign.owner}`.toLowerCase().includes(search.toLowerCase()) &&
     (status === "All statuses" || campaign.status === status),

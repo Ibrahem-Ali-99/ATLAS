@@ -31,8 +31,7 @@ DOCUMENTS: list[dict[str, str]] = [
     {
         "filename": "orry-store.txt",
         "text": (
-            "The Orry store at 7 Beacon Road, Oban holds 8 drums. "
-            "The store code is ORRY-STORE-8."
+            "The Orry store at 7 Beacon Road, Oban holds 8 drums. The store code is ORRY-STORE-8."
         ),
     },
     {

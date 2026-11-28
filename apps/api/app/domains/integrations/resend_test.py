@@ -394,7 +394,7 @@ def _single_address(message: str) -> str | None:
     found.discard(TEST_SENDER)
     if len(found) != 1:
         return None
-    return found.pop()
+    return str(found.pop())
 
 
 def _allowed_recipient(recipient: str, approved: str | None) -> str:

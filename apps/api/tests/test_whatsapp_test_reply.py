@@ -145,9 +145,7 @@ def test_restricted_test_reply_sends_once_without_enabling_customer_messaging(
     assert record is not None
     assert record.credential_version == version
     assert record.verified_at is not None
-    listed = client.get(
-        f"/api/v1/organizations/{org.id}/integration-configs", headers=headers
-    )
+    listed = client.get(f"/api/v1/organizations/{org.id}/integration-configs", headers=headers)
     assert "15551234567" not in listed.text
     assert "whatsapp_test_recipient" not in listed.text
     contact = client.post(
@@ -195,9 +193,12 @@ def test_restricted_test_reply_sends_once_without_enabling_customer_messaging(
     assert approval.status_code == 200, approval.text
     assert approval.json()["status"] == "pending"
     approval_id = uuid.UUID(approval.json()["approval_id"])
-    assert client.post(
-        f"/api/v1/organizations/{org.id}/approvals/{approval_id}/approve", headers=headers
-    ).status_code == 200
+    assert (
+        client.post(
+            f"/api/v1/organizations/{org.id}/approvals/{approval_id}/approve", headers=headers
+        ).status_code
+        == 200
+    )
     assert sent == []
     execute_approved(db, org.id, approval_id)
     assert sent == ["15551234567"]
@@ -217,9 +218,7 @@ def test_restricted_test_reply_sends_once_without_enabling_customer_messaging(
     monkeypatch.setattr(settings, "email_mode", "live")
     monkeypatch.setattr(settings, "whatsapp_live_enabled", True)
     with pytest.raises(AppError) as live_gate:
-        whatsapp.send_whatsapp_text(
-            db, org.id, "15551234567", "Should not send", test_reply=True
-        )
+        whatsapp.send_whatsapp_text(db, org.id, "15551234567", "Should not send", test_reply=True)
     assert live_gate.value.code == "whatsapp_test_reply_unavailable"
     assert sent == ["15551234567"]
     monkeypatch.setattr(settings, "email_mode", "sandbox")
@@ -319,9 +318,7 @@ def test_rejected_test_reply_can_be_retried_until_one_send_succeeds(
         {"full_name": "Retry customer", "phone": "15551234567"},
     )
     conversation.contact_id = contact.id
-    message = db.scalar(
-        select(InboxMessage).where(InboxMessage.conversation_id == conversation.id)
-    )
+    message = db.scalar(select(InboxMessage).where(InboxMessage.conversation_id == conversation.id))
     assert message is not None
     message.created_at = datetime.now(UTC) - timedelta(hours=25)
     db.commit()

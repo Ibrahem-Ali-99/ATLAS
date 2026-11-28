@@ -268,7 +268,7 @@ function AssistantWorkspace({
           ) : conversationId ? (
             <ConfirmButton size="sm" label="Archive" confirmLabel="Archive and keep messages" pendingLabel="Archiving…" pending={archive.isPending} onConfirm={() => archive.mutate()} />
           ) : null}
-          <button type="button" className="button button-ghost button-icon context-toggle force" aria-label="Open workspace context" aria-expanded={panelOpen} onClick={() => setPanelOpen((value) => !value)}><FileText size={16} /></button>
+          <button type="button" className="button button-ghost button-icon context-toggle force" aria-label="Open workspace context" aria-expanded={panelOpen || sourcesDialog} onClick={revealSources}><FileText size={16} /></button>
         </header>
         <div className="assistant-thread answer-stream">
           {!conversationId ? <EmptyThread organizationName={organizationName} onPrompt={setDraft} /> : null}

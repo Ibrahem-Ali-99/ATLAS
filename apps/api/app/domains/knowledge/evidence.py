@@ -166,18 +166,12 @@ def unanswered_parts(question: str, passages: list[PassageView]) -> list[str]:
     clauses = _clauses(" ".join(question.split()))
     if len(clauses) < 2:
         return []
-    return [
-        clause
-        for clause in clauses
-        if not _matches_for_clause(clause, passages, strict=False)
-    ]
+    return [clause for clause in clauses if not _matches_for_clause(clause, passages, strict=False)]
 
 
 def _identified(question: str, passages: list[PassageView]) -> list[PassageView] | None:
     codes = [
-        code.lower()
-        for code in _CODE.findall(question)
-        if any(mark.isdigit() for mark in code)
+        code.lower() for code in _CODE.findall(question) if any(mark.isdigit() for mark in code)
     ]
     emails = [email.lower() for email in _EMAIL.findall(question)]
     if not codes and not emails:
@@ -245,11 +239,7 @@ def _clause_matches(
             continue
         if _document_frequency(token, frequency) > 0:
             attested.append(token)
-    locators = [
-        token
-        for token in attested
-        if _document_frequency(token, frequency) <= 2
-    ]
+    locators = [token for token in attested if _document_frequency(token, frequency) <= 2]
     shaped = [item for item in pool if _answer_shape(clause, item.content)]
     in_answer = [token for token in locators if any(_has_token(item, token) for item in shaped)]
     if strict and any(token not in in_answer for token in locators):
@@ -469,7 +459,5 @@ def _same_token(left: str, right: str) -> bool:
 
 def _tokens(text: str) -> list[str]:
     return [
-        token
-        for token in _TOKEN.findall(text.lower())
-        if len(token) >= 4 and token not in _STOP
+        token for token in _TOKEN.findall(text.lower()) if len(token) >= 4 and token not in _STOP
     ]

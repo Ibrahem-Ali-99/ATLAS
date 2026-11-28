@@ -137,8 +137,9 @@ function useInboxModel(onToast: (message: string) => void) {
 
 export function InboxWorkspace({ onToast, onOpenCrm, focusQuery = "" }: { onToast: (message: string) => void; onOpenCrm?: (section: "Companies" | "Contacts" | "Leads", query: string) => void; focusQuery?: string }) {
   const model = useInboxModel(onToast);
+  const setSearch = model.setSearch;
   const [filtersOpen, setFiltersOpen] = useState(false);
-  useEffect(() => { if (focusQuery) model.setSearch(focusQuery); }, [focusQuery, model.setSearch]);
+  useEffect(() => { if (focusQuery) setSearch(focusQuery); }, [focusQuery, setSearch]);
   const openCount = model.conversations.filter((item) => item.status === "Open").length;
 
   return (

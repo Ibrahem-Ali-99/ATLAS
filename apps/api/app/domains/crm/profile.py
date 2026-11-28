@@ -55,9 +55,7 @@ def customer_profile(
     leads = _related_leads(db, organization_id, company_ids, contact_ids, lead_ids)
     lead_ids.update(item.id for item in leads)
     inquiries = _related_inquiries(db, organization_id, company_ids, lead_ids)
-    opportunities = _related_opportunities(
-        db, organization_id, company_ids, contact_ids, lead_ids
-    )
+    opportunities = _related_opportunities(db, organization_id, company_ids, contact_ids, lead_ids)
     opportunity_ids = {item.id for item in opportunities}
     conversations = _conversations(db, organization_id, contact_ids, lead_ids)
     appointments = _appointments(db, organization_id, lead_ids)

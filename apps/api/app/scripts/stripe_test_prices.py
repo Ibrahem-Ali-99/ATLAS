@@ -76,8 +76,8 @@ def main(argv: list[str] | None = None) -> int:
     )
     try:
         price_ids = ensure_test_catalog(client.v1)
-    except (AppError, stripe.StripeError):
-        print(f"stripe_test_prices_failed error={sys.exc_info()[0].__name__}", file=sys.stderr)
+    except (AppError, stripe.StripeError) as exc:
+        print(f"stripe_test_prices_failed error={type(exc).__name__}", file=sys.stderr)
         return 1
     print(json.dumps(price_ids, separators=(",", ":")))
     if "--write-env" not in args:

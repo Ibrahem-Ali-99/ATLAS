@@ -317,9 +317,7 @@ def update_opportunity(
 
 
 @router.delete("/opportunities/{opportunity_id}", status_code=204)
-def archive_opportunity(
-    opportunity_id: uuid.UUID, member: CsrfMember, db: DbSession
-) -> Response:
+def archive_opportunity(opportunity_id: uuid.UUID, member: CsrfMember, db: DbSession) -> Response:
     row = db.scalar(
         select(Opportunity).where(
             Opportunity.id == opportunity_id,

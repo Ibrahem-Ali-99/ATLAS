@@ -37,7 +37,7 @@ def _retry_delay(response: httpx.Response | None, attempt: int) -> float:
                 return min(max(float(raw), 0.0), _MAX_RETRY_WAIT)
             except ValueError:
                 pass
-    base = 0.4 * (2**attempt)
+    base: float = 0.4 * float(2**attempt)
     return min(base + random.uniform(0, 0.2), _MAX_RETRY_WAIT)
 
 
@@ -340,7 +340,8 @@ def _tool_result(payload: dict[str, Any]) -> ModelToolResult:
             parsed = _one_tool_call(raw, index)
             if parsed is not None:
                 calls.append(parsed)
-    usage = payload.get("usage") if isinstance(payload.get("usage"), dict) else {}
+    raw_usage = payload.get("usage")
+    usage: dict[str, Any] = raw_usage if isinstance(raw_usage, dict) else {}
     prompt = usage.get("prompt_tokens")
     completion = usage.get("completion_tokens")
     return ModelToolResult(

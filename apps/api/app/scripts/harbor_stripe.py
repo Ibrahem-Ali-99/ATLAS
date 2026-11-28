@@ -40,7 +40,9 @@ _PORT = 8010
 
 def main() -> int:
     if os.environ.get("ATLAS_HARBOR_CONNECTIONS") != "apply":
-        print("Set ATLAS_HARBOR_CONNECTIONS=apply to complete Harbor test checkout.", file=sys.stderr)
+        print(
+            "Set ATLAS_HARBOR_CONNECTIONS=apply to complete Harbor test checkout.", file=sys.stderr
+        )
         return 1
     if _CARD != "4242424242424242":
         print("Only the official Stripe test card is allowed.", file=sys.stderr)
@@ -54,7 +56,9 @@ def main() -> int:
     except RuntimeError as exc:
         print(str(exc), file=sys.stderr)
         return 1
-    cli = Path(os.environ.get("ATLAS_STRIPE_CLI", Path(os.environ["TEMP"]) / "stripe-cli" / "stripe.exe"))
+    cli = Path(
+        os.environ.get("ATLAS_STRIPE_CLI", Path(os.environ["TEMP"]) / "stripe-cli" / "stripe.exe")
+    )
     if not cli.is_file():
         print("The Stripe CLI is not available.", file=sys.stderr)
         return 1
@@ -114,7 +118,9 @@ def _signing_secret(process: subprocess.Popen[str]) -> str:
         found = _SECRET.search(line)
         if found:
             return found.group(1)
-    raise AppError(503, "stripe_listen_failed", "Stripe forwarding did not provide a signing secret")
+    raise AppError(
+        503, "stripe_listen_failed", "Stripe forwarding did not provide a signing secret"
+    )
 
 
 def _api(database_url: str, secret: str) -> subprocess.Popen[str]:
@@ -135,6 +141,7 @@ def _api(database_url: str, secret: str) -> subprocess.Popen[str]:
         ],
         cwd=str(Path(__file__).resolve().parents[2]),
         env=env,
+        text=True,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
@@ -159,7 +166,9 @@ def _checkout_url(database_url: str) -> str:
     with Session(engine) as db:
         org = db.scalar(select(Organization).where(Organization.slug == "harbor-showcase"))
         if org is None:
-            raise AppError(404, "harbor_admin_missing", "The Harbor showcase organization is missing")
+            raise AppError(
+                404, "harbor_admin_missing", "The Harbor showcase organization is missing"
+            )
         ensure_plans(db)
         plan_code, interval = next(iter(price_map())).split(":", 1)
         plan_for(db, plan_code)
@@ -206,7 +215,9 @@ def _wait_for_plan(database_url: str) -> bool:
 
 
 def _redact(value: str) -> str:
-    text = re.sub(r"(sk_test_|rk_test_|whsec_|https://checkout\.stripe\.com/\S+)", "[redacted]", value)
+    text = re.sub(
+        r"(sk_test_|rk_test_|whsec_|https://checkout\.stripe\.com/\S+)", "[redacted]", value
+    )
     return " ".join(text.split())
 
 

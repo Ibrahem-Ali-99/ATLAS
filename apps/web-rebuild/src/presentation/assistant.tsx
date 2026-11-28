@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Archive,
   ArrowRight,
@@ -99,6 +99,22 @@ export function AssistantWorkspace({ onToast }: { onToast: (message: string) => 
   const title = selected?.title || "New conversation";
   const lastAssistantId = [...messages].reverse().find((message) => message.role === "assistant")?.id ?? "";
 
+  const loadThread = useCallback(async (id: string) => {
+    const seq = ++loadSeq.current;
+    setLoadingThread(true);
+    try {
+      const detail = await getAssistantConversation(id);
+      if (seq !== loadSeq.current) return;
+      setMessages(detail.messages);
+      rememberThread(detail);
+      setLoadingThread(false);
+    } catch (error: unknown) {
+      if (seq !== loadSeq.current) return;
+      setLoadingThread(false);
+      toastRef.current(failureMessage(error));
+    }
+  }, []);
+
   useEffect(() => {
     const handle = window.setTimeout(() => {
       const seq = ++listSeq.current;
@@ -125,7 +141,7 @@ export function AssistantWorkspace({ onToast }: { onToast: (message: string) => 
         });
     }, search.trim() ? 250 : 0);
     return () => window.clearTimeout(handle);
-  }, [search, retention]);
+  }, [search, retention, loadThread]);
 
   useLayoutEffect(() => {
     const composer = composerRef.current;
@@ -145,22 +161,6 @@ export function AssistantWorkspace({ onToast }: { onToast: (message: string) => 
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [pending]);
-
-  async function loadThread(id: string) {
-    const seq = ++loadSeq.current;
-    setLoadingThread(true);
-    try {
-      const detail = await getAssistantConversation(id);
-      if (seq !== loadSeq.current) return;
-      setMessages(detail.messages);
-      rememberThread(detail);
-      setLoadingThread(false);
-    } catch (error: unknown) {
-      if (seq !== loadSeq.current) return;
-      setLoadingThread(false);
-      toastRef.current(failureMessage(error));
-    }
-  }
 
   function rememberThread(detail: { id: string; title: string; updatedAt: string }) {
     setHistory((current) => current.map((item) => (

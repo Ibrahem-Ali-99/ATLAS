@@ -19,7 +19,9 @@ from app.core.database import SessionLocal
 from app.core.errors import AppError
 from app.domains.assistant.executions import steps_for_execution
 from app.domains.assistant.models import AssistantExecution
+from app.domains.assistant.schemas import ReplyOut
 from app.domains.assistant.service import (
+    PreparedTurn,
     complete_turn,
     create_conversation,
     note_model_usage,
@@ -29,7 +31,7 @@ from app.domains.assistant.service import (
 )
 from app.domains.crm.models import Company
 from app.domains.identity.models import Membership, MembershipRole, Organization, User
-from app.integrations.language import get_chat_client, get_embedding_client
+from app.integrations.language import ChatClient, get_chat_client, get_embedding_client
 
 
 def main() -> None:
@@ -195,7 +197,9 @@ def main() -> None:
         db.close()
 
 
-def _reply(db: Session, turn: object, chat: object, started: float) -> tuple[object, int]:
+def _reply(
+    db: Session, turn: PreparedTurn, chat: ChatClient, started: float
+) -> tuple[ReplyOut, int]:
     for attempt in range(3):
         try:
             return _once(db, turn, chat, started)
@@ -206,22 +210,24 @@ def _reply(db: Session, turn: object, chat: object, started: float) -> tuple[obj
     raise AppError(429, "llm_rate_limited", "The language model rate limit was reached")
 
 
-def _once(db: Session, turn: object, chat: object, started: float) -> tuple[object, int]:
+def _once(
+    db: Session, turn: PreparedTurn, chat: ChatClient, started: float
+) -> tuple[ReplyOut, int]:
     if not getattr(turn, "needs_model", False):
-        reply = complete_turn(db, turn, chat)  # type: ignore[arg-type]
+        reply = complete_turn(db, turn, chat)
         elapsed = round((time.perf_counter() - started) * 1000)
         return reply, elapsed
     parts: list[str] = []
     first_ms: int | None = None
-    for token in stream_turn(turn, chat):  # type: ignore[arg-type]
+    for token in stream_turn(turn, chat):
         if first_ms is None:
             first_ms = round((time.perf_counter() - started) * 1000)
         parts.append(token)
     answer = "".join(parts).strip()
     if not answer:
         raise AppError(502, "llm_failed", "The language model returned an empty answer")
-    note_model_usage(db, turn, chat)  # type: ignore[arg-type]
-    reply = save_completed_turn(db, turn, answer)  # type: ignore[arg-type]
+    note_model_usage(db, turn, chat)
+    reply = save_completed_turn(db, turn, answer)
     if first_ms is None:
         first_ms = round((time.perf_counter() - started) * 1000)
     return reply, first_ms

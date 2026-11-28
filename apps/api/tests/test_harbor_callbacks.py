@@ -5,14 +5,17 @@ from app.domains.assistant.tools import tool_schemas
 
 
 def test_harbor_callback_origin_does_not_replace_the_operational_api() -> None:
-    text = Path(__file__).resolve().parents[3].joinpath("infrastructure/compose.yaml").read_text(
-        encoding="utf-8"
+    text = (
+        Path(__file__)
+        .resolve()
+        .parents[3]
+        .joinpath("infrastructure/compose.yaml")
+        .read_text(encoding="utf-8")
     )
     assert "ATLAS_PUBLIC_API_URL: ${ATLAS_PUBLIC_API_URL:-http://host.docker.internal:8000}" in text
     assert (
         "http://api:8000,http://host.docker.internal:8000,"
-        "http://host.docker.internal:8012,http://host.docker.internal:8013"
-        in text
+        "http://host.docker.internal:8012,http://host.docker.internal:8013" in text
     )
 
 

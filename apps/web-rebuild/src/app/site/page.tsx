@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 
 import { LaunchDemo } from "@/presentation/launch-demo";
 import { ProductShot, SiteFrame } from "@/presentation/site-frame";
@@ -114,7 +115,7 @@ export default function SitePage() {
             />
             <figure className="site-shot">
               <div className="site-phone">
-                <img src="/portfolio/11-overview-mobile.png" alt="ATLAS overview on a phone-width screen." width={390} height={844} />
+                <Image src="/portfolio/11-overview-mobile.png" alt="ATLAS overview on a phone-width screen." width={390} height={844} />
               </div>
               <figcaption className="site-caption">The same workspace at a phone width. Navigation moves into a drawer.</figcaption>
             </figure>

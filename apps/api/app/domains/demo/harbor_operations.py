@@ -54,7 +54,7 @@ from app.domains.billing.service import (
 )
 from app.domains.crm.models import Company, Contact, Inquiry, Lead, LeadStatus
 from app.domains.demo.harbor_providers import GrantResult, restore_grants
-from app.domains.identity.models import Membership, MembershipRole, User
+from app.domains.identity.models import Membership, MembershipRole, Organization, User
 from app.domains.inbox.models import InboxConversation, InboxMessage, InboxStatus, WidgetConfig
 from app.domains.integrations.models import IntegrationConfig, IntegrationStatus, IntegrationType
 from app.domains.integrations.resend_test import deliver_test
@@ -98,7 +98,8 @@ def run(source: Session, harbor: Session) -> list[StepResult]:
     lead, inquiry = _operational_case(harbor, showcase.id, user.id)
     run_row = _open_run(harbor, showcase.id, user.id, inquiry.id)
     steps = [
-        _note(harbor, showcase.id, run_row, _grant_step(item), provider=item.kind) for item in grants
+        _note(harbor, showcase.id, run_row, _grant_step(item), provider=item.kind)
+        for item in grants
     ]
     steps.append(_groq(harbor, showcase.id, run_row))
     steps.append(_embedding_failure(harbor, showcase.id, run_row))
@@ -113,7 +114,11 @@ def run(source: Session, harbor: Session) -> list[StepResult]:
     steps.extend(_n8n(harbor, showcase.id, lead.id, run_row))
     steps.extend(_stripe(harbor, showcase.id, run_row))
     failed = next(
-        (item for item in steps if item.status == "failed" and item.name != "embedding_unreachable"),
+        (
+            item
+            for item in steps
+            if item.status == "failed" and item.name != "embedding_unreachable"
+        ),
         None,
     )
     run_row.status = RunStatus.failed if failed is not None else RunStatus.completed
@@ -126,8 +131,14 @@ def run(source: Session, harbor: Session) -> list[StepResult]:
 
 def _refuse_unsafe(settings: Settings) -> None:
     if settings.environment == "production" or settings.public_demo:
-        raise AppError(409, "harbor_runtime_refused", "Harbor provider checks do not run in production")
-    if settings.whatsapp_live_enabled or settings.email_live_enabled or settings.campaign_live_enabled:
+        raise AppError(
+            409, "harbor_runtime_refused", "Harbor provider checks do not run in production"
+        )
+    if (
+        settings.whatsapp_live_enabled
+        or settings.email_live_enabled
+        or settings.campaign_live_enabled
+    ):
         raise AppError(
             409,
             "harbor_live_send_refused",
@@ -136,10 +147,12 @@ def _refuse_unsafe(settings: Settings) -> None:
     if settings.stripe_secret_key.strip() and not settings.stripe_secret_key.startswith(
         ("sk_test_", "rk_test_")
     ):
-        raise AppError(409, "harbor_live_charge_refused", "Harbor billing accepts a Stripe test key only")
+        raise AppError(
+            409, "harbor_live_charge_refused", "Harbor billing accepts a Stripe test key only"
+        )
 
 
-def _showcase(db: Session):
+def _showcase(db: Session) -> Organization:
     from app.domains.demo.harbor_providers import showcase_organization
 
     return showcase_organization(db)
@@ -159,7 +172,9 @@ def _admin(db: Session, organization_id: uuid.UUID) -> User:
     return user
 
 
-def _operational_case(db: Session, organization_id: uuid.UUID, user_id: uuid.UUID) -> tuple[Lead, Inquiry]:
+def _operational_case(
+    db: Session, organization_id: uuid.UUID, user_id: uuid.UUID
+) -> tuple[Lead, Inquiry]:
     lead = db.scalar(
         select(Lead).where(
             Lead.organization_id == organization_id,
@@ -196,7 +211,7 @@ def _operational_case(db: Session, organization_id: uuid.UUID, user_id: uuid.UUI
         )
         db.add(lead)
         db.flush()
-        inquiry = Inquiry(
+        created_inquiry = Inquiry(
             organization_id=organization_id,
             company_id=company.id,
             lead_id=lead.id,
@@ -204,22 +219,24 @@ def _operational_case(db: Session, organization_id: uuid.UUID, user_id: uuid.UUI
             body="Fictional Harbor request used to exercise provider operations.",
             origin=Origin.operational,
         )
-        db.add(inquiry)
+        db.add(created_inquiry)
         db.commit()
-        return lead, inquiry
-    inquiry = db.scalar(
+        return lead, created_inquiry
+    existing_inquiry = db.scalar(
         select(Inquiry).where(
             Inquiry.organization_id == organization_id,
             Inquiry.lead_id == lead.id,
             Inquiry.archived_at.is_(None),
         )
     )
-    if inquiry is None:
+    if existing_inquiry is None:
         raise AppError(409, "harbor_inquiry_missing", "The Harbor provider lead has no inquiry")
-    return lead, inquiry
+    return lead, existing_inquiry
 
 
-def _open_run(db: Session, organization_id: uuid.UUID, user_id: uuid.UUID, inquiry_id: uuid.UUID) -> AgentRun:
+def _open_run(
+    db: Session, organization_id: uuid.UUID, user_id: uuid.UUID, inquiry_id: uuid.UUID
+) -> AgentRun:
     row = AgentRun(
         organization_id=organization_id,
         inquiry_id=inquiry_id,
@@ -290,7 +307,9 @@ def _groq(db: Session, organization_id: uuid.UUID, run_row: AgentRun) -> StepRes
             db,
             organization_id,
             run_row,
-            StepResult("groq", "blocked", "llm_unconfigured", "Groq is not the configured chat provider"),
+            StepResult(
+                "groq", "blocked", "llm_unconfigured", "Groq is not the configured chat provider"
+            ),
             provider="groq",
         )
     started = time.perf_counter()
@@ -363,7 +382,12 @@ def _reembed(db: Session, organization_id: uuid.UUID, run_row: AgentRun) -> Step
             db,
             organization_id,
             run_row,
-            StepResult("ollama", "blocked", "embedding_unconfigured", "Ollama is not the embedding provider"),
+            StepResult(
+                "ollama",
+                "blocked",
+                "embedding_unconfigured",
+                "Ollama is not the embedding provider",
+            ),
             provider="ollama",
         )
     chunks = list(
@@ -399,7 +423,12 @@ def _reembed(db: Session, organization_id: uuid.UUID, run_row: AgentRun) -> Step
             db,
             organization_id,
             run_row,
-            StepResult("ollama", "failed", "embedding_failed", "Ollama returned the wrong number of vectors"),
+            StepResult(
+                "ollama",
+                "failed",
+                "embedding_failed",
+                "Ollama returned the wrong number of vectors",
+            ),
             provider="ollama",
             latency_ms=_ms(started),
         )
@@ -440,13 +469,20 @@ def _reembed(db: Session, organization_id: uuid.UUID, run_row: AgentRun) -> Step
         db,
         organization_id,
         run_row,
-        StepResult("ollama", "succeeded", None, f"Ollama embedded {len(chunks)} passages and search returned {len(hits)}"),
+        StepResult(
+            "ollama",
+            "succeeded",
+            None,
+            f"Ollama embedded {len(chunks)} passages and search returned {len(hits)}",
+        ),
         provider="ollama",
         latency_ms=_ms(started),
     )
 
 
-def _assistant(db: Session, organization_id: uuid.UUID, user_id: uuid.UUID, run_row: AgentRun) -> StepResult:
+def _assistant(
+    db: Session, organization_id: uuid.UUID, user_id: uuid.UUID, run_row: AgentRun
+) -> StepResult:
     started = time.perf_counter()
     conversation = create_conversation(db, organization_id, user_id, "Harbor provider check")
     try:
@@ -488,7 +524,9 @@ def _assistant(db: Session, organization_id: uuid.UUID, user_id: uuid.UUID, run_
             db,
             organization_id,
             run_row,
-            StepResult("assistant", "failed", "llm_failed", "Groq returned an empty assistant answer"),
+            StepResult(
+                "assistant", "failed", "llm_failed", "Groq returned an empty assistant answer"
+            ),
             provider="groq",
             latency_ms=_ms(started),
         )
@@ -496,7 +534,12 @@ def _assistant(db: Session, organization_id: uuid.UUID, user_id: uuid.UUID, run_
         db,
         organization_id,
         run_row,
-        StepResult("assistant", "succeeded", None, f"Groq answered with document search {reply.document_search}"),
+        StepResult(
+            "assistant",
+            "succeeded",
+            None,
+            f"Groq answered with document search {reply.document_search}",
+        ),
         provider="groq",
         latency_ms=_ms(started),
     )
@@ -536,7 +579,8 @@ def _resend_feedback(confirmation: str, event: str) -> StepResult:
 def _next_n8n_key(db: Session) -> str | None:
     order = (_N8N_KEY, _N8N_RECOVERY_KEY, _N8N_LISTENER_KEY)
     runs = {
-        key: db.scalar(select(WorkflowRun).where(WorkflowRun.idempotency_key == key)) for key in order
+        key: db.scalar(select(WorkflowRun).where(WorkflowRun.idempotency_key == key))
+        for key in order
     }
     for key in order:
         run = runs[key]
@@ -602,7 +646,9 @@ def _n8n_note(
     )
 
 
-def _stripe_observed(db: Session, organization_id: uuid.UUID, run_row: AgentRun) -> list[StepResult]:
+def _stripe_observed(
+    db: Session, organization_id: uuid.UUID, run_row: AgentRun
+) -> list[StepResult]:
     row = get_subscription(db, organization_id)
     plan = entitlement_plan_code(row)
     if plan == "free" and not row.provider_subscription_id:
@@ -646,7 +692,12 @@ def _monitoring(db: Session, organization_id: uuid.UUID, run_row: AgentRun) -> S
             db,
             organization_id,
             run_row,
-            StepResult("monitoring", "failed", "monitoring_empty", "Monitoring could not read this agent run"),
+            StepResult(
+                "monitoring",
+                "failed",
+                "monitoring_empty",
+                "Monitoring could not read this agent run",
+            ),
             provider="atlas",
         )
     earlier = len(report["integration_failures"])
@@ -839,7 +890,11 @@ def _website_with_showcase_inference(
 
 def _finish_run(run_row: AgentRun, steps: list[StepResult]) -> None:
     failed = next(
-        (item for item in steps if item.status == "failed" and item.name != "embedding_unreachable"),
+        (
+            item
+            for item in steps
+            if item.status == "failed" and item.name != "embedding_unreachable"
+        ),
         None,
     )
     run_row.status = RunStatus.failed if failed is not None else RunStatus.completed
@@ -1025,7 +1080,9 @@ def _whatsapp(db: Session, organization_id: uuid.UUID, run_row: AgentRun) -> Ste
             db,
             organization_id,
             run_row,
-            StepResult("whatsapp", "blocked", "whatsapp_unconfigured", "Harbor has no WhatsApp credential"),
+            StepResult(
+                "whatsapp", "blocked", "whatsapp_unconfigured", "Harbor has no WhatsApp credential"
+            ),
             provider="meta",
         )
     if get_settings().whatsapp_live_enabled:
@@ -1033,7 +1090,12 @@ def _whatsapp(db: Session, organization_id: uuid.UUID, run_row: AgentRun) -> Ste
             db,
             organization_id,
             run_row,
-            StepResult("whatsapp", "blocked", "whatsapp_live_refused", "Live WhatsApp stays off for this check"),
+            StepResult(
+                "whatsapp",
+                "blocked",
+                "whatsapp_live_refused",
+                "Live WhatsApp stays off for this check",
+            ),
             provider="meta",
         )
     started = time.perf_counter()
@@ -1095,7 +1157,12 @@ def _whatsapp(db: Session, organization_id: uuid.UUID, run_row: AgentRun) -> Ste
         db,
         organization_id,
         run_row,
-        StepResult("whatsapp_inbound", "succeeded", None, "Meta confirmed the number and Harbor has an inbound message"),
+        StepResult(
+            "whatsapp_inbound",
+            "succeeded",
+            None,
+            "Meta confirmed the number and Harbor has an inbound message",
+        ),
         provider="meta",
         latency_ms=_ms(started),
     )
@@ -1146,7 +1213,12 @@ def _calendar(
             db,
             organization_id,
             run_row,
-            StepResult("google_calendar", "succeeded", None, "Google cancellation recovered an open Harbor booking"),
+            StepResult(
+                "google_calendar",
+                "succeeded",
+                None,
+                "Google cancellation recovered an open Harbor booking",
+            ),
             provider="google",
         )
     cancelled = db.scalar(
@@ -1188,7 +1260,12 @@ def _calendar(
             db,
             organization_id,
             run_row,
-            StepResult("google_calendar", "failed", "slot_unavailable", "Google reported every checked slot busy"),
+            StepResult(
+                "google_calendar",
+                "failed",
+                "slot_unavailable",
+                "Google reported every checked slot busy",
+            ),
             provider="google",
             latency_ms=_ms(started),
         )
@@ -1234,7 +1311,12 @@ def _calendar(
             db,
             organization_id,
             run_row,
-            StepResult("google_calendar", "failed", "calendar_provider_error", "Google booking did not return an id"),
+            StepResult(
+                "google_calendar",
+                "failed",
+                "calendar_provider_error",
+                "Google booking did not return an id",
+            ),
             provider="google",
             latency_ms=_ms(started),
         )
@@ -1244,7 +1326,12 @@ def _calendar(
             db,
             organization_id,
             run_row,
-            StepResult("google_calendar", "failed", "calendar_provider_error", "The booking is not a Google event"),
+            StepResult(
+                "google_calendar",
+                "failed",
+                "calendar_provider_error",
+                "The booking is not a Google event",
+            ),
             provider="google",
             latency_ms=_ms(started),
         )
@@ -1270,7 +1357,12 @@ def _calendar(
             db,
             organization_id,
             run_row,
-            StepResult("google_calendar", "failed", "calendar_provider_error", "The Google booking was not cancelled"),
+            StepResult(
+                "google_calendar",
+                "failed",
+                "calendar_provider_error",
+                "The Google booking was not cancelled",
+            ),
             provider="google",
             latency_ms=_ms(started),
         )
@@ -1278,7 +1370,12 @@ def _calendar(
         db,
         organization_id,
         run_row,
-        StepResult("google_calendar", "succeeded", None, "Google accepted a private event and then cancelled it"),
+        StepResult(
+            "google_calendar",
+            "succeeded",
+            None,
+            "Google accepted a private event and then cancelled it",
+        ),
         provider="google",
         latency_ms=_ms(started),
     )
@@ -1318,7 +1415,9 @@ def _follow_up(
             db,
             organization_id,
             run_row,
-            StepResult("follow_up", "succeeded", None, "The local mailbox already accepted this follow-up"),
+            StepResult(
+                "follow_up", "succeeded", None, "The local mailbox already accepted this follow-up"
+            ),
             provider="smtp",
         )
     contact = db.get(Contact, lead.contact_id) if lead.contact_id else None
@@ -1327,7 +1426,9 @@ def _follow_up(
             db,
             organization_id,
             run_row,
-            StepResult("follow_up", "blocked", "invalid_recipient", "The Harbor check contact has no email"),
+            StepResult(
+                "follow_up", "blocked", "invalid_recipient", "The Harbor check contact has no email"
+            ),
             provider="smtp",
         )
     mail_run = AgentRun(
@@ -1382,7 +1483,9 @@ def _follow_up(
             db,
             organization_id,
             run_row,
-            StepResult("follow_up", "failed", "delivery_failed", f"Sandbox mailbox status is {status}"),
+            StepResult(
+                "follow_up", "failed", "delivery_failed", f"Sandbox mailbox status is {status}"
+            ),
             provider="smtp",
             latency_ms=_ms(started),
         )
@@ -1390,13 +1493,17 @@ def _follow_up(
         db,
         organization_id,
         run_row,
-        StepResult("follow_up", "succeeded", None, "The local mailbox accepted the approved follow-up"),
+        StepResult(
+            "follow_up", "succeeded", None, "The local mailbox accepted the approved follow-up"
+        ),
         provider="smtp",
         latency_ms=_ms(started),
     )
 
 
-def _resend(db: Session, organization_id: uuid.UUID, user_id: uuid.UUID, run_row: AgentRun) -> StepResult:
+def _resend(
+    db: Session, organization_id: uuid.UUID, user_id: uuid.UUID, run_row: AgentRun
+) -> StepResult:
     from app.domains.integrations.resend_test import test_status
 
     status = test_status(db, organization_id)
@@ -1405,7 +1512,9 @@ def _resend(db: Session, organization_id: uuid.UUID, user_id: uuid.UUID, run_row
             db,
             organization_id,
             run_row,
-            StepResult("resend", "blocked", "resend_test_unconfigured", "Harbor has no Resend sending key"),
+            StepResult(
+                "resend", "blocked", "resend_test_unconfigured", "Harbor has no Resend sending key"
+            ),
             provider="resend",
         )
     if status.test_delivery_verified and status.provider_confirmation in {"accepted", "retrieved"}:
@@ -1506,7 +1615,9 @@ def _smtp(db: Session, organization_id: uuid.UUID, run_row: AgentRun) -> StepRes
     )
 
 
-def _n8n(db: Session, organization_id: uuid.UUID, lead_id: uuid.UUID, run_row: AgentRun) -> list[StepResult]:
+def _n8n(
+    db: Session, organization_id: uuid.UUID, lead_id: uuid.UUID, run_row: AgentRun
+) -> list[StepResult]:
     settings = get_settings()
     if not settings.n8n_lead_webhook_url.strip():
         return [
@@ -1514,14 +1625,20 @@ def _n8n(db: Session, organization_id: uuid.UUID, lead_id: uuid.UUID, run_row: A
                 db,
                 organization_id,
                 run_row,
-                StepResult("n8n", "blocked", "n8n_not_configured", "ATLAS_N8N_LEAD_WEBHOOK_URL is empty"),
+                StepResult(
+                    "n8n", "blocked", "n8n_not_configured", "ATLAS_N8N_LEAD_WEBHOOK_URL is empty"
+                ),
                 provider="n8n",
             )
         ]
     idempotency_key = _next_n8n_key(db)
     if idempotency_key is None:
         stored = _latest_n8n_run(db)
-        return [_n8n_note(db, organization_id, run_row, stored, recovered=stored.idempotency_key != _N8N_KEY)]
+        return [
+            _n8n_note(
+                db, organization_id, run_row, stored, recovered=stored.idempotency_key != _N8N_KEY
+            )
+        ]
     key = db.scalar(
         select(WebhookKey).where(
             WebhookKey.organization_id == organization_id,
@@ -1627,7 +1744,12 @@ def _n8n(db: Session, organization_id: uuid.UUID, lead_id: uuid.UUID, run_row: A
                 db,
                 organization_id,
                 run_row,
-                StepResult("n8n", "succeeded", None, "n8n accepted the lead and the signed callback completed the run"),
+                StepResult(
+                    "n8n",
+                    "succeeded",
+                    None,
+                    "n8n accepted the lead and the signed callback completed the run",
+                ),
                 provider="n8n",
                 latency_ms=_ms(started),
             )
@@ -1643,7 +1765,9 @@ def _n8n(db: Session, organization_id: uuid.UUID, lead_id: uuid.UUID, run_row: A
             run_row,
             StepResult(
                 "n8n",
-                "failed" if workflow.status in {WorkflowStatus.failed, WorkflowStatus.needs_attention} else "blocked",
+                "failed"
+                if workflow.status in {WorkflowStatus.failed, WorkflowStatus.needs_attention}
+                else "blocked",
                 workflow.last_error or workflow.status.value,
                 f"n8n run status is {workflow.status.value}",
             ),
@@ -1661,7 +1785,12 @@ def _stripe(db: Session, organization_id: uuid.UUID, run_row: AgentRun) -> list[
                 db,
                 organization_id,
                 run_row,
-                StepResult("stripe", "blocked", "billing_provider_unavailable", "Billing is not in Stripe test mode"),
+                StepResult(
+                    "stripe",
+                    "blocked",
+                    "billing_provider_unavailable",
+                    "Billing is not in Stripe test mode",
+                ),
                 provider="stripe",
             )
         ]
@@ -1691,7 +1820,12 @@ def _stripe(db: Session, organization_id: uuid.UUID, run_row: AgentRun) -> list[
                 db,
                 organization_id,
                 run_row,
-                StepResult("stripe", "blocked", "billing_price_unavailable", "No Stripe test price is configured"),
+                StepResult(
+                    "stripe",
+                    "blocked",
+                    "billing_price_unavailable",
+                    "No Stripe test price is configured",
+                ),
                 provider="stripe",
             )
         ]
@@ -1717,7 +1851,9 @@ def _stripe(db: Session, organization_id: uuid.UUID, run_row: AgentRun) -> list[
             db,
             organization_id,
             run_row,
-            StepResult("stripe_checkout", "succeeded", None, "Stripe test mode opened a checkout session"),
+            StepResult(
+                "stripe_checkout", "succeeded", None, "Stripe test mode opened a checkout session"
+            ),
             provider="stripe",
         ),
         _note(
@@ -1740,7 +1876,9 @@ def _confirm_whatsapp(record: IntegrationConfig) -> None:
     try:
         payload = json.loads(credentials)
     except json.JSONDecodeError as exc:
-        raise AppError(422, "whatsapp_credentials_invalid", "WhatsApp credentials are invalid") from exc
+        raise AppError(
+            422, "whatsapp_credentials_invalid", "WhatsApp credentials are invalid"
+        ) from exc
     token = payload.get("access_token") if isinstance(payload, dict) else None
     phone_id = record.config.get("phone_number_id")
     if not isinstance(token, str) or not token or not isinstance(phone_id, str) or not phone_id:
@@ -1756,7 +1894,9 @@ def _confirm_whatsapp(record: IntegrationConfig) -> None:
             timeout=10.0,
         )
     except httpx.TimeoutException as exc:
-        raise AppError(504, "whatsapp_provider_timeout", "WhatsApp connection test timed out") from exc
+        raise AppError(
+            504, "whatsapp_provider_timeout", "WhatsApp connection test timed out"
+        ) from exc
     except httpx.HTTPError as exc:
         raise AppError(502, "whatsapp_unreachable", "WhatsApp could not be reached") from exc
     if response.status_code >= 400:
@@ -1773,9 +1913,13 @@ def _confirm_whatsapp(record: IntegrationConfig) -> None:
     try:
         confirmed = response.json().get("id")
     except ValueError as exc:
-        raise AppError(502, "whatsapp_provider_error", "WhatsApp could not confirm this phone number") from exc
+        raise AppError(
+            502, "whatsapp_provider_error", "WhatsApp could not confirm this phone number"
+        ) from exc
     if confirmed != phone_id:
-        raise AppError(502, "whatsapp_provider_error", "WhatsApp could not confirm this phone number")
+        raise AppError(
+            502, "whatsapp_provider_error", "WhatsApp could not confirm this phone number"
+        )
 
 
 def _widget(db: Session, organization_id: uuid.UUID) -> WidgetConfig:
@@ -1815,7 +1959,9 @@ def _draft_body(draft: dict[str, object]) -> str | None:
     return body.strip()[:10000]
 
 
-def _free_slot(db: Session, organization_id: uuid.UUID, connection: Any) -> tuple[datetime, datetime] | None:
+def _free_slot(
+    db: Session, organization_id: uuid.UUID, connection: Any
+) -> tuple[datetime, datetime] | None:
     start = datetime.now(UTC).replace(minute=0, second=0, microsecond=0) + timedelta(days=3)
     calendar = WorkspaceCalendar()
     for offset in range(6):
@@ -1827,16 +1973,22 @@ def _free_slot(db: Session, organization_id: uuid.UUID, connection: Any) -> tupl
     return None
 
 
-def _mark_embedding(db: Session, organization_id: uuid.UUID, *, verified: bool, detail: str) -> None:
+def _mark_embedding(
+    db: Session, organization_id: uuid.UUID, *, verified: bool, detail: str
+) -> None:
     record = _integration(db, organization_id, IntegrationType.embedding)
     if record is None:
         return
     record.verified_at = datetime.now(UTC) if verified else None
     record.verification_detail = detail[:500]
-    record.status = IntegrationStatus.configured if verified else IntegrationStatus.verification_failed
+    record.status = (
+        IntegrationStatus.configured if verified else IntegrationStatus.verification_failed
+    )
 
 
-def _integration(db: Session, organization_id: uuid.UUID, kind: IntegrationType) -> IntegrationConfig | None:
+def _integration(
+    db: Session, organization_id: uuid.UUID, kind: IntegrationType
+) -> IntegrationConfig | None:
     return db.scalar(
         select(IntegrationConfig).where(
             IntegrationConfig.organization_id == organization_id,

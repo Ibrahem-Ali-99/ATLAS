@@ -101,9 +101,7 @@ def test_summary_proposals_archive_and_no_external_send(client: TestClient, db: 
     proposal = task.json()["message"]["proposals"][0]
     assert proposal["kind"] == "task"
     assert proposal["result_label"].startswith("Proposed")
-    submitted = client.post(
-        f"{thread}/proposals/{proposal['id']}/submit", json={}, headers=headers
-    )
+    submitted = client.post(f"{thread}/proposals/{proposal['id']}/submit", json={}, headers=headers)
     assert submitted.status_code == 200, submitted.text
     assert submitted.json()["task_id"]
     assert "Task created" in submitted.json()["result_label"]

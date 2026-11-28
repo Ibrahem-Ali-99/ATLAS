@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   ArrowRight,
@@ -102,15 +102,15 @@ export function WorkflowsWorkspace({ onToast }: { onToast: (message: string) => 
     otherwise: row.definition?.otherwise_actions || [],
     interval: row.definition?.interval_seconds,
   });
-  const reload = () => listWorkflows().then((rows) => {
+  const reload = useCallback(() => listWorkflows().then((rows) => {
     const next = rows.filter((row) => !row.archived_at).map(mapWorkflow);
     setWorkflows(next);
     setSelectedId((current) => next.some((workflow) => workflow.id === current) ? current : next[0]?.id || "");
     return next;
-  });
+  }), []);
   useEffect(() => {
     reload().catch((error: unknown) => onToast(failureMessage(error)));
-  }, [onToast]);
+  }, [onToast, reload]);
   useEffect(() => {
     if (!selectedId) return;
     listWorkflowRunRows(selectedId).then(setRuns).catch(() => setRuns([]));

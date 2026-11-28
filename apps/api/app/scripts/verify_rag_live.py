@@ -15,8 +15,7 @@ from app.domains.assistant.prompts import GROUNDED_SYSTEM
 from app.integrations.language import get_chat_client, get_embedding_client
 
 RATE = (
-    "Marrow and Co. cold storage is 18 pounds per pallet per week. "
-    "The rate code is MARROW-COLD-18."
+    "Marrow and Co. cold storage is 18 pounds per pallet per week. The rate code is MARROW-COLD-18."
 )
 PANTRY = "The staff pantry menu lists soup, bread, and tea."
 QUERY = "What is the weekly cold storage rate?"

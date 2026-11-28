@@ -161,9 +161,7 @@ def steps_for_messages(
     return grouped
 
 
-def steps_for_execution(
-    db: Session, execution_id: uuid.UUID
-) -> list[AssistantExecutionStep]:
+def steps_for_execution(db: Session, execution_id: uuid.UUID) -> list[AssistantExecutionStep]:
     return list(
         db.scalars(
             select(AssistantExecutionStep)

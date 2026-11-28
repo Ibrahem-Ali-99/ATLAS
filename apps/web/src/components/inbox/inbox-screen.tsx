@@ -65,16 +65,12 @@ function relativeTime(date: string) {
 
 export function InboxScreen() {
   const { organizationId, role } = useWorkspace();
-  return organizationId ? <InboxWorkspace key={organizationId} id={organizationId} isAdmin={role === "admin"} /> : null;
+  const requested = useSearchParams().get("conversation");
+  return organizationId ? <InboxWorkspace key={`${organizationId}:${requested ?? ""}`} id={organizationId} isAdmin={role === "admin"} requested={requested} /> : null;
 }
 
-function InboxWorkspace({ id, isAdmin }: { id: string; isAdmin: boolean }) {
-  const params = useSearchParams();
-  const requested = params.get("conversation");
+function InboxWorkspace({ id, isAdmin, requested }: { id: string; isAdmin: boolean; requested: string | null }) {
   const [selected, setSelected] = useState<string | null>(requested);
-  useEffect(() => {
-    if (requested) setSelected(requested);
-  }, [requested]);
   const [q, setQ] = useState("");
   const deferredQuery = useDeferredValue(q);
   const [statusFilter, setStatusFilter] = useState("");

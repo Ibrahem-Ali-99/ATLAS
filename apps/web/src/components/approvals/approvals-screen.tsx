@@ -26,7 +26,6 @@ export function ApprovalsScreen() {
   }
   return <ApprovalsBody key={organizationId} organizationId={organizationId} isAdmin={workspace.role === "admin"} />;
 }
-
 function ApprovalsBody({ organizationId, isAdmin }: {
   organizationId: string;
   isAdmin: boolean;
@@ -387,24 +386,4 @@ function sideEffect(approval: Approval): string {
     return "Approve does not change CRM. Execute writes this payload. Reject writes nothing.";
   }
   return "Execute writes only the payload shown here.";
-}
-
-function targetLabel(payload: Record<string, unknown>): string {
-  const leadId = payload.lead_id;
-  const contactId = payload.contact_id;
-  const companyId = payload.company_id;
-  const attach = payload.attach_to;
-  if (typeof leadId === "string" && leadId) {
-    return `lead ${leadId}`;
-  }
-  if (attach === "run_lead") {
-    return "the lead created by this run";
-  }
-  if (typeof contactId === "string" && contactId) {
-    return `contact ${contactId}`;
-  }
-  if (typeof companyId === "string" && companyId) {
-    return `company ${companyId}`;
-  }
-  return "a new lead";
 }

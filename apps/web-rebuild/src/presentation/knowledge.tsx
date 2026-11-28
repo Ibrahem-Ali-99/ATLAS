@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   Archive,
@@ -67,12 +67,12 @@ function useKnowledgeModel(onToast: (message: string) => void) {
     (type === "All file types" || document.type === type) &&
     (showArchived ? document.archived : !document.archived),
   ), [documents, search, status, type, showArchived]);
-  const refresh = () => listKnowledge(showArchived).then((rows) => {
+  const refresh = useCallback(() => listKnowledge(showArchived).then((rows) => {
     const next = rows.map(mapDocument);
     setDocuments(next);
     setSelectedId((current) => current || next[0]?.id || "");
-  });
-  useEffect(() => { refresh().catch((error: unknown) => onToast(failureMessage(error))); }, [onToast, showArchived]);
+  }), [showArchived]);
+  useEffect(() => { refresh().catch((error: unknown) => onToast(failureMessage(error))); }, [onToast, refresh]);
   const addFile = (file: File) => {
     void uploadKnowledge(file).then(() => { setUploadOpen(false); onToast(`${file.name} added for processing`); return refresh(); }).catch((error: unknown) => onToast(failureMessage(error)));
   };

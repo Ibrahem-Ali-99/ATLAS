@@ -8,6 +8,7 @@ from __future__ import annotations
 import os
 import time
 import uuid
+from typing import cast
 
 import httpx
 import pytest
@@ -55,7 +56,7 @@ def run_final(db: Session) -> None:
         rows = search_chunks(db, organization_id, question, embedder, pipeline="answerable")
         latencies.append((time.perf_counter() - started) * 1000)
         titles = [row.document_title for row in rows]
-        relevant = set(case["relevant"])
+        relevant = set(cast(list[str], case["relevant"]))
         recalls.append(recall_at_k(titles, relevant, 5))
         ranks.append(reciprocal_rank(titles, relevant))
         discounted.append(ndcg_at_k(titles, relevant, 5))
@@ -103,8 +104,8 @@ def _generate(retrieved: list[tuple[dict[str, object], list[RetrievedChunk]]]) -
     completion_tokens = 0
     calls = 0
     for case, rows in retrieved:
-        terms = [str(term) for term in case["terms"]]  # type: ignore[index]
-        forbidden = [str(term) for term in case["forbidden"]]  # type: ignore[index]
+        terms = [str(term) for term in cast(list[object], case["terms"])]
+        forbidden = [str(term) for term in cast(list[object], case["forbidden"])]
         if not rows:
             factual.append(0.0)
             complete.append(0.0)
@@ -125,7 +126,7 @@ def _generate(retrieved: list[tuple[dict[str, object], list[RetrievedChunk]]]) -
         stored, cited_ids = attribute_answer(str(case["question"]), answer, passages)
         faithful.append(0.0 if stored.startswith("I could not confirm") or blocked else 1.0)
         cited_titles = {row.document_title for row in rows if str(row.chunk_id) in set(cited_ids)}
-        relevant = set(case["relevant"])  # type: ignore[arg-type]
+        relevant = set(cast(list[str], case["relevant"]))
         cited.append(1.0 if cited_titles and cited_titles <= relevant else 0.0)
         if factual[-1] == 0.0:
             preview = visible[:180].encode("ascii", "replace").decode("ascii")
@@ -188,7 +189,9 @@ def _question(case: dict[str, object]) -> str:
     question = str(case["question"])
     if case["task"] != "follow_up":
         return question
-    history = [(str(role), str(text)) for role, text in case["history"]]  # type: ignore[misc]
+    history = [
+        (str(role), str(text)) for role, text in cast(list[tuple[object, object]], case["history"])
+    ]
     return rewrite_question(question, history, [])
 
 

@@ -1,11 +1,13 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter } from "next/navigation";
 
 import { ApiError, apiFetch, setCsrfToken } from "@/data/client";
 import type { Session } from "@/data/session";
 
 export function LaunchDemo({ label = "Open the workspace" }: { label?: string }) {
+  const router = useRouter();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
 
@@ -15,7 +17,7 @@ export function LaunchDemo({ label = "Open the workspace" }: { label?: string })
     try {
       const started = await apiFetch<Session>("/api/v1/demo/sessions", { method: "POST" });
       setCsrfToken(started.csrf_token);
-      window.location.assign("/login");
+      router.push("/login");
     } catch (caught) {
       setPending(false);
       setError(caught instanceof ApiError ? caught.message : "The demo could not be started.");

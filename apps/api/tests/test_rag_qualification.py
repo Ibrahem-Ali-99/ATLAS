@@ -79,8 +79,10 @@ def test_development_split_chooses_a_pipeline(
         rows = _search(db, organization_id, case, "lexical", False)
         titles = [row.document_title for row in rows]
         relevant = set(case["relevant"])
-        missed = case["task"] == "abstain" and bool(rows) or (
-            case["task"] == "retrieve" and not (set(titles) & relevant)
+        missed = (
+            case["task"] == "abstain"
+            and bool(rows)
+            or (case["task"] == "retrieve" and not (set(titles) & relevant))
         )
         if missed:
             print(f"DEV_MISS lexical {case['kind']} {case['question'][:80]} -> {titles[:3]}")
@@ -276,9 +278,7 @@ def test_held_out_reports_the_selected_pipeline(
         for pipeline in PIPELINES
     }
     print("HELD_PIPELINE", PRODUCTION_PIPELINE, "not part of this historical comparison")
-    intents = [
-        case for case in held_out if case["task"] == "intent" and case.get("intent")
-    ]
+    intents = [case for case in held_out if case["task"] == "intent" and case.get("intent")]
     intent_hits = []
     for case in intents:
         routed = route_question(case["question"], has_history=bool(case.get("history")))

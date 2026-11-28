@@ -239,9 +239,7 @@ def test_visitor_retrieval_finds_the_rate_card_and_stays_in_the_tenant(
         (hit.document_title, hit.content[:160]) for hit in hits
     ]
     found = {hit.chunk_id for hit in hits}
-    foreign = set(
-        db.scalars(select(Chunk.id).where(Chunk.organization_id == other.id)).all()
-    )
+    foreign = set(db.scalars(select(Chunk.id).where(Chunk.organization_id == other.id)).all())
     assert found.isdisjoint(foreign)
     from app.domains.crm.models import Company
 
@@ -336,9 +334,7 @@ print(f"{count} {int(bool(killed))}")
 def test_budget_and_kill_switch_hold_across_concurrency_and_restart(
     db: Session, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    organization = make_organization(
-        db, "Harbor visitor", f"harbor-visitor-{uuid.uuid4().hex[:8]}"
-    )
+    organization = make_organization(db, "Harbor visitor", f"harbor-visitor-{uuid.uuid4().hex[:8]}")
     capped = get_settings().model_copy(
         update={
             "public_inference_session_limit": 2,
@@ -373,11 +369,13 @@ def test_budget_and_kill_switch_hold_across_concurrency_and_restart(
         with ThreadPoolExecutor(max_workers=6) as pool:
             denied = list(
                 pool.map(
-                    lambda _index: reserve_public_inference(
-                        organization.id,
-                        f"killed-{uuid.uuid4().hex}",
-                        "Where is the yard?",
-                    ).code,
+                    lambda _index: (
+                        reserve_public_inference(
+                            organization.id,
+                            f"killed-{uuid.uuid4().hex}",
+                            "Where is the yard?",
+                        ).code
+                    ),
                     range(6),
                 )
             )

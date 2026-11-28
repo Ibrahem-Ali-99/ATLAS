@@ -36,7 +36,7 @@ import {
 import { ApiError } from "@/data/client";
 import { archiveCrm, createFollowUp, createLeadPrediction, failureMessage, getLeadPrediction, loadCrm, loadTeam, restoreCrm, saveCrm, type LeadPredictionResult } from "@/data/resources";
 import { Avatar, Badge, Button, Modal, type Tone } from "./components";
-import { appConfig, workspace } from "./appConfig";
+import { appConfig } from "./appConfig";
 
 export type CRMSection =
   | "Companies"
@@ -188,7 +188,7 @@ export function CRMWorkspace({
     return () => {
       cancelled = true;
     };
-  }, [section, workspace.organizationId, focusQuery]);
+  }, [section, focusQuery]);
 
   const records = data[section];
   const statuses = [...new Set(records.map((record) => record.status))];

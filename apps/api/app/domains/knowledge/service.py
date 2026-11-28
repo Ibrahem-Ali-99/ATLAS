@@ -200,8 +200,10 @@ def replace_document(
             "duplicate_document",
             f"This file is already in the library as {duplicate.title}",
         )
-    path = Path(document.storage_path) if document.storage_path else _storage_path(
-        organization_id, document.id
+    path = (
+        Path(document.storage_path)
+        if document.storage_path
+        else _storage_path(organization_id, document.id)
     )
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(payload)

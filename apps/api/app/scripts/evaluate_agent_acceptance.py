@@ -11,12 +11,19 @@ import statistics
 import time
 
 from sqlalchemy import select
+from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.errors import AppError
 from app.domains.assistant.models import AssistantExecution
-from app.domains.assistant.service import complete_turn, create_conversation, prepare_turn
-from app.integrations.language import get_chat_client, get_embedding_client
+from app.domains.assistant.schemas import ReplyOut
+from app.domains.assistant.service import (
+    PreparedTurn,
+    complete_turn,
+    create_conversation,
+    prepare_turn,
+)
+from app.integrations.language import ChatClient, get_chat_client, get_embedding_client
 from app.scripts.evaluate_business_assistant import _harbor, _open_database
 
 QUESTIONS: list[tuple[str, str, tuple[str, ...], tuple[str, ...]]] = [
@@ -180,10 +187,10 @@ def _quality(name: str, answer: str) -> bool:
     return True
 
 
-def _complete(db: object, turn: object, chat: object) -> object:
+def _complete(db: Session, turn: PreparedTurn, chat: ChatClient) -> ReplyOut:
     for attempt in range(4):
         try:
-            return complete_turn(db, turn, chat)  # type: ignore[arg-type]
+            return complete_turn(db, turn, chat)
         except AppError as exc:
             if exc.code != "llm_rate_limited" or attempt == 3:
                 raise

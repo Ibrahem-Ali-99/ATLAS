@@ -19,7 +19,7 @@ def install_provider_transport() -> None:
     from sqlalchemy.orm import Session
 
     from app.api.v1 import integrations as integrations_api
-    from app.integrations.language import OpenAICompatibleChatClient
+    from app.integrations.language import ChatClient, OpenAICompatibleChatClient
     from app.integrations.resolver import resolve_settings
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -40,7 +40,9 @@ def install_provider_transport() -> None:
         organization_id: uuid.UUID | None = None,
         *,
         for_verification: bool = False,
-    ) -> OpenAICompatibleChatClient:
+        max_output_tokens: int | None = None,
+        public_inference: bool = False,
+    ) -> ChatClient:
         assert db is not None and organization_id is not None
         settings = resolve_settings(db, organization_id, "chat", for_verification=for_verification)
         return OpenAICompatibleChatClient(settings, transport=httpx.MockTransport(handler))

@@ -125,7 +125,9 @@ def prepare_operation(
         )
     if intent is Intent.summary and not leads:
         name = requested_name(question)
-        contacts = _matching_contacts(db, organization_id, name) if name and _literal_name(name) else []
+        contacts = (
+            _matching_contacts(db, organization_id, name) if name and _literal_name(name) else []
+        )
         if len(contacts) == 1:
             return _contact_summary(db, organization_id, contacts[0]), None
         if len(contacts) > 1:
@@ -244,9 +246,7 @@ def contacts_named_in(db: Session, organization_id: uuid.UUID, text: str) -> lis
             continue
         groups.setdefault(first, []).append(contact)
     return [
-        group[0]
-        for token, group in groups.items()
-        if len(group) == 1 and f" {token} " in folded
+        group[0] for token, group in groups.items() if len(group) == 1 and f" {token} " in folded
     ]
 
 
@@ -372,7 +372,8 @@ def proposals_for_messages(
         }
     grouped: dict[uuid.UUID, list[ProposalOut]] = {}
     for row in rows:
-        grouped.setdefault(row.message_id, []).append(_proposal_out(row, statuses.get(row.approval_id)))
+        approval_status = statuses.get(row.approval_id) if row.approval_id is not None else None
+        grouped.setdefault(row.message_id, []).append(_proposal_out(row, approval_status))
     return grouped
 
 
@@ -522,7 +523,11 @@ def _create_follow_up(
 
 def _lead_summary(db: Session, organization_id: uuid.UUID, lead: Lead) -> ReadAnswer:
     contact = _contact(db, organization_id, lead.contact_id) if lead.contact_id else None
-    company = _company(db, organization_id, contact.company_id) if contact and contact.company_id else None
+    company = (
+        _company(db, organization_id, contact.company_id)
+        if contact and contact.company_id
+        else None
+    )
     inquiry = _latest_inquiry(db, organization_id, lead.id)
     messages = _inbox_messages(db, organization_id, contact.id) if contact else []
     lines = [
@@ -631,14 +636,20 @@ def _task_proposal(
             "description": description,
         },
     )
-    return _read(summary + f"\n\n- Title: {title}\n- Detail: {description}", [_lead_record(lead)]), draft
+    return _read(
+        summary + f"\n\n- Title: {title}\n- Detail: {description}", [_lead_record(lead)]
+    ), draft
 
 
 def _customer_context(
     db: Session, organization_id: uuid.UUID, lead: Lead
 ) -> tuple[Contact | None, Company | None]:
     contact = _contact(db, organization_id, lead.contact_id) if lead.contact_id else None
-    company = _company(db, organization_id, contact.company_id) if contact and contact.company_id else None
+    company = (
+        _company(db, organization_id, contact.company_id)
+        if contact and contact.company_id
+        else None
+    )
     return contact, company
 
 
@@ -647,7 +658,9 @@ def _appointment_proposal(
 ) -> tuple[ReadAnswer, ProposalDraft | None]:
     inquiry = _latest_inquiry(db, organization_id, lead.id)
     if inquiry is None:
-        return _read("This lead has no inquiry, so an appointment approval cannot be requested."), None
+        return _read(
+            "This lead has no inquiry, so an appointment approval cannot be requested."
+        ), None
     contact, company = _customer_context(db, organization_id, lead)
     who = _clip(contact.full_name, 200) if contact else "the stored lead"
     where = f" at {_clip(company.name, 200)}" if company else ""
@@ -712,8 +725,7 @@ def _follow_up_proposal(
         f'You wrote: "{_clip(source, 320)}". Reply with how you would like to proceed.'
     )
     summary = (
-        f"Proposed follow-up for {_clip(lead.title, 200)}. "
-        "Requesting approval does not send it."
+        f"Proposed follow-up for {_clip(lead.title, 200)}. Requesting approval does not send it."
     )
     payload: dict[str, Any] = {
         "lead_id": str(lead.id),
@@ -771,7 +783,9 @@ def _reply_channel(
     return "whatsapp", contact.phone, thread.id
 
 
-def _latest_customer_text(db: Session, organization_id: uuid.UUID, contact_id: uuid.UUID) -> str | None:
+def _latest_customer_text(
+    db: Session, organization_id: uuid.UUID, contact_id: uuid.UUID
+) -> str | None:
     message = db.scalar(
         select(InboxMessage)
         .join(InboxConversation, InboxConversation.id == InboxMessage.conversation_id)
@@ -832,7 +846,10 @@ def _matching_leads(db: Session, organization_id: uuid.UUID, name: str) -> list[
             .where(
                 Lead.organization_id == organization_id,
                 Lead.archived_at.is_(None),
-                or_(Lead.title.ilike(pattern, escape="\\"), Contact.full_name.ilike(pattern, escape="\\")),
+                or_(
+                    Lead.title.ilike(pattern, escape="\\"),
+                    Contact.full_name.ilike(pattern, escape="\\"),
+                ),
             )
             .order_by(Lead.updated_at.desc())
             .limit(8)
@@ -924,7 +941,9 @@ def _inquiry_from_payload(
     return inquiry
 
 
-def _contact(db: Session, organization_id: uuid.UUID, contact_id: uuid.UUID | None) -> Contact | None:
+def _contact(
+    db: Session, organization_id: uuid.UUID, contact_id: uuid.UUID | None
+) -> Contact | None:
     if contact_id is None:
         return None
     return db.scalar(
@@ -936,7 +955,9 @@ def _contact(db: Session, organization_id: uuid.UUID, contact_id: uuid.UUID | No
     )
 
 
-def _company(db: Session, organization_id: uuid.UUID, company_id: uuid.UUID | None) -> Company | None:
+def _company(
+    db: Session, organization_id: uuid.UUID, company_id: uuid.UUID | None
+) -> Company | None:
     if company_id is None:
         return None
     return db.scalar(

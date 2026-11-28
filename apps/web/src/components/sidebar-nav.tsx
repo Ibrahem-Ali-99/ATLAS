@@ -24,7 +24,6 @@ export function SidebarNav({
   collapsed = false,
   onToggleCollapse,
   onClose,
-  demo = false,
 }: {
   organizationName?: string | null;
   memberships?: { organization_id: string; organization_name: string }[];
@@ -34,7 +33,6 @@ export function SidebarNav({
   collapsed?: boolean;
   onToggleCollapse?: () => void;
   onClose?: () => void;
-  demo?: boolean;
 }) {
   const pathname = usePathname();
   const groups = navigationGroups;

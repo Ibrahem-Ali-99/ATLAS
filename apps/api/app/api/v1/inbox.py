@@ -465,7 +465,9 @@ def mark_inbox_unread(
         )
     )
     if inbound is None:
-        raise AppError(409, "customer_message_missing", "There is no customer message to mark unread")
+        raise AppError(
+            409, "customer_message_missing", "There is no customer message to mark unread"
+        )
     if row.unread_count < 1:
         db.execute(
             update(InboxConversation)

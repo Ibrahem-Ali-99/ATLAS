@@ -431,26 +431,20 @@ def document_chunks(document_id: uuid.UUID, member: Member, db: DbSession) -> Ch
 
 
 @router.get("/documents/{document_id}/preview", response_model=DocumentPreview)
-def preview_document(
-    document_id: uuid.UUID, member: Member, db: DbSession
-) -> DocumentPreview:
+def preview_document(document_id: uuid.UUID, member: Member, db: DbSession) -> DocumentPreview:
     filename, excerpt, truncated = service.document_preview(db, member.organization.id, document_id)
     return DocumentPreview(filename=filename, excerpt=excerpt, truncated=truncated)
 
 
 @router.post("/documents/{document_id}/archive", response_model=DocumentOut)
-def archive_document(
-    document_id: uuid.UUID, member: CsrfMember, db: DbSession
-) -> DocumentOut:
+def archive_document(document_id: uuid.UUID, member: CsrfMember, db: DbSession) -> DocumentOut:
     return DocumentOut.model_validate(
         service.archive_document(db, member.organization.id, document_id)
     )
 
 
 @router.post("/documents/{document_id}/restore", response_model=DocumentOut)
-def restore_document(
-    document_id: uuid.UUID, member: CsrfMember, db: DbSession
-) -> DocumentOut:
+def restore_document(document_id: uuid.UUID, member: CsrfMember, db: DbSession) -> DocumentOut:
     return DocumentOut.model_validate(
         service.restore_document(db, member.organization.id, document_id)
     )

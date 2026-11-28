@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { AlertCircle, Building2, Check, Clock3, Laptop, LockKeyhole, Mail, Monitor, MoreHorizontal, Palette, Plus, Search, ShieldCheck, Trash2, UserRound, Users } from "lucide-react";
 import { changeMemberRole, changePassword, failureMessage, inviteMember, leaveOrganization, loadInvitations, loadOnboarding, loadTeam, removeTeamMember, renameOrganization, resendInvitation, saveOnboarding } from "@/data/resources";
 import { appConfig } from "./appConfig";
@@ -22,17 +22,17 @@ export function SettingsWorkspace({ onToast, onSessionExpired }: { onToast: (mes
   const [inviteEmail, setInviteEmail] = useState("");
   const [confirmAction, setConfirmAction] = useState<null | { type: "remove" | "sessions" | "leave"; member?: Member }>(null);
   const filtered = useMemo(() => members.filter((member) => `${member.name} ${member.email}`.toLowerCase().includes(search.toLowerCase())), [members, search]);
-  const refresh = () => Promise.allSettled([loadTeam(), loadInvitations()]).then(([team, invitations]) => {
+  const refresh = useCallback(() => Promise.allSettled([loadTeam(), loadInvitations()]).then(([team, invitations]) => {
     const people: Member[] = team.status === "fulfilled" ? team.value.map((member) => ({ id: member.membership_id, name: member.full_name, email: member.email, initials: member.full_name.slice(0, 2).toUpperCase(), role: member.role === "admin" ? "Admin" : "Staff", status: "Active", self: member.email === appConfig.user.email })) : [];
     const pending: Member[] = invitations.status === "fulfilled" ? invitations.value.filter((item) => !item.accepted_at).map((item) => ({ id: item.id, name: item.email, email: item.email, initials: item.email.slice(0, 2).toUpperCase(), role: "Staff", status: "Pending", pending: true })) : [];
     if (team.status === "rejected") onToast(failureMessage(team.reason));
     if (invitations.status === "rejected") onToast(failureMessage(invitations.reason));
     setMembers([...people, ...pending]);
-  });
+  }), [onToast]);
   useEffect(() => {
     refresh().catch((error: unknown) => onToast(failureMessage(error)));
     loadOnboarding().then((state) => { setOrganizationName(state.organization.name); setTimezone(state.setup.timezone); setIndustry(state.setup.industry || ""); setDescription(state.setup.business_description || ""); }).catch(() => undefined);
-  }, [onToast]);
+  }, [onToast, refresh]);
   const invite = () => {
     void inviteMember(inviteEmail).then((created) => { setIssuedToken(created.token); setInviteEmail(""); onToast("Invitation created"); return refresh(); }).catch((error: unknown) => onToast(failureMessage(error)));
   };

@@ -1,4 +1,5 @@
 import uuid
+from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -520,7 +521,7 @@ def _recoverable(
     return items[:20]
 
 
-def _count_map(rows: list[Any]) -> dict[str, int]:
+def _count_map(rows: Sequence[Any]) -> dict[str, int]:
     counted: dict[str, int] = {}
     for status, count in rows:
         key = status.value if hasattr(status, "value") else str(status)

@@ -117,7 +117,6 @@ function WorkspaceShellContent({ children }: { children: ReactNode }) {
           organizationId={workspace.organizationId}
           onOrganizationChange={workspace.setOrganizationId}
           collapsed={collapsed}
-          demo={demo}
           onToggleCollapse={() => setCollapsed((value) => !value)}
           onClose={() => setNavOpen(false)}
           onNavigate={() => setNavOpen(false)}

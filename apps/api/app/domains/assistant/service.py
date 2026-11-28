@@ -3,7 +3,7 @@ import uuid
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from typing import Literal
+from typing import Literal, cast
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -322,9 +322,7 @@ def prepare_turn(
         opening = _opening_user_text(db, organization_id, conversation.id, user_message.id)
         return _stored_reply(db, conversation, recall_answer(history, opening), _phases())
     if _conversational(content, intent):
-        return _conversational_turn(
-            db, conversation, user_message, content, history, intent, chat
-        )
+        return _conversational_turn(db, conversation, user_message, content, history, intent, chat)
     read = _catalog_answer(db, organization_id, intent)
     if read is not None and not asks_for_several_sources(content):
         return _stored_read(db, conversation, read)
@@ -378,9 +376,7 @@ def _from_plan(
                 plan.documents,
                 plan.crm_records,
             )
-            executions.finish_execution(
-                db, plan.execution_id, assistant_message_id=saved.id
-            )
+            executions.finish_execution(db, plan.execution_id, assistant_message_id=saved.id)
             return PreparedTurn(
                 conversation=conversation,
                 needs_model=False,
@@ -530,9 +526,9 @@ def save_completed_turn(db: Session, turn: PreparedTurn, answer: str) -> ReplyOu
             operations.proposals_for_messages(
                 db, turn.conversation.organization_id, [saved.id]
             ).get(saved.id, []),
-            executions.steps_for_messages(
-                db, turn.conversation.organization_id, [saved.id]
-            ).get(saved.id, []),
+            executions.steps_for_messages(db, turn.conversation.organization_id, [saved.id]).get(
+                saved.id, []
+            ),
         )
     search = turn.document_search
     if search not in {"ready", "empty", "unconfigured", "unavailable", "skipped"}:
@@ -708,7 +704,11 @@ def _grounded_turn(
     document_search = "empty"
     try:
         documents = search_chunks(
-            db, organization_id, query, embedder, pipeline=PRODUCTION_PIPELINE
+            db,
+            organization_id,
+            query,
+            embedder,
+            pipeline=cast(Literal["answerable"], PRODUCTION_PIPELINE),
         )
         if not documents and _referenced_kind(content) == SourceKind.document.value:
             documents = _prior_document_chunks(db, organization_id, conversation.id)
@@ -718,7 +718,11 @@ def _grounded_turn(
                 if role != "user" or not text.strip():
                     continue
                 documents = search_chunks(
-                    db, organization_id, text, embedder, pipeline=PRODUCTION_PIPELINE
+                    db,
+                    organization_id,
+                    text,
+                    embedder,
+                    pipeline=cast(Literal["answerable"], PRODUCTION_PIPELINE),
                 )
                 checked += 1
                 if documents or checked == 4:
@@ -831,7 +835,13 @@ def evaluate_response(
         }
     turns = history or []
     query = rewrite_question(question, turns, [])
-    documents = search_chunks(db, organization_id, query, embedder, pipeline=PRODUCTION_PIPELINE)
+    documents = search_chunks(
+        db,
+        organization_id,
+        query,
+        embedder,
+        pipeline=cast(Literal["answerable"], PRODUCTION_PIPELINE),
+    )
     crm_records = retrieve_crm_records(db, organization_id, query)
     confidence = _evidence_confidence(documents, crm_records)
     threshold = _escalation_threshold(db, organization_id)
@@ -1006,9 +1016,7 @@ def _operation_turn(
     content: str,
     embedder: EmbeddingClient,
 ) -> PreparedTurn:
-    asked = operations.question_for_stored_lead(
-        db, organization_id, content, conversation.id
-    )
+    asked = operations.question_for_stored_lead(db, organization_id, content, conversation.id)
     excerpts = (
         _safe_passages(db, organization_id, content, embedder)
         if operations.needs_stored_excerpt(content)

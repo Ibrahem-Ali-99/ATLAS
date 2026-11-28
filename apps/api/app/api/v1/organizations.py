@@ -23,9 +23,9 @@ from app.domains.identity.schemas import (
     organization_out,
 )
 from app.domains.identity.service import (
+    leave_organization,
     list_memberships,
     list_team,
-    leave_organization,
     remove_membership,
     update_membership_role,
 )
