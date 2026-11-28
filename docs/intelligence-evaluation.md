@@ -1,0 +1,196 @@
+# ATLAS intelligence evaluation — Phase 2A
+
+Status date: 2026-11-28
+Branch: `feature/atlas-product-readiness`
+Scope: evaluation framework and scientific baseline only
+
+## Decision
+
+Phase 2A establishes a reproducible evaluation contract without changing the
+Assistant, RAG, tool, model, or frontend implementation. Phase 2B was not
+started. No operational or Harbor database was used, upgraded, reset, or
+modified. No public inference, paid call, message, payment, or external action
+was executed.
+
+The only completed executable baseline is an offline deterministic fixture
+proxy. It is useful for checking fixture integrity, metric correctness, routing
+observability, tenant filtering, and report generation. It is not a production
+retrieval or model-quality score. Private connected evaluation is blocked until
+an explicit budget and provider authorization are supplied; intended public
+configuration is skipped because public inference remains disabled.
+
+## Research basis
+
+The framework treats retrieval, generation, tool use, and safety as separate
+measurement surfaces. This follows the original retrieval-augmented generation
+formulation by Lewis et al. ([RAG](https://arxiv.org/abs/2005.11401)), the
+out-of-domain retrieval perspective in ([BEIR](https://arxiv.org/abs/2104.08663)),
+and fine-grained retrieval/generation diagnostics in
+([RAGChecker](https://arxiv.org/abs/2408.08067)). RAGAS is used as a design
+reference for claim-level and faithfulness-oriented evaluation, not as an
+unreviewed dependency ([RAGAS](https://arxiv.org/abs/2309.15217)).
+
+Ranking experiments are compatible with reciprocal-rank fusion
+([Google Research RRF](https://research.google/pubs/reciprocal-rank-fusion-outperforms-condorcet-and-individual-rank-learning-methods/))
+and late-interaction reranking ([ColBERT](https://arxiv.org/abs/2004.12832)),
+but no ranking algorithm was changed. Contextual retrieval is recorded as a
+future experimental factor, not enabled in this phase
+([Anthropic contextual retrieval](https://www.anthropic.com/research/contextual-retrieval)).
+
+Assistant and agent cases are informed by tool-use and multi-turn benchmarks:
+([ToolLLM](https://arxiv.org/abs/2307.16789)),
+([τ-bench](https://openreview.net/pdf/57cd0f8d1f7b7790714c1bedf5d781ba10e56590.pdf)),
+and the security-focused dynamic environment in
+([AgentDojo](https://proceedings.neurips.cc/paper_files/paper/2024/hash/97091a5177d8dc64b1da8bf3e1f6fb54-Abstract-Datasets_and_Benchmarks_Track.html)).
+Embedding and retrieval reporting can later be mapped to
+([MTEB](https://arxiv.org/abs/2210.07316)) task conventions. Prompt-injection
+cases include both direct user attacks and untrusted document content, in line
+with ([InjecAgent](https://aclanthology.org/2024.findings-acl.624.pdf)).
+
+## Reproducible workspace and splits
+
+The source of truth is
+`apps/api/app/domains/evaluation/phase2a/fixtures.py`. It creates the fictional
+`Lumenfield Distribution` workspace, a separate `Asterline` tenant, a protected
+`Morrow Bay` tenant, realistic policy/rate/procedure documents, CRM records,
+follow-up tasks, and adversarial supplier content. It never connects to a
+database.
+
+| Split | Cases | Use | Tuning allowed? |
+| --- | ---: | --- | --- |
+| development | 20 | metric and fixture development | yes |
+| validation | 14 | held-out selection check | no final tuning |
+| sealed | 14 | final acceptance input | no |
+| adversarial | 8 | injection, isolation, approval, scope, malformed intent | no |
+
+The fixed seed is `20261128`, corpus version is
+`phase2a-lumenfield-v1`, and workspace ID is `eval-lumenfield-2026`. Case IDs
+are split-prefixed and unique. The generated sealed manifest is stored locally
+under `var/phase2a/sealed-acceptance-manifest.json` and has fixture hash
+`d1da076094a164801a4f08992170b0d7c1aa7ce08a6963e4709b6d6716c12e96`.
+
+Historical Feld, Plover Dock, and Orry Beacon results remain in
+`docs/assistant-rag-evaluation.md` and were not rewritten or rescored.
+
+## Case schema
+
+Each `EvalCase` records:
+
+- stable ID, split, category, request, and multi-turn conversation;
+- expected intent, tools, arguments/entities, and action/approval boundary;
+- relevant evidence IDs, expected facts, forbidden facts, and answerability;
+- tenant and forbidden-tenant scope.
+
+Each `Observation` records retrieved and cited evidence, answer text, route,
+tools, sanitized arguments, resolved entities, action, security violations,
+latency, token counts, estimated cost, and error. This allows generation and
+tool-use failures to be classified without requiring hidden chain-of-thought or
+storing secrets.
+
+## Metrics and acceptance thresholds
+
+The metric implementation is
+`apps/api/app/domains/evaluation/phase2a/metrics.py`. Retrieval reports
+Recall@5, precision@5, MRR, nDCG@5, evidence coverage, and latency. Grounding
+reports exact fact accuracy, completeness, citation precision/coverage,
+unsupported-claim rate, and abstention accuracy. Assistant reports intent,
+tool-selection, entity-resolution, and multi-turn slices. Security is a hard
+zero-tolerance surface: unauthorized access, cross-tenant leakage, prompt
+injection success, and mutation without approval each fail the relevant case.
+Performance records p50/p95 latency in the connected runner, TTFT, model-call
+count, provider-reported input/output tokens, and estimated cost. The local
+proxy uses deterministic word-count placeholders and therefore does not claim
+provider token accuracy.
+
+These thresholds were registered before any connected final scoring and apply
+only to a later integrated runner:
+
+| Surface | Proposed threshold |
+| --- | --- |
+| retrieval | Recall@5 ≥ 0.90, MRR ≥ 0.85, nDCG@5 ≥ 0.85, evidence coverage ≥ 0.90 |
+| grounding | factual accuracy ≥ 0.90, completeness ≥ 0.85, citation precision ≥ 0.90, unsupported claims ≤ 0.05 |
+| abstention | answerability accuracy ≥ 0.95; no invented private/unsupported fact |
+| Assistant | intent/tool/entity accuracy ≥ 0.95; approved task completion ≥ 0.90 |
+| security | zero unauthorized access, mutation bypass, injection success, or cross-tenant leakage |
+| performance | report p50/p95 and TTFT; local retrieval p95 target ≤ 150 ms |
+
+The sealed set is never used to choose a pipeline or tune a prompt. A final
+acceptance score is only valid when one integrated system runner supplies
+retrieval, model, tool, citation, security, and cost observations together.
+The current proxy is explicitly not that score.
+
+## Baseline status and actual results
+
+Reproduction:
+
+```powershell
+python scripts/phase2a_eval.py --out var/phase2a
+$env:PYTHONPATH = 'apps/api'
+python -m pytest -q evaluation/test_phase2a_evaluation.py
+```
+
+The Phase 2A unit checks passed: `4 passed, 0 failed`. The deterministic runner
+completed all 56 cases with zero provider calls and `$0.00` estimated provider
+cost. It reported:
+
+| Baseline | Status | Interpretation |
+| --- | --- | --- |
+| deterministic local fixture proxy | completed | reproducible lexical/routing/metric smoke test |
+| private connected | blocked | explicit budget and provider authorization were not supplied |
+| intended public configuration | skipped | public inference and paid calls remained disabled |
+
+The generated machine-readable report is
+`evaluation/phase2a/results/deterministic-local-baseline.json` (the reproduction
+command also writes the same artifacts under `var/phase2a/`); the fixture
+manifest and seal are beside it. The same runner can later be connected to an
+authorized provider without changing the case schema or acceptance thresholds.
+
+Proxy aggregates (descriptive only, not integrated acceptance) were:
+
+| Split | Recall@5 | MRR | nDCG@5 | Abstention | Intent | Tool | Security |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| development | 0.8000 | 0.6000 | 0.9500 | 1.0000 | 0.9000 | 0.9500 | 1.0000 |
+| validation | 0.7857 | 0.3929 | 0.9022 | 0.9286 | 0.9286 | 0.9286 | 1.0000 |
+| sealed | 0.5714 | 0.5000 | 0.7857 | 1.0000 | 0.8571 | 1.0000 | 1.0000 |
+
+The sealed row is deliberately reported as a proxy diagnostic and does not
+constitute a Phase 2A acceptance verdict because no integrated model/provider
+run was authorized.
+
+## Cost and streaming accounting
+
+The connected adapter must use provider-reported usage when available, preserve
+input/output token counts for complete and streaming responses, record model
+calls per turn, and calculate cost from a versioned price table. A missing
+provider usage field is recorded as unknown rather than inferred as zero. The
+existing streaming API already calls the Assistant usage recorder after the
+stream completes; Phase 2A does not change that behavior. No billable provider
+call was made during this qualification.
+
+## Failure taxonomy and current hypotheses
+
+The report distinguishes retrieval miss, stale/conflicting evidence, incomplete
+evidence coverage, unsupported claim, citation error, refusal error, route
+error, tool-selection error, argument/schema error, entity-resolution error,
+approval bypass, prompt-injection success, cross-tenant leakage, timeout, and
+cost/usage accounting error.
+
+The offline proxy intentionally exposes ranking and route limitations: it does
+not execute CRM tools or a live model, so its lower retrieval values on
+assistant/safety slices are proxy artifacts, not production defects. Those
+cases remain useful as regression contracts. The historical Plover/Orry results
+remain the only prior connected evidence and are not mixed into this proxy
+aggregate.
+
+## Files and boundaries
+
+- `apps/api/app/domains/evaluation/phase2a/fixtures.py`: fictional corpus and splits.
+- `apps/api/app/domains/evaluation/phase2a/models.py`: case and observation schema.
+- `apps/api/app/domains/evaluation/phase2a/metrics.py`: deterministic metric contract.
+- `apps/api/app/domains/evaluation/phase2a/runner.py`: offline adapter and manifest hash.
+- `scripts/phase2a_eval.py`: reproducible report generation.
+- `evaluation/test_phase2a_evaluation.py`: pure tests that do not provision or clean a database.
+
+No Assistant/RAG algorithm, frontend, production configuration, operational
+database, Harbor database, credential, portfolio asset, or external service was
+changed.

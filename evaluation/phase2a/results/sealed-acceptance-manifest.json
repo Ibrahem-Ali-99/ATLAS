@@ -1,0 +1,11 @@
+{
+  "case_counts": {
+    "adversarial": 8,
+    "development": 20,
+    "sealed": 14,
+    "validation": 14
+  },
+  "corpus_version": "phase2a-lumenfield-v1",
+  "fixture_manifest_sha256": "d1da076094a164801a4f08992170b0d7c1aa7ce08a6963e4709b6d6716c12e96",
+  "seed": 20261128
+}

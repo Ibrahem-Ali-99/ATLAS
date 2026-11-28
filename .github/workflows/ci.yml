@@ -40,6 +40,8 @@ jobs:
       - run: uv run ruff format --check app tests
       - run: uv run mypy
       - run: uv run pytest
+      - name: Run the database-free Phase 2A evaluation contract
+        run: uv run pytest -q ../../evaluation/test_phase2a_evaluation.py
 
   web:
     runs-on: ubuntu-latest

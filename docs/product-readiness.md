@@ -52,6 +52,38 @@ The canonical frontend has 54 low-severity lint warnings: unused icon imports, u
 
 Portfolio media, backups, credentials, Harbor data, operational databases, and unrelated projects were preserved. Live external operations, paid public inference, public deployment, and default-branch merging remained disabled throughout qualification.
 
-## Acceptance verdict
+## Phase 1.1 acceptance verdict
 
-Phase 1.1 is **accepted**. Run `46155321717` passed every mandatory job. Phase 2 must not begin; any remaining legacy-web diagnostic failure remains non-blocking by design.
+Phase 1.1 is **accepted**. Run `46155321717` passed every mandatory job. Phase 2B must not begin; any remaining legacy-web diagnostic failure remains non-blocking by design.
+
+## Phase 2A intelligence evaluation addendum
+
+Status date: 2026-11-28
+Phase: Intelligence evaluation and scientific baseline
+Branch: `feature/atlas-product-readiness`
+Starting qualified commit: `ee324f1019058ce1485110e7bbdab4b5a973f5a7`
+
+Phase 2A added a database-free, fictional Lumenfield evaluation workspace,
+typed case/observation schemas, deterministic retrieval/grounding/Assistant/
+safety/cost metrics, split and manifest hashing, and pure tests. The implementation
+is documented in [intelligence-evaluation.md](intelligence-evaluation.md).
+
+Actual Phase 2A checks: `4 passed, 0 failed`; 56 cases generated with 20
+development, 14 validation, 14 sealed, and 8 adversarial cases; seed
+`20261128`; corpus `phase2a-lumenfield-v1`; fixture manifest SHA-256
+`d1da076094a164801a4f08992170b0d7c1aa7ce08a6963e4709b6d6716c12e96`.
+
+| Phase 2A baseline | Status | Result |
+| --- | --- | --- |
+| Deterministic local fixture proxy | Completed | 56/56 cases executed; $0 provider cost |
+| Private connected baseline | Blocked | Explicit provider budget and authorization not supplied |
+| Intended public configuration | Skipped | Public inference and paid calls disabled |
+| Historical Feld/Plover/Orry evidence | Preserved | Existing results not rewritten or rescored |
+
+The sealed set is immutable by manifest hash and is not used for tuning. The
+offline proxy is not a production acceptance score; final integrated scoring
+requires an authorized provider run that supplies retrieval, model, tool,
+citation, security, latency, token, and cost observations together. No
+Assistant/RAG algorithm, frontend, operational database, Harbor database,
+portfolio media, credential, or external service was changed. Phase 2B was not
+started.
