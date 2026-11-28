@@ -41,6 +41,8 @@ jobs:
       - run: uv run mypy
       - run: uv run pytest
       - name: Run the database-free Phase 2A evaluation contract
+        env:
+          PYTHONPATH: .
         run: uv run pytest -q ../../evaluation/test_phase2a_evaluation.py
 
   web:
