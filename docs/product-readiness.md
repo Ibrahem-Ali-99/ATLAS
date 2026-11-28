@@ -126,3 +126,57 @@ evaluation and model-quality gaps; no Phase 2B implementation was started.
 The historical proxy artifact was preserved. No Assistant/RAG algorithm,
 frontend, operational or Harbor database, portfolio media, backup,
 credential, paid provider, public inference, or external operation was changed.
+
+## Phase 2B knowledge and retrieval optimization addendum
+
+Status date: 2026-11-28
+Phase: Enterprise knowledge and retrieval optimization
+Branch: `feature/atlas-product-readiness`
+
+Phase 2B added bounded DOCX, Markdown, and CSV ingestion while preserving the
+existing PDF/TXT path. Document format/version/source metadata and chunk
+section/row/table locators are backward-compatible and are applied by
+`20261128_0058`. The fixed PDF/TXT chunking behavior remains unchanged;
+structured formats use the measured section strategy. A deterministic,
+tenant-scoped compound-query rank-fusion experiment was added but not selected
+as the default after it reduced development MRR in the connected comparison.
+
+The connected retrieval-only artifact is
+`evaluation/phase2b/results/ollama-embedding-baseline.json`: 20 cases total
+(13 development, 7 validation), genuine Ollama `nomic-embed-text:v1.5`, 768
+dimensions, HTTP 200, and 0 chat/paid/public calls. Single-query results were
+development Recall@5 `0.9615`, MRR `0.9231`; validation Recall@5 `1.0000`,
+MRR `0.8571`. Fragment fusion retained recall but reduced development MRR to
+`0.8269`, so it remains an explicit experiment rather than a default release
+behavior.
+
+The migration test passed on the disposable migration database, and the
+repository Alembic head is `20261128_0058`. The complete Phase 2B qualification
+results are:
+
+| Gate | Actual result |
+| --- | --- |
+| Backend regression | Pass: 370 passed, 3 skipped, 0 failed; skips are the explicitly opt-in local-Ollama, final-evaluation, and live-provider tests |
+| Migration tests | Pass: 2 passed; disposable databases only |
+| Backend static analysis | Pass: Ruff check, Ruff format check (`297 files already formatted`), and mypy (`214 source files`) |
+| Focused Phase 2B tests | Pass: 11 passed |
+| Canonical frontend | Pass: lint 0 errors/54 warnings, unit 5 passed, typecheck pass, production build pass |
+| Canonical Playwright | Pass: 11 passed |
+| Configuration contracts | Pass: staging 3, production 10, portfolio 12; local development exercised by the canonical backend/frontend gates |
+| Connected retrieval baseline | Pass: Ollama `nomic-embed-text:v1.5`, HTTP 200, 768 dimensions, 20 retrieval-only cases; 0 chat, paid, or public calls |
+| Isolated deployment proof | Pass: production and portfolio proofs completed with owned-resource cleanup; production smoke empty, portfolio smoke empty and Harbor restored |
+| Security | Pass: npm audit 0 vulnerabilities, strict locked pip-audit no known vulnerabilities, Gitleaks no leaks across 223 commits |
+
+One genuine deployment defect was corrected: the production compose file was
+publishing the canonical web app with `ATLAS_PUBLIC_SITE=0`, causing the public
+root smoke check to serve the workspace instead of the public site. Both build
+and runtime values now use `1`; the isolated production proof then passed.
+The remaining frontend lint warnings are low-severity unused imports/variables
+and one anonymous PostCSS default-export warning. The touched knowledge screen
+has no correctness, lifecycle, accessibility, or performance warning requiring
+change, so no cosmetic warning cleanup was performed.
+
+No operational, Harbor, portfolio, credential, or unrelated-project data was
+changed. Groq generation and public inference remain disabled; no paid call was
+authorized. Git commit, push, and CI results will be appended after the final
+repository review.

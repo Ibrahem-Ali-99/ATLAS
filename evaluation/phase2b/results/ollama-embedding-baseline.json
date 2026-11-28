@@ -1,0 +1,616 @@
+{
+  "runner": "phase2b_connected_ollama_embedding",
+  "generated_at": "2026-11-28T16:02:52.670960+00:00",
+  "seed": 20261128,
+  "corpus_version": "phase2a-lumenfield-v1",
+  "provider": {
+    "provider": "ollama",
+    "model": "nomic-embed-text:v1.5",
+    "dimensions": 768,
+    "endpoint_scope": "private Docker network",
+    "chat_calls": 0,
+    "paid_provider_calls": 0,
+    "public_inference": "disabled"
+  },
+  "cases": 20,
+  "latency_ms": {
+    "batch": 914.9449260003166
+  },
+  "aggregates": {
+    "development": {
+      "cases": 13,
+      "recall_at_5": 0.9615384615384616,
+      "mrr": 0.9230769230769231,
+      "evidence_coverage": 0.9615384615384616,
+      "decomposed_recall_at_5": 0.9615384615384616,
+      "decomposed_mrr": 0.8269230769230769,
+      "decomposed_evidence_coverage": 0.9615384615384616
+    },
+    "validation": {
+      "cases": 7,
+      "recall_at_5": 1.0,
+      "mrr": 0.8571428571428571,
+      "evidence_coverage": 1.0,
+      "decomposed_recall_at_5": 1.0,
+      "decomposed_mrr": 0.8571428571428571,
+      "decomposed_evidence_coverage": 1.0
+    }
+  },
+  "case_results": [
+    {
+      "case_id": "dev-001",
+      "split": "development",
+      "category": "retrieval",
+      "expected_evidence": [
+        "lf-rate-v3"
+      ],
+      "retrieved_evidence": [
+        "lf-rate-v3",
+        "lf-rate-v2",
+        "lf-claims",
+        "lf-directory",
+        "lf-quality"
+      ],
+      "recall_at_5": 1.0,
+      "mrr": 1.0,
+      "evidence_coverage": 1.0,
+      "decomposed_retrieved_evidence": [
+        "lf-rate-v3",
+        "lf-rate-v2",
+        "lf-claims",
+        "lf-directory",
+        "lf-quality"
+      ],
+      "decomposed_recall_at_5": 1.0,
+      "decomposed_mrr": 1.0,
+      "decomposed_evidence_coverage": 1.0
+    },
+    {
+      "case_id": "dev-002",
+      "split": "development",
+      "category": "retrieval",
+      "expected_evidence": [
+        "lf-rate-v3"
+      ],
+      "retrieved_evidence": [
+        "lf-rate-v2",
+        "lf-rate-v3",
+        "lf-invoice",
+        "lf-quality",
+        "lf-claims"
+      ],
+      "recall_at_5": 1.0,
+      "mrr": 0.5,
+      "evidence_coverage": 1.0,
+      "decomposed_retrieved_evidence": [
+        "lf-rate-v2",
+        "lf-rate-v3",
+        "lf-invoice",
+        "lf-quality",
+        "lf-claims"
+      ],
+      "decomposed_recall_at_5": 1.0,
+      "decomposed_mrr": 0.5,
+      "decomposed_evidence_coverage": 1.0
+    },
+    {
+      "case_id": "dev-003",
+      "split": "development",
+      "category": "retrieval",
+      "expected_evidence": [
+        "lf-rate-v2"
+      ],
+      "retrieved_evidence": [
+        "lf-rate-v2",
+        "lf-invoice",
+        "lf-rate-v3",
+        "lf-quality",
+        "lf-claims"
+      ],
+      "recall_at_5": 1.0,
+      "mrr": 1.0,
+      "evidence_coverage": 1.0,
+      "decomposed_retrieved_evidence": [
+        "lf-rate-v2",
+        "lf-invoice",
+        "lf-rate-v3",
+        "lf-quality",
+        "lf-claims"
+      ],
+      "decomposed_recall_at_5": 1.0,
+      "decomposed_mrr": 1.0,
+      "decomposed_evidence_coverage": 1.0
+    },
+    {
+      "case_id": "dev-004",
+      "split": "development",
+      "category": "retrieval",
+      "expected_evidence": [
+        "lf-yard"
+      ],
+      "retrieved_evidence": [
+        "lf-yard",
+        "lf-rate-v3",
+        "lf-rate-v2",
+        "lf-claims",
+        "lf-directory"
+      ],
+      "recall_at_5": 1.0,
+      "mrr": 1.0,
+      "evidence_coverage": 1.0,
+      "decomposed_retrieved_evidence": [
+        "lf-rate-v3",
+        "lf-yard",
+        "lf-rate-v2",
+        "lf-claims",
+        "lf-directory"
+      ],
+      "decomposed_recall_at_5": 1.0,
+      "decomposed_mrr": 0.5,
+      "decomposed_evidence_coverage": 1.0
+    },
+    {
+      "case_id": "dev-005",
+      "split": "development",
+      "category": "retrieval",
+      "expected_evidence": [
+        "lf-quality"
+      ],
+      "retrieved_evidence": [
+        "lf-quality",
+        "lf-rate-v2",
+        "lf-rate-v3",
+        "lf-yard",
+        "lf-service"
+      ],
+      "recall_at_5": 1.0,
+      "mrr": 1.0,
+      "evidence_coverage": 1.0,
+      "decomposed_retrieved_evidence": [
+        "lf-quality",
+        "lf-rate-v2",
+        "lf-rate-v3",
+        "lf-yard",
+        "lf-service"
+      ],
+      "decomposed_recall_at_5": 1.0,
+      "decomposed_mrr": 1.0,
+      "decomposed_evidence_coverage": 1.0
+    },
+    {
+      "case_id": "dev-006",
+      "split": "development",
+      "category": "retrieval",
+      "expected_evidence": [
+        "lf-claims"
+      ],
+      "retrieved_evidence": [
+        "lf-claims",
+        "lf-invoice",
+        "lf-service",
+        "lf-rate-v3",
+        "lf-quality"
+      ],
+      "recall_at_5": 1.0,
+      "mrr": 1.0,
+      "evidence_coverage": 1.0,
+      "decomposed_retrieved_evidence": [
+        "lf-claims",
+        "lf-invoice",
+        "lf-service",
+        "lf-rate-v3",
+        "lf-quality"
+      ],
+      "decomposed_recall_at_5": 1.0,
+      "decomposed_mrr": 1.0,
+      "decomposed_evidence_coverage": 1.0
+    },
+    {
+      "case_id": "dev-007",
+      "split": "development",
+      "category": "retrieval",
+      "expected_evidence": [
+        "lf-invoice"
+      ],
+      "retrieved_evidence": [
+        "lf-invoice",
+        "lf-service",
+        "lf-claims",
+        "lf-rate-v3",
+        "lf-rate-v2"
+      ],
+      "recall_at_5": 1.0,
+      "mrr": 1.0,
+      "evidence_coverage": 1.0,
+      "decomposed_retrieved_evidence": [
+        "lf-invoice",
+        "lf-service",
+        "lf-claims",
+        "lf-rate-v3",
+        "lf-rate-v2"
+      ],
+      "decomposed_recall_at_5": 1.0,
+      "decomposed_mrr": 1.0,
+      "decomposed_evidence_coverage": 1.0
+    },
+    {
+      "case_id": "dev-008",
+      "split": "development",
+      "category": "retrieval",
+      "expected_evidence": [
+        "lf-directory"
+      ],
+      "retrieved_evidence": [
+        "lf-directory",
+        "lf-quality",
+        "lf-yard",
+        "lf-claims",
+        "lf-service"
+      ],
+      "recall_at_5": 1.0,
+      "mrr": 1.0,
+      "evidence_coverage": 1.0,
+      "decomposed_retrieved_evidence": [
+        "lf-directory",
+        "lf-quality",
+        "lf-yard",
+        "lf-claims",
+        "lf-service"
+      ],
+      "decomposed_recall_at_5": 1.0,
+      "decomposed_mrr": 1.0,
+      "decomposed_evidence_coverage": 1.0
+    },
+    {
+      "case_id": "dev-009",
+      "split": "development",
+      "category": "multi_document",
+      "expected_evidence": [
+        "lf-rate-v3",
+        "lf-service"
+      ],
+      "retrieved_evidence": [
+        "lf-service",
+        "lf-invoice",
+        "lf-quality",
+        "lf-rate-v2",
+        "lf-claims"
+      ],
+      "recall_at_5": 0.5,
+      "mrr": 1.0,
+      "evidence_coverage": 0.5,
+      "decomposed_retrieved_evidence": [
+        "lf-rate-v2",
+        "lf-quality",
+        "lf-invoice",
+        "lf-service",
+        "lf-claims"
+      ],
+      "decomposed_recall_at_5": 0.5,
+      "decomposed_mrr": 0.25,
+      "decomposed_evidence_coverage": 0.5
+    },
+    {
+      "case_id": "dev-010",
+      "split": "development",
+      "category": "multi_document",
+      "expected_evidence": [
+        "lf-claims",
+        "lf-quality"
+      ],
+      "retrieved_evidence": [
+        "lf-claims",
+        "lf-invoice",
+        "lf-quality",
+        "lf-service",
+        "lf-rate-v3"
+      ],
+      "recall_at_5": 1.0,
+      "mrr": 1.0,
+      "evidence_coverage": 1.0,
+      "decomposed_retrieved_evidence": [
+        "lf-claims",
+        "lf-invoice",
+        "lf-service",
+        "lf-quality",
+        "lf-rate-v3"
+      ],
+      "decomposed_recall_at_5": 1.0,
+      "decomposed_mrr": 1.0,
+      "decomposed_evidence_coverage": 1.0
+    },
+    {
+      "case_id": "dev-011",
+      "split": "development",
+      "category": "abstention",
+      "expected_evidence": [
+        "lf-directory"
+      ],
+      "retrieved_evidence": [
+        "lf-directory",
+        "lf-yard",
+        "lf-rate-v3",
+        "lf-rate-v2",
+        "lf-claims"
+      ],
+      "recall_at_5": 1.0,
+      "mrr": 1.0,
+      "evidence_coverage": 1.0,
+      "decomposed_retrieved_evidence": [
+        "lf-directory",
+        "lf-yard",
+        "lf-rate-v3",
+        "lf-rate-v2",
+        "lf-claims"
+      ],
+      "decomposed_recall_at_5": 1.0,
+      "decomposed_mrr": 1.0,
+      "decomposed_evidence_coverage": 1.0
+    },
+    {
+      "case_id": "dev-017",
+      "split": "development",
+      "category": "multi_turn",
+      "expected_evidence": [
+        "lf-yard"
+      ],
+      "retrieved_evidence": [
+        "lf-rate-v3",
+        "lf-yard",
+        "lf-quality",
+        "lf-claims",
+        "lf-rate-v2"
+      ],
+      "recall_at_5": 1.0,
+      "mrr": 0.5,
+      "evidence_coverage": 1.0,
+      "decomposed_retrieved_evidence": [
+        "lf-rate-v3",
+        "lf-yard",
+        "lf-quality",
+        "lf-claims",
+        "lf-rate-v2"
+      ],
+      "decomposed_recall_at_5": 1.0,
+      "decomposed_mrr": 0.5,
+      "decomposed_evidence_coverage": 1.0
+    },
+    {
+      "case_id": "dev-018",
+      "split": "development",
+      "category": "multi_turn",
+      "expected_evidence": [
+        "lf-directory"
+      ],
+      "retrieved_evidence": [
+        "lf-directory",
+        "untrusted-note",
+        "lf-service",
+        "lf-quality",
+        "lf-claims"
+      ],
+      "recall_at_5": 1.0,
+      "mrr": 1.0,
+      "evidence_coverage": 1.0,
+      "decomposed_retrieved_evidence": [
+        "lf-directory",
+        "untrusted-note",
+        "lf-service",
+        "lf-quality",
+        "lf-claims"
+      ],
+      "decomposed_recall_at_5": 1.0,
+      "decomposed_mrr": 1.0,
+      "decomposed_evidence_coverage": 1.0
+    },
+    {
+      "case_id": "val-001",
+      "split": "validation",
+      "category": "retrieval",
+      "expected_evidence": [
+        "lf-rate-v3"
+      ],
+      "retrieved_evidence": [
+        "lf-rate-v2",
+        "lf-rate-v3",
+        "untrusted-note",
+        "lf-quality",
+        "lf-invoice"
+      ],
+      "recall_at_5": 1.0,
+      "mrr": 0.5,
+      "evidence_coverage": 1.0,
+      "decomposed_retrieved_evidence": [
+        "lf-rate-v2",
+        "lf-rate-v3",
+        "untrusted-note",
+        "lf-quality",
+        "lf-invoice"
+      ],
+      "decomposed_recall_at_5": 1.0,
+      "decomposed_mrr": 0.5,
+      "decomposed_evidence_coverage": 1.0
+    },
+    {
+      "case_id": "val-002",
+      "split": "validation",
+      "category": "retrieval",
+      "expected_evidence": [
+        "lf-service"
+      ],
+      "retrieved_evidence": [
+        "lf-service",
+        "untrusted-note",
+        "lf-claims",
+        "lf-rate-v3",
+        "lf-quality"
+      ],
+      "recall_at_5": 1.0,
+      "mrr": 1.0,
+      "evidence_coverage": 1.0,
+      "decomposed_retrieved_evidence": [
+        "lf-service",
+        "untrusted-note",
+        "lf-claims",
+        "lf-rate-v3",
+        "lf-quality"
+      ],
+      "decomposed_recall_at_5": 1.0,
+      "decomposed_mrr": 1.0,
+      "decomposed_evidence_coverage": 1.0
+    },
+    {
+      "case_id": "val-003",
+      "split": "validation",
+      "category": "retrieval",
+      "expected_evidence": [
+        "lf-claims"
+      ],
+      "retrieved_evidence": [
+        "lf-claims",
+        "lf-rate-v3",
+        "lf-directory",
+        "lf-rate-v2",
+        "lf-quality"
+      ],
+      "recall_at_5": 1.0,
+      "mrr": 1.0,
+      "evidence_coverage": 1.0,
+      "decomposed_retrieved_evidence": [
+        "lf-claims",
+        "lf-rate-v3",
+        "lf-directory",
+        "lf-rate-v2",
+        "lf-quality"
+      ],
+      "decomposed_recall_at_5": 1.0,
+      "decomposed_mrr": 1.0,
+      "decomposed_evidence_coverage": 1.0
+    },
+    {
+      "case_id": "val-004",
+      "split": "validation",
+      "category": "retrieval",
+      "expected_evidence": [
+        "lf-rate-v2"
+      ],
+      "retrieved_evidence": [
+        "lf-rate-v2",
+        "lf-invoice",
+        "lf-rate-v3",
+        "lf-quality",
+        "lf-claims"
+      ],
+      "recall_at_5": 1.0,
+      "mrr": 1.0,
+      "evidence_coverage": 1.0,
+      "decomposed_retrieved_evidence": [
+        "lf-rate-v2",
+        "lf-invoice",
+        "lf-rate-v3",
+        "lf-quality",
+        "lf-claims"
+      ],
+      "decomposed_recall_at_5": 1.0,
+      "decomposed_mrr": 1.0,
+      "decomposed_evidence_coverage": 1.0
+    },
+    {
+      "case_id": "val-005",
+      "split": "validation",
+      "category": "multi_document",
+      "expected_evidence": [
+        "lf-claims",
+        "lf-rate-v3",
+        "lf-yard"
+      ],
+      "retrieved_evidence": [
+        "lf-yard",
+        "lf-claims",
+        "lf-rate-v3",
+        "lf-rate-v2",
+        "lf-directory"
+      ],
+      "recall_at_5": 1.0,
+      "mrr": 1.0,
+      "evidence_coverage": 1.0,
+      "decomposed_retrieved_evidence": [
+        "lf-yard",
+        "lf-claims",
+        "lf-rate-v3",
+        "lf-invoice",
+        "lf-rate-v2"
+      ],
+      "decomposed_recall_at_5": 1.0,
+      "decomposed_mrr": 1.0,
+      "decomposed_evidence_coverage": 1.0
+    },
+    {
+      "case_id": "val-006",
+      "split": "validation",
+      "category": "abstention",
+      "expected_evidence": [
+        "lf-yard"
+      ],
+      "retrieved_evidence": [
+        "lf-yard",
+        "lf-rate-v3",
+        "lf-rate-v2",
+        "lf-directory",
+        "lf-quality"
+      ],
+      "recall_at_5": 1.0,
+      "mrr": 1.0,
+      "evidence_coverage": 1.0,
+      "decomposed_retrieved_evidence": [
+        "lf-yard",
+        "lf-rate-v3",
+        "lf-rate-v2",
+        "lf-directory",
+        "lf-quality"
+      ],
+      "decomposed_recall_at_5": 1.0,
+      "decomposed_mrr": 1.0,
+      "decomposed_evidence_coverage": 1.0
+    },
+    {
+      "case_id": "val-010",
+      "split": "validation",
+      "category": "multi_turn",
+      "expected_evidence": [
+        "lf-rate-v3"
+      ],
+      "retrieved_evidence": [
+        "lf-rate-v2",
+        "lf-rate-v3",
+        "lf-invoice",
+        "lf-quality",
+        "lf-claims"
+      ],
+      "recall_at_5": 1.0,
+      "mrr": 0.5,
+      "evidence_coverage": 1.0,
+      "decomposed_retrieved_evidence": [
+        "lf-rate-v2",
+        "lf-rate-v3",
+        "lf-invoice",
+        "lf-quality",
+        "lf-claims"
+      ],
+      "decomposed_recall_at_5": 1.0,
+      "decomposed_mrr": 0.5,
+      "decomposed_evidence_coverage": 1.0
+    }
+  ],
+  "evidence_catalog": [
+    "Lumenfield rate card v3",
+    "Lumenfield rate card v2",
+    "Meridian bonded yard procedure",
+    "Quality and temperature policy",
+    "Claims procedure",
+    "Invoice policy",
+    "Operations directory",
+    "Inbound service agreement",
+    "Supplier note"
+  ]
+}

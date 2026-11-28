@@ -21,6 +21,10 @@ class DocumentOut(BaseModel):
     status: DocumentStatus
     origin: Origin
     error_message: str | None
+    document_type: str = "unknown"
+    version_number: int = 1
+    version_label: str | None = None
+    source_metadata: dict[str, object] = Field(default_factory=dict)
     archived_at: datetime | None = None
     created_at: datetime
     updated_at: datetime
@@ -44,6 +48,8 @@ class ChunkOut(BaseModel):
     page_number: int | None
     content: str
     score: float
+    section_path: str | None = None
+    source_locator: str | None = None
 
 
 class ChunkPage(BaseModel):

@@ -53,6 +53,8 @@ class RetrievedChunk:
     content: str
     score: float
     confidence: float
+    section_path: str | None = None
+    source_locator: str | None = None
 
 
 @dataclass
@@ -180,6 +182,68 @@ def search_chunks(
         },
     )
     return [_record(item) for item in evidence[:limit]]
+
+
+def decompose_query(query_text: str) -> list[str]:
+    """Split only clearly compound questions; preserve ordinary phrasing."""
+
+    query = " ".join(query_text.split())
+    if len(query) < 2:
+        return []
+    fragments = re.split(r"\s+(?:and|also|as well as)\s+", query, flags=re.IGNORECASE)
+    cleaned = [fragment.strip(" ,;?") for fragment in fragments if len(fragment.strip()) >= 3]
+    if len(cleaned) <= 1 or len(cleaned) > 4:
+        return [query]
+    if not any(len(_content_terms(fragment)) >= 2 for fragment in cleaned):
+        return [query]
+    return list(dict.fromkeys(cleaned))
+
+
+def search_chunks_multi(
+    db: Session,
+    organization_id: uuid.UUID,
+    query_text: str,
+    embedder: EmbeddingClient,
+    *,
+    limit: int = 5,
+    pipeline: PipelineName | None = None,
+) -> list[RetrievedChunk]:
+    """Retrieve compound questions independently, then fuse by rank and coverage.
+
+    Each fragment is tenant-scoped by the existing single-query path. Duplicate
+    chunks are merged, while coverage across independent fragments gets a small
+    deterministic bonus. No model-generated query expansion is used.
+    """
+
+    selected_pipeline = pipeline or cast(PipelineName, PRODUCTION_PIPELINE)
+    fragments = decompose_query(query_text)
+    if len(fragments) <= 1:
+        return search_chunks(
+            db, organization_id, query_text, embedder, limit=limit, pipeline=selected_pipeline
+        )
+    fused: dict[uuid.UUID, tuple[RetrievedChunk, float, int]] = {}
+    for fragment in fragments:
+        rows = search_chunks(
+            db,
+            organization_id,
+            fragment,
+            embedder,
+            limit=max(limit, 5),
+            pipeline=selected_pipeline,
+        )
+        for rank, row in enumerate(rows, start=1):
+            prior = fused.get(row.chunk_id)
+            contribution = 1.0 / (60 + rank)
+            if prior is None:
+                fused[row.chunk_id] = (row, contribution, 1)
+            else:
+                fused[row.chunk_id] = (prior[0], prior[1] + contribution, prior[2] + 1)
+    ranked = sorted(
+        fused.values(),
+        key=lambda item: (item[1] + 0.05 * item[2], item[0].confidence, str(item[0].chunk_id)),
+        reverse=True,
+    )
+    return [row for row, _, _ in ranked[:limit]]
 
 
 _CONTENT_TERMS = re.compile(r"[a-z0-9]+")
@@ -457,4 +521,6 @@ def _record(candidate: _Candidate) -> RetrievedChunk:
         content=chunk.content,
         score=candidate.score,
         confidence=max(0.0, min(1.0, max(similarity, lexical_confidence))),
+        section_path=candidate.chunk.section_path,
+        source_locator=candidate.chunk.source_locator,
     )

@@ -64,6 +64,12 @@ class Document(Base):
     origin: Mapped[Origin] = origin_column()
     error_message: Mapped[str | None] = mapped_column(String(500), nullable=True)
     content_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    document_type: Mapped[str] = mapped_column(String(20), nullable=False, default="unknown")
+    version_number: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    version_label: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    source_metadata: Mapped[dict[str, object]] = mapped_column(
+        "metadata", JSONB, nullable=False, default=dict, server_default="{}"
+    )
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
@@ -125,6 +131,9 @@ class Chunk(Base):
     )
     embedding_768: Mapped[list[float] | None] = mapped_column(Vector(768), nullable=True)
     embedding_model: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    section_path: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    source_locator: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    chunk_strategy: Mapped[str] = mapped_column(String(32), nullable=False, default="fixed")
 
 
 class EvaluationQuestion(Base):

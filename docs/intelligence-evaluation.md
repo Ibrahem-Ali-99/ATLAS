@@ -227,3 +227,65 @@ aggregate.
 No Assistant/RAG algorithm, frontend, production configuration, operational
 database, Harbor database, credential, portfolio asset, or external service was
 changed.
+
+## Phase 2B knowledge and retrieval optimization
+
+Status date: 2026-11-28
+Phase: enterprise knowledge and retrieval optimization
+Branch: `feature/atlas-product-readiness`
+
+### Research and design decisions
+
+Phase 2B reviewed the primary pgvector guidance for combining vector search
+with PostgreSQL full-text search and the original Cormack, Clarke, and Büttcher
+RRF paper. The implementation keeps tenant filtering in SQL, preserves the
+existing lexical/dense/hybrid paths, and exposes deterministic query
+decomposition plus rank fusion as an experiment rather than silently changing
+the default ranking policy. The CSV parser follows the bounded-row model of
+Python's standard `csv` module. No external document parser or model-generated
+query expansion was added.
+
+- [pgvector hybrid search and filtering guidance](https://github.com/pgvector/pgvector)
+- [Python CSV library documentation](https://docs.python.org/3/library/csv.html)
+- [Reciprocal rank fusion paper](https://doi.org/10.1145/1571941.1572114)
+
+### Implemented changes
+
+- PDF and TXT extraction remain backward compatible.
+- Markdown headings, DOCX paragraphs/tables, and CSV rows are extracted with
+  bounded parsing and source locators; DOCX ZIP entry and expanded-size limits,
+  CSV row/column/cell limits, UTF-8 validation, and upload-size checks remain
+  enforced.
+- Documents now retain a format, version number, optional version label, and
+  JSON source metadata. Chunks retain section paths, row/table/paragraph
+  locators, and the selected chunking strategy. The `20261128_0058` migration
+  adds these columns with safe defaults for existing rows.
+- The fixed 800-character PDF/TXT strategy remains the compatibility default.
+  Structured formats use an opt-in section strategy with larger bounded
+  passages. Reindexing continues to replace chunks atomically and preserve
+  the prior ready index on failure.
+- A conservative `decompose_query` and `search_chunks_multi` experiment
+  independently retrieves compound clauses, deduplicates chunk IDs, and fuses
+  ranks with a coverage bonus. It is not selected as the default API path
+  because the connected experiment did not improve development MRR.
+
+### Connected retrieval-only result
+
+The reproducible artifact is
+`evaluation/phase2b/results/ollama-embedding-baseline.json`. It used the real
+`OpenAICompatibleEmbeddingClient` from a disposable container on the private
+`atlas-staging_private` Docker network and the existing
+`nomic-embed-text:v1.5` Ollama model. The model returned 768-dimensional
+embeddings over HTTP 200. The run covered 13 development and 7 validation
+cases, with no chat calls, paid-provider calls, public inference, or database
+writes.
+
+| Split | Cases | Single-query Recall@5 | Single-query MRR | Decomposed Recall@5 | Decomposed MRR |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| development | 13 | 0.9615 | 0.9231 | 0.9615 | 0.8269 |
+| validation | 7 | 1.0000 | 0.8571 | 1.0000 | 0.8571 |
+
+The result supports the connected embedding path and supports keeping the
+existing default ranker while the decomposition experiment remains available
+for a later validation-led iteration. Generation remains separately blocked
+pending explicit provider authorization and budget.

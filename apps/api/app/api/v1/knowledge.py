@@ -80,7 +80,7 @@ def list_documents(
     db: DbSession,
     q: str | None = None,
     status: DocumentStatus | None = None,
-    file_type: Literal["pdf", "txt"] | None = None,
+    file_type: Literal["pdf", "txt", "md", "markdown", "csv", "docx"] | None = None,
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
     include_archived: bool = False,
@@ -177,6 +177,8 @@ def search_documents(
                 page_number=row.page_number,
                 content=row.content,
                 score=row.score,
+                section_path=getattr(row, "section_path", None),
+                source_locator=getattr(row, "source_locator", None),
             )
             for row in rows
         ]
@@ -424,6 +426,8 @@ def document_chunks(document_id: uuid.UUID, member: Member, db: DbSession) -> Ch
                 page_number=chunk.page_number,
                 content=chunk.content,
                 score=0,
+                section_path=chunk.section_path,
+                source_locator=chunk.source_locator,
             )
             for chunk in chunks
         ]

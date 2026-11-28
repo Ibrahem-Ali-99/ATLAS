@@ -52,10 +52,10 @@ services:
       dockerfile: Dockerfile
       args:
         ATLAS_API_URL: http://api:8000
-        ATLAS_PUBLIC_SITE: "0"
+        ATLAS_PUBLIC_SITE: "1"
     environment:
       ATLAS_API_URL: http://api:8000
-      ATLAS_PUBLIC_SITE: "0"
+      ATLAS_PUBLIC_SITE: "1"
     networks:
       - private
     depends_on:

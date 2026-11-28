@@ -10,8 +10,8 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.database import SessionLocal
 from app.core.errors import AppError
-from app.domains.knowledge.chunking import chunk_pages
-from app.domains.knowledge.extract import extract_text
+from app.domains.knowledge.chunking import chunk_blocks
+from app.domains.knowledge.extract import extract_blocks, extract_text
 from app.domains.knowledge.models import (
     Chunk,
     Document,
@@ -29,7 +29,14 @@ from app.integrations.language import EmbeddingClient, get_embedding_client
 from app.integrations.resolver import resolve_settings
 
 logger = structlog.get_logger(__name__)
-ALLOWED_TYPES = {"application/pdf", "text/plain", "application/octet-stream"}
+ALLOWED_TYPES = {
+    "application/pdf",
+    "text/plain",
+    "text/markdown",
+    "text/csv",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/octet-stream",
+}
 
 
 def list_documents(
@@ -107,12 +114,14 @@ def store_upload(
         uploaded_by=user_id,
         title=Path(safe_name).stem[:200] or safe_name[:200],
         filename=safe_name[:255],
-        media_type="application/pdf" if safe_name.lower().endswith(".pdf") else "text/plain",
+        media_type=_media_type_for(safe_name, media_type),
         byte_size=len(payload),
         storage_path="",
         status=DocumentStatus.pending,
         origin=origin,
         content_sha256=digest,
+        document_type=_document_type(safe_name),
+        source_metadata={"format": _document_type(safe_name), "parser_version": "phase2b-1"},
     )
     db.add(document)
     db.flush()
@@ -208,7 +217,14 @@ def replace_document(
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(payload)
     document.filename = safe_name[:255]
-    document.media_type = "application/pdf" if safe_name.lower().endswith(".pdf") else "text/plain"
+    document.media_type = _media_type_for(safe_name, media_type)
+    document.document_type = _document_type(safe_name)
+    document.version_number += 1
+    document.source_metadata = {
+        **(document.source_metadata or {}),
+        "format": document.document_type,
+        "parser_version": "phase2b-1",
+    }
     document.byte_size = len(payload)
     document.storage_path = str(path)
     document.content_sha256 = digest
@@ -450,9 +466,14 @@ def ingest_document(
             _record_failure(db, document, "The stored document could not be read")
             return
         payload = stored.read_bytes()
-        pages = extract_text(document.filename, payload)
+        blocks = extract_blocks(document.filename, payload)
         try:
-            pieces = chunk_pages(pages)
+            strategy = (
+                "section"
+                if document.document_type in {"docx", "md", "markdown", "csv"}
+                else "fixed"
+            )
+            pieces = chunk_blocks(blocks, strategy=strategy)
         except ValueError:
             _record_failure(db, document, "Document is too long to index")
             return
@@ -484,6 +505,9 @@ def ingest_document(
                 chunk_index=piece.index,
                 page_number=piece.page_number,
                 content=piece.content,
+                section_path=piece.section_path,
+                source_locator=piece.source_locator,
+                chunk_strategy=piece.strategy,
             )
             store_chunk_embedding(chunk, vector, resolved)
             db.add(chunk)
@@ -540,19 +564,45 @@ def _fail_existing(db: Session, document_id: uuid.UUID, message: str) -> None:
 def _accepted_upload(filename: str, media_type: str, payload: bytes) -> str:
     settings = get_settings()
     safe_name = Path(filename).name.strip()
-    if not safe_name or not (
-        safe_name.lower().endswith(".pdf") or safe_name.lower().endswith(".txt")
+    if not safe_name or not safe_name.lower().endswith(
+        (".pdf", ".txt", ".md", ".markdown", ".csv", ".docx")
     ):
-        raise AppError(415, "unsupported_media", "Only PDF and TXT documents can be uploaded")
+        raise AppError(
+            415,
+            "unsupported_media",
+            "Only PDF, TXT, Markdown, CSV, and DOCX documents can be uploaded",
+        )
     normalized_type = media_type.split(";", 1)[0].strip().lower()
     if normalized_type not in ALLOWED_TYPES:
-        raise AppError(415, "unsupported_media", "Only PDF and TXT documents can be uploaded")
+        raise AppError(
+            415,
+            "unsupported_media",
+            "Only PDF, TXT, Markdown, CSV, and DOCX documents can be uploaded",
+        )
     if not payload:
         raise AppError(422, "invalid_document", "The document is empty")
     if len(payload) > settings.max_upload_bytes:
         raise AppError(413, "document_too_large", "The document exceeds the upload size limit")
     extract_text(safe_name, payload)
     return safe_name
+
+
+def _document_type(filename: str) -> str:
+    return Path(filename).suffix.lower().removeprefix(".") or "unknown"
+
+
+def _media_type_for(filename: str, supplied: str) -> str:
+    normalized = supplied.split(";", 1)[0].strip().lower()
+    if normalized != "application/octet-stream":
+        return normalized
+    return {
+        ".pdf": "application/pdf",
+        ".txt": "text/plain",
+        ".md": "text/markdown",
+        ".markdown": "text/markdown",
+        ".csv": "text/csv",
+        ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    }.get(Path(filename).suffix.lower(), normalized)
 
 
 def _known_digest(document: Document) -> str | None:
