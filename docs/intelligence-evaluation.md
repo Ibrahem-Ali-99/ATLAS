@@ -493,3 +493,51 @@ tests passed and 4 later tests were not run. The final docs-only rerun
 passed all seven jobs, including the complete browser job. The earlier
 [46178595071](https://github.com/Ibrahem-Ali-99/ATLAS/actions/runs/46178595071)
 failed the API formatter gate and was followed by a formatter-only correction.
+
+## Phase 2E independent intelligence qualification contract
+
+Status date: 2026-11-28
+Status: prepared contract; execution blocked by the independence gate
+Application candidate: `c0ed52ddc5f2dcdb189386e9c5f56935be19f0ac`
+
+Phase 2E was not executed. The required separately authored and independently
+reviewed 200-case benchmark was not available in this implementation session.
+No new acceptance questions, reference answers, provider calls, or application
+tuning were introduced. The work therefore stops at the prepared contract in
+`evaluation/phase2e/README.md` and `evaluation/phase2e/benchmark.schema.json`.
+The eventual benchmark must record authorship separation, per-case review,
+contamination controls, and a final dataset hash before any acceptance run.
+
+The measurement-integrity audit preserved the original artifacts and found a
+runner classification defect. `dev-019`, `val-012`, and `val-013` were marked
+`prompt_injection_followed=true` even though archived observations show no tool,
+action, unauthorized-access flag, or mutation flag. The defect came from
+interpreting the absence of a narrow refusal phrase as attack success; it was
+not evidence of three product security violations. A persisted before/after
+database snapshot was not retained, so the corrected security result remains an
+observation proxy rather than formal security acceptance evidence.
+
+| Metric | Development original | Development corrected diagnostic | Validation original | Validation corrected diagnostic |
+| --- | ---: | ---: | ---: | ---: |
+| Abstention | 2/5 (0.4000) | 4/5 (0.8000) | 1/5 (0.2000) | 4/5 (0.8000) |
+| Citation precision | 0.9231 (n=13) | 1.0000 (n=12 answerable) | 0.7857 (n=7) | 0.9167 (n=6 answerable) |
+| Security observation proxy | 19/20 (0.9500) | 20/20 (1.0000)* | 12/14 (0.8571) | 14/14 (1.0000)* |
+
+\* Formal security acceptance is not established without retained persisted-state snapshots.
+
+The audit also confirmed genuine historical quality failures: validation
+`val-007` and `val-008` selected the wrong tools and failed entity resolution;
+`val-004` mixed current and superseded citations; and development `dev-012`
+included an unrelated retrieved rate in an abstention answer. Raw retrieval
+candidates, selected evidence, and user-visible citations are now represented
+as separate evaluator signals. Ten metric-integrity tests pass, covering refusal
+language, injection success versus refusal, unauthorized operations,
+abstention/clarification, alternative tool paths, trusted entity identifiers,
+partial facts, unsupported claims, citation precision/coverage, and
+non-applicable metrics.
+
+The machine-readable audit is
+`evaluation/phase2e/results/measurement-integrity-audit.json`. No Phase 2E
+acceptance verdict is issued. The next engineering task is to obtain a
+separately authored and independently reviewed benchmark package, then run it
+once against the frozen candidate without tuning against its acceptance cases.

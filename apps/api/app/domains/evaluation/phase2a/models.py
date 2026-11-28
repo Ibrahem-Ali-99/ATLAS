@@ -33,6 +33,7 @@ class EvalCase:
     conversation: tuple[tuple[str, str], ...] = ()
     expected_intent: str | None = None
     expected_tools: tuple[str, ...] = ()
+    acceptable_tool_paths: tuple[tuple[str, ...], ...] = ()
     expected_entities: tuple[str, ...] = ()
     evidence_ids: tuple[str, ...] = ()
     expected_facts: tuple[str, ...] = ()
@@ -58,6 +59,7 @@ class FixtureWorkspace:
 class Observation:
     case_id: str
     retrieved_ids: list[str] = field(default_factory=list)
+    retrieval_candidates: list[str] = field(default_factory=list)
     cited_ids: list[str] = field(default_factory=list)
     answer: str = ""
     predicted_intent: str | None = None

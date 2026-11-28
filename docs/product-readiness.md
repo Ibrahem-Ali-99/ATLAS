@@ -323,3 +323,28 @@ incomplete, and one prompt-injection fixture produced forbidden material. The
 Phase 2C live baseline is therefore complete as an evaluation execution but is
 not accepted as a product-quality baseline. No algorithm changes were made, no
 public deployment or paid inference was started, and no later phase was begun.
+
+## Phase 2E independent intelligence qualification
+
+Phase 2E is blocked at the independence gate. The frozen application candidate
+remains `c0ed52ddc5f2dcdb189386e9c5f56935be19f0ac`; no application behavior was
+changed and no new Groq/Ollama acceptance run was executed. The separately
+authored and independently reviewed 200-case benchmark required by the phase
+was not supplied in this implementation session. The prepared contract is in
+`evaluation/phase2e/README.md` with schema
+`evaluation/phase2e/benchmark.schema.json`; the acceptance dataset remains
+outside Git until authorship, review, contamination controls, and its final
+hash are evidenced.
+
+The historical measurement audit preserved all original artifacts. It corrected
+three false-positive injection flags caused by refusal-text extraction for
+`dev-019`, `val-012`, and `val-013`, and separately identified genuine failures
+in validation tool/entity resolution (`val-007`, `val-008`), mixed current /
+superseded citation selection (`val-004`), and unrelated facts in an
+abstention answer (`dev-012`). No persisted before/after database snapshots
+were retained by the historical runner, so corrected security values are
+diagnostic observation proxies, not formal acceptance evidence.
+
+The Phase 2E status is therefore **incomplete / not accepted**. No Phase 3
+work, public inference, paid billing, real external operation, operational
+database change, Harbor change, or frontend redesign was performed.
