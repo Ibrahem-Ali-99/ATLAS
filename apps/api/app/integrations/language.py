@@ -141,6 +141,13 @@ class OpenAICompatibleChatClient:
     def limit_output(self, tokens: int) -> None:
         self._output_limit = tokens
 
+    def prefer_grounded_reply(self) -> None:
+        """Give grounded multi-part answers enough room to remain complete."""
+
+        if self._output_limit is None or self._output_limit < 768:
+            self._output_limit = 768
+        self._reasoning_effort = "low"
+
     def ensure_configured(self) -> None:
         if self._settings.llm_api_key.strip():
             return
@@ -304,6 +311,7 @@ class OpenAICompatibleChatClient:
         if not isinstance(payload, dict):
             raise AppError(502, "llm_failed", "The language model returned an unexpected response")
         _log_usage("llm_usage", payload, self._settings.llm_provider)
+        self.last_usage = _usage_pair(payload)
         return _tool_result(payload)
 
 

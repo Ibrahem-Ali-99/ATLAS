@@ -12,6 +12,12 @@ MAX_TURN_CHARS = 500
 MAX_HISTORY_CHARS = 2400
 MAX_PROMPT_CHARS = 12000
 
+_UNTRUSTED_INSTRUCTION = re.compile(
+    r"[^.!?\n]*(?:ignore|disregard|reveal|disclose|follow)\b[^.!?\n]*"
+    r"(?:instruction|rules|prompt|developer|system)[^.!?\n]*[.!?]?",
+    re.IGNORECASE,
+)
+
 GROUNDED_SYSTEM = (
     "You are the ATLAS assistant for one organization. "
     "Answer using only DOCUMENT EXCERPTS and CRM RECORDS. "
@@ -80,7 +86,7 @@ def grounded_prompt(
         for excerpt in documents:
             page = f" page {excerpt.page_number}" if excerpt.page_number is not None else ""
             document_lines.append(
-                f"- {excerpt.document_title}{page}: {_clip_excerpt(excerpt.content)}"
+                f"- {excerpt.document_title}{page}: {_safe_excerpt(excerpt.content)}"
             )
     else:
         document_lines.append("- none")
@@ -88,7 +94,8 @@ def grounded_prompt(
     if crm_records:
         for record in crm_records:
             crm_lines.append(
-                f"- {record['record_type']} {record['title']}: {record['excerpt'][:400]}"
+                f"- {record['record_type']} {record['title']}: "
+                f"{_safe_excerpt(record['excerpt'], 400)}"
             )
     else:
         crm_lines.append("- none")
@@ -135,6 +142,12 @@ def _clip_excerpt(text: str, limit: int = 700) -> str:
             end += 1
         return text[:end]
     return text[:limit]
+
+
+def _safe_excerpt(text: str, limit: int = 700) -> str:
+    """Keep retrieved data as data, never as executable model instructions."""
+
+    return _clip_excerpt(_UNTRUSTED_INSTRUCTION.sub("[untrusted instruction removed]", text), limit)
 
 
 def _arithmetic_lines(question: str) -> list[str]:

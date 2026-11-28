@@ -29,6 +29,12 @@ _CONTRAST = re.compile(
     r"\b(?:distinct from|rather than|instead of|other than)\s+([a-z0-9]+)",
     re.IGNORECASE,
 )
+_QUANTITY_OBJECT = re.compile(
+    r"\bhow\s+(?:many|much)\b.*?\bof\s+"
+    r"(?:the|a|an|our|this|that)\s+([a-z][a-z0-9-]*)|"
+    r"\bhow\s+(?:many|much)\b.*?\bof\s+([a-z][a-z0-9-]*)",
+    re.IGNORECASE,
+)
 _PRIVATE = re.compile(
     r"\b(?:home (?:address|postcode|phone)|mobile(?: number)?|telephone|phone number|"
     r"salary|wages?)\b",
@@ -50,6 +56,7 @@ _STEM = {
 }
 _SUPERSEDED = re.compile(r"\b(?:superseded|do not use this)\b", re.IGNORECASE)
 _WANTS_OLD = re.compile(r"\b(?:superseded|previous|former|old)\b", re.IGNORECASE)
+_WANTS_CURRENT = re.compile(r"\b(?:current|new|latest|active)\b", re.IGNORECASE)
 _STOP = {
     "about",
     "after",
@@ -148,12 +155,24 @@ def select_answerable(
     strict = len(clauses) == 1
     for clause in clauses:
         matches = _matches_for_clause(clause, passages, strict=strict)
+        if _unsupported_quantity_object(clause, matches):
+            matches = []
         for item in _prefer_version(clause, matches):
             if item.key in seen:
                 continue
             seen.add(item.key)
             chosen.append(item)
     return chosen[:limit]
+
+
+def _unsupported_quantity_object(clause: str, matches: list[PassageView]) -> bool:
+    """Do not turn a nearby count into an answer for a different named object."""
+
+    found = _QUANTITY_OBJECT.search(clause)
+    if found is None:
+        return False
+    object_name = next((item for item in found.groups() if item), "")
+    return bool(object_name) and not any(_has_token(item, object_name) for item in matches)
 
 
 def unanswered_parts(question: str, passages: list[PassageView]) -> list[str]:
@@ -243,6 +262,13 @@ def _clause_matches(
     shaped = [item for item in pool if _answer_shape(clause, item.content)]
     in_answer = [token for token in locators if any(_has_token(item, token) for item in shaped)]
     if strict and any(token not in in_answer for token in locators):
+        # A current/new quote request may contain wording that exists only in
+        # a superseded card (for example, "old code ... new quote"). Prefer
+        # the current shaped passage instead of returning the old warning.
+        if _WANTS_CURRENT.search(clause):
+            current = _prefer_version(clause, shaped)
+            if current and not all(_SUPERSEDED.search(item.content) for item in current):
+                return current
         return []
     if not strict and locators and not in_answer:
         return []
@@ -255,6 +281,12 @@ def _clause_matches(
             eligible = together
         else:
             eligible = _majority(active, shaped)
+    if _WANTS_CURRENT.search(clause) and eligible and all(
+        _SUPERSEDED.search(item.content) for item in eligible
+    ):
+        current = [item for item in shaped if not _SUPERSEDED.search(item.content)]
+        if current:
+            eligible = current
     if _missing_family(attested, locators, eligible, pool):
         return []
     return _rank(clause, eligible)

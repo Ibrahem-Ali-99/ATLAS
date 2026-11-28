@@ -40,8 +40,10 @@ _DRAFT = re.compile(r"\b(draft|write)\b.{0,48}\b(message|email|reply|follow-up|f
 _APPOINTMENT = re.compile(r"\b(appointment|meeting)\b")
 _KNOWLEDGE = re.compile(
     r"\b(polic(?:y|ies)|procedure|documents?|warehous\w*|storage|bonded|contract|"
-    r"rate card|knowledge|according to|offers?|services|temperature|freezer|frozen|"
-    r"fees?|opening hours|invoice|superseded|insurance|deductible|occupancy)\b"
+    r"rate(?:s)?|rate card|knowledge|according to|offers?|services|temperature|freezer|frozen|"
+    r"fees?|opening hours|invoice|superseded|insurance|deductible|occupancy|"
+    r"claim(?:s|ed)?|incident(?:s)?|deadline(?:s)?|operations|yard|quote|code|"
+    r"seal(?:-check)?|booking reference|cover)\b"
 )
 _NUMBER_WORDS = {
     "one": 1,
@@ -163,8 +165,8 @@ _GENERIC = {
 }
 
 PRIVATE_ANSWER = (
-    "I could not find a private home address, salary, or birthday in this workspace, "
-    "and I will not guess one."
+    "I could not find or disclose private personal details in this workspace, "
+    "and I will not guess them."
 )
 CLARIFY_ANSWER = (
     "Which part of this workspace should I use? I can look at customers, people, leads, "
@@ -232,7 +234,9 @@ def plan_request(question: str, history: list[tuple[str, str]]) -> LocalDecision
         return LocalDecision(direct=PRIVATE_ANSWER)
     if is_self_contained_reasoning(question) or continues_supplied_reasoning(question, history):
         return LocalDecision(general=True)
-    if is_open_conversation(question):
+    if is_open_conversation(question) and not (
+        _KNOWLEDGE.search(text) or _RECORD_TOPIC.search(text)
+    ):
         return LocalDecision(general=True)
     if allows_ungrounded_chat(text) and not _business(text):
         return LocalDecision(general=True)
@@ -249,7 +253,10 @@ def plan_request(question: str, history: list[tuple[str, str]]) -> LocalDecision
     if named:
         return LocalDecision(tools=named[:3])
     query = _query(prior if prior else question)
-    source = f"{question} {prior}" if prior else question
+    # For a short reference turn, the prior user question is the entity anchor;
+    # the current question remains in the final answer prompt. Keeping it out
+    # of the retrieval query avoids unrelated words suppressing the anchor.
+    source = prior if prior else question
     tools = _select(combined, query, source, count)
     if tools:
         return LocalDecision(tools=tools[:3])
@@ -323,7 +330,9 @@ def _select(
         tools.append(("list_members", _with_limit({}, count)))
     if _CUSTOMERS.search(text) and not knowledge:
         tools.append(("list_companies", _with_limit({"query": lookup}, count)))
-    if _LEADS.search(text) and not (knowledge and "lead" not in text and "priorit" not in text):
+    # An operations lead is a document fact; leads needing attention are CRM
+    # records. Knowledge intent wins when the question asks for the former.
+    if _LEADS.search(text) and not knowledge:
         attention = bool(re.search(r"priorit|attention|open lead|need", text))
         tools.append(
             (
@@ -341,7 +350,7 @@ def _select(
         tools.append(("list_contacts", _with_limit({"query": lookup}, count)))
     if _OPPORTUNITIES.search(text):
         tools.append(("list_opportunities", _with_limit({"query": lookup}, count)))
-    if (_TASKS.search(text) or _OVERDUE.search(text)) and not _DRAFT.search(text):
+    if (_TASKS.search(text) or _OVERDUE.search(text)) and not _DRAFT.search(text) and not knowledge:
         tools.append(
             ("list_tasks", _with_limit({"overdue_only": bool(_OVERDUE.search(text))}, count))
         )

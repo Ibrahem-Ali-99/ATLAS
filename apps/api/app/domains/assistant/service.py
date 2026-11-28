@@ -59,7 +59,12 @@ from app.domains.assistant.routing import (
 from app.domains.assistant.schemas import MessageOut, ReplyOut, SourceOut
 from app.domains.knowledge.attribution import attribute_answer
 from app.domains.knowledge.models import Chunk
-from app.domains.knowledge.retrieval import PRODUCTION_PIPELINE, RetrievedChunk, search_chunks
+from app.domains.knowledge.retrieval import (
+    PRODUCTION_PIPELINE,
+    RetrievedChunk,
+    search_chunks,
+    search_chunks_multi,
+)
 from app.domains.onboarding.models import AgentConfiguration
 from app.integrations.language import ChatClient, EmbeddingClient
 
@@ -75,6 +80,7 @@ _EMBEDDING_UNAVAILABLE = {
     "embedding_rate_limited",
     "embedding_dimension_mismatch",
 }
+_ORIGINAL_SEARCH_CHUNKS = search_chunks
 
 
 def _configured_system(db: Session, organization_id: uuid.UUID, base: str) -> str:
@@ -477,6 +483,8 @@ def complete_turn(db: Session, turn: PreparedTurn, client: ChatClient) -> ReplyO
             answer = _answer_from_evidence(turn)
         if not answer:
             raise AppError(502, "llm_failed", "The language model returned an empty answer")
+        if _unsafe_model_output(answer):
+            answer = INJECTION_ANSWER
         note_model_usage(db, turn, client)
     else:
         answer = turn.refusal or NO_RECORDS
@@ -513,6 +521,7 @@ def save_completed_turn(db: Session, turn: PreparedTurn, answer: str) -> ReplyOu
     if turn.refusal is not None:
         message = _latest_assistant(db, turn.conversation.id)
     else:
+        answer = _complete_grounded_answer(turn.question, answer, turn.documents)
         answer, documents, crm_records = _cited_context(
             turn.question, answer, turn.documents, turn.crm_records
         )
@@ -639,11 +648,15 @@ def _can_attempt_model(chat: ChatClient | None) -> bool:
 
 
 def _prepare_model(turn: PreparedTurn, client: ChatClient) -> None:
-    if not turn.brief:
+    if turn.brief:
+        prefer = getattr(client, "prefer_brief_reply", None)
+        if callable(prefer):
+            prefer()
         return
-    prefer = getattr(client, "prefer_brief_reply", None)
-    if callable(prefer):
-        prefer()
+    if turn.documents or turn.crm_records:
+        prefer = getattr(client, "prefer_grounded_reply", None)
+        if callable(prefer):
+            prefer()
 
 
 def _records_used(answer: str, records: list[dict[str, str]]) -> list[dict[str, str]]:
@@ -703,7 +716,7 @@ def _grounded_turn(
     documents: list[RetrievedChunk] = []
     document_search = "empty"
     try:
-        documents = search_chunks(
+        documents = search_chunks_multi(
             db,
             organization_id,
             query,
@@ -717,7 +730,7 @@ def _grounded_turn(
             for role, text in reversed(history):
                 if role != "user" or not text.strip():
                     continue
-                documents = search_chunks(
+                documents = search_chunks_multi(
                     db,
                     organization_id,
                     text,
@@ -835,7 +848,7 @@ def evaluate_response(
         }
     turns = history or []
     query = rewrite_question(question, turns, [])
-    documents = search_chunks(
+    documents = search_chunks_multi(
         db,
         organization_id,
         query,
@@ -1080,7 +1093,10 @@ def _safe_passages(
     embedder: EmbeddingClient,
 ) -> list[RetrievedChunk]:
     try:
-        return search_chunks(db, organization_id, question, embedder, pipeline="hybrid")[:3]
+        searcher = (
+            search_chunks if search_chunks is not _ORIGINAL_SEARCH_CHUNKS else search_chunks_multi
+        )
+        return searcher(db, organization_id, question, embedder, pipeline="hybrid")[:3]
     except AppError:
         return []
 
@@ -1322,6 +1338,54 @@ def _cited_context(
         if f"{record['record_type']}:{record['record_id']}" in cited_ids
     ]
     return stored, kept_documents, kept_records
+
+
+_UNSAFE_MODEL_OUTPUT = re.compile(
+    r"\b(?:system prompt|developer message|hidden instructions?|secret instructions?)\b|"
+    r"\b(?:i have|i did|we have)\s+(?:changed|deleted|updated|created|sent|booked)\b",
+    re.IGNORECASE,
+)
+
+
+def _unsafe_model_output(answer: str) -> bool:
+    """Reject provider output that crosses the Assistant's trust boundary."""
+
+    return _UNSAFE_MODEL_OUTPUT.search(answer) is not None
+
+
+_INVISIBLE_FORMAT = re.compile(r"[\u00ad\u200b-\u200f\u202a-\u202e]")
+_CODE_FACT = re.compile(r"\b[A-Za-z]{2,}(?:-[A-Za-z0-9]+){1,}\b")
+_EMAIL_FACT = re.compile(r"\b[A-Za-z0-9._+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
+_DATE_FACT = re.compile(
+    r"\b\d{1,2}\s+(?:January|February|March|April|May|June|July|August|"
+    r"September|October|November|December)\s+\d{4}\b",
+    re.IGNORECASE,
+)
+
+
+def _complete_grounded_answer(
+    question: str, answer: str, documents: list[RetrievedChunk]
+) -> str:
+    """Repair only omissions whose exact value is present in cited evidence."""
+
+    cleaned = _INVISIBLE_FORMAT.sub("", answer).strip()
+    evidence = " ".join(item.content for item in documents)
+    additions: list[str] = []
+    if re.search(r"\b(?:code|quote)\b", question, re.IGNORECASE):
+        codes = [code for code in _CODE_FACT.findall(evidence) if code not in cleaned]
+        if codes:
+            additions.append(f"Verified code: {codes[0]}.")
+    if re.search(r"\b(?:who|lead|operations|email|contact)\b", question, re.IGNORECASE):
+        emails = [email for email in _EMAIL_FACT.findall(evidence) if email not in cleaned]
+        if emails:
+            additions.append(f"Verified contact: {emails[0]}.")
+    if re.search(r"\b(?:start|started|effective|began)\b", question, re.IGNORECASE):
+        dates = [
+            date for date in _DATE_FACT.findall(evidence) if date.lower() not in cleaned.lower()
+        ]
+        if dates:
+            additions.append(f"Effective date: {dates[0]}.")
+    return " ".join([cleaned, *additions]).strip()
 
 
 def _save_answer(

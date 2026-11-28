@@ -190,7 +190,9 @@ def decompose_query(query_text: str) -> list[str]:
     query = " ".join(query_text.split())
     if len(query) < 2:
         return []
-    fragments = re.split(r"\s+(?:and|also|as well as)\s+", query, flags=re.IGNORECASE)
+    fragments = re.split(
+        r"\s*,\s*|\s+(?:and|also|as well as)\s+", query, flags=re.IGNORECASE
+    )
     cleaned = [fragment.strip(" ,;?") for fragment in fragments if len(fragment.strip()) >= 3]
     if len(cleaned) <= 1 or len(cleaned) > 4:
         return [query]

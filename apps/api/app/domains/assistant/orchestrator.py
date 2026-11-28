@@ -5,6 +5,7 @@ planner selects them. Document search runs only when that tool is selected.
 """
 
 import json
+import re
 import uuid
 from dataclasses import dataclass, field
 from typing import Any
@@ -344,14 +345,50 @@ def _fill_knowledge(
     wants_documents = any(name == "search_knowledge" for name, _arguments in decision.tools)
     if not wants_documents or any(outcome.documents for outcome in outcomes):
         return outcomes
-    if any(outcome.name == "search_knowledge" for outcome in outcomes):
+    if any(outcome.name == "search_knowledge" for outcome in outcomes) and not history:
         return outcomes
     from app.domains.assistant.rewrite import rewrite_question
 
     query = rewrite_question(question, history, [])[:500]
     if len(query.strip()) < 2:
         return outcomes
-    return [*outcomes, _run_one(db, execution, context, "search_knowledge", {"query": query})]
+    refreshed = [
+        *outcomes,
+        _run_one(db, execution, context, "search_knowledge", {"query": query}),
+    ]
+    if any(outcome.documents for outcome in refreshed):
+        return refreshed
+    anchor = _history_anchor(history)
+    if anchor and anchor != query:
+        refreshed.append(
+            _run_one(db, execution, context, "search_knowledge", {"query": anchor})
+        )
+    return refreshed
+
+
+def _history_anchor(history: list[tuple[str, str]]) -> str:
+    """Keep the last concrete terms for a bounded lexical follow-up retry."""
+
+    noise = {
+        "about",
+        "can",
+        "does",
+        "from",
+        "how",
+        "is",
+        "many",
+        "what",
+        "when",
+        "where",
+        "which",
+        "the",
+        "this",
+        "that",
+        "it",
+    }
+    prior = next((text for role, text in reversed(history) if role == "user"), "")
+    terms = [word for word in re.findall(r"[a-z0-9]+", prior.lower()) if word not in noise]
+    return " ".join(terms[-3:])[:200]
 
 
 def _linked_contact(

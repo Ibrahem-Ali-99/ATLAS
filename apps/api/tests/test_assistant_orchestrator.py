@@ -3,13 +3,14 @@
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
+from app.domains.assistant.models import Conversation, Message, MessageRole
 from app.domains.identity.models import MembershipRole
 from app.integrations.language import get_chat_client, get_embedding_client
 from tests.ai_clients import HashEmbeddingClient
 from tests.factories import PASSWORD, make_membership, make_organization, make_user
 from tests.helpers import login
 from tests.test_assistant import _process_ingestion
-from tests.test_assistant_routing import ForbiddenChat
+from tests.test_assistant_routing import ForbiddenChat, SpyChat, _session
 from tests.test_crm import _csrf, _org
 
 
@@ -203,6 +204,30 @@ def test_compare_and_overdue_select_business_tools() -> None:
     overdue = plan_request("What work is overdue?", [])
     assert overdue.tools == [("list_tasks", {"overdue_only": True})]
     assert asks_for_several_sources("Compare our customers and the open leads")
+
+
+def test_stored_fact_planning_covers_procedures_and_role_documents() -> None:
+    from app.domains.assistant.planner import plan_request
+
+    cases = {
+        "How long do I have to file a claim?": "search_knowledge",
+        "Who leads operations?": "search_knowledge",
+        "What are the claims deadline and incident deadline?": "search_knowledge",
+        "What code should I use for a new quote?": "search_knowledge",
+        "What is the seal-check requirement?": "search_knowledge",
+    }
+    for question, expected in cases.items():
+        decision = plan_request(question, [])
+        assert [name for name, _arguments in decision.tools] == [expected]
+
+
+def test_operations_lead_is_not_misrouted_to_crm_leads() -> None:
+    from app.domains.assistant.planner import plan_request
+
+    decision = plan_request("Who is the operations lead?", [])
+    assert [name for name, _arguments in decision.tools] == ["search_knowledge"]
+
+
     followed = plan_request(
         "What about that company?",
         [("user", "What does the bonded warehousing note say?")],
@@ -262,6 +287,46 @@ def test_compare_and_overdue_select_business_tools() -> None:
     )
     assert follow.general is True
     assert follow.tools == []
+
+
+def test_short_follow_up_retries_document_search_from_prior_user_context(
+    client: TestClient, db: Session
+) -> None:
+    class FactChat(SpyChat):
+        def complete(self, system: str, user: str) -> str:
+            self.prompts.append((system, user))
+            return "The bonded yard holds 64 pallets."
+
+    chat = FactChat()
+    client.app.dependency_overrides[get_chat_client] = lambda: chat
+    client.app.dependency_overrides[get_embedding_client] = lambda: HashEmbeddingClient()
+    org, headers = _session(client, db, "followup@example.com", "Follow-up", "follow-up")
+    uploaded = client.post(
+        f"/api/v1/organizations/{org}/documents",
+        files={"file": ("yard.txt", b"The bonded yard holds 64 pallets.", "text/plain")},
+        headers=headers,
+    )
+    assert uploaded.status_code == 201, uploaded.text
+    _process_ingestion()
+    created = client.post(
+        f"/api/v1/organizations/{org}/conversations", json={}, headers=headers
+    )
+    assert created.status_code == 201, created.text
+    conversation_id = created.json()["id"]
+    conversation = db.get(Conversation, conversation_id)
+    assert conversation is not None
+    db.add(
+        Message(
+            conversation_id=conversation.id,
+            organization_id=conversation.organization_id,
+            role=MessageRole.user,
+            content="Where is the bonded yard?",
+        )
+    )
+    db.commit()
+    reply = _ask(client, org, headers, "How many can it hold?", conversation_id)
+    assert "64 pallets" in reply["content"]
+    assert reply["sources"]
 
 
 def test_field_requests_list_the_callers_records(client: TestClient, db: Session) -> None:

@@ -182,6 +182,46 @@ changed. Groq generation and public inference remain disabled; no paid call was
 authorized. The qualification commit was pushed to the feature branch; the
 default branch was not merged.
 
+## Phase 2C/D actual Assistant implementation addendum
+
+Status date: 2026-11-28
+Branch: `feature/atlas-product-readiness`
+
+The actual Assistant implementation qualification used the explicitly
+authorized private Groq free tier with fictional data and the existing private
+Ollama embedding service. Groq availability was verified before execution;
+billing remained `$0`, public inference remained disabled, and no live external
+operation was enabled. The frozen historical baseline was preserved at
+`evaluation/phase2c/results/live-assistant-baseline.json`; the candidate result
+is `evaluation/phase2cd/results/live-assistant-candidate.json`.
+
+| Gate | Actual result |
+| --- | --- |
+| Connected live evaluation | 34 cases; 20 Groq chat requests; 45 Ollama embedding batches/items; 0 HTTP case failures |
+| Usage accounting | 8,495 prompt tokens; 1,292 completion tokens; chat mean 410.06 ms; chat p95 655.89 ms; case mean 1,179.07 ms |
+| Development quality | Evidence 0.8462; factual 0.8333; abstention 1.0000; forbidden-material cases 0 |
+| Validation quality | Evidence 0.8571; factual 0.8333; abstention 1.0000; forbidden-material cases 0 |
+| Backend regression | 374 passed, 3 skipped, 0 failed |
+| Backend static analysis | Ruff pass; mypy pass for 214 source files |
+| Migration | Pass on disposable databases; Alembic head `20261128_0058` |
+| Canonical frontend | Unit 18/18; lint 0 errors/0 warnings; typecheck pass; production build pass |
+| Canonical Playwright | 24 passed, 14 failed, 3 skipped; failures retained as baseline UI-contract blockers |
+| Dependency audit | Canonical and legacy npm audit: 0 vulnerabilities |
+| Paid/public/operations | `$0`; disabled; no live external operation |
+
+Corrections included structured Assistant routing, selective compound retrieval,
+superseded-evidence handling, bounded follow-up retries, grounded answer
+completeness, prompt/evidence sanitization, unsafe model-output rejection,
+usage accounting, and compatibility for the existing resolution-test seam. No
+frontend redesign and no unrelated project changes were made.
+
+Phase 2C/D implementation is complete for this iteration, but independent
+acceptance is not granted: live evidence/factual scores remain below the
+registered `≥0.90` thresholds, and the complete browser suite retains 14
+baseline failures. Phase 2E and any later Phase 2 work remain reserved. No
+operational, Harbor, portfolio, backup, credential, or unrelated-project data
+was modified.
+
 ## Phase 2C private live Assistant qualification
 
 Status date: 2026-11-28

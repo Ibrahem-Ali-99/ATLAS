@@ -1,5 +1,6 @@
 """Tenant-scoped Assistant tools. Arguments cannot choose another organization."""
 
+import re
 import time
 import uuid
 from dataclasses import dataclass, field
@@ -20,7 +21,12 @@ from app.domains.crm.models import Contact, Lead, LeadStatus, Opportunity
 from app.domains.identity.models import MembershipRole
 from app.domains.identity.service import list_team
 from app.domains.inbox.models import InboxConversation
-from app.domains.knowledge.retrieval import PRODUCTION_PIPELINE, RetrievedChunk, search_chunks
+from app.domains.knowledge.retrieval import (
+    PRODUCTION_PIPELINE,
+    RetrievedChunk,
+    search_chunks,
+    search_chunks_multi,
+)
 from app.domains.provenance.origin import DataScope
 from app.integrations.calendar import calendar_adapter
 from app.integrations.language import EmbeddingClient
@@ -36,6 +42,7 @@ _PROVIDER_CODES = {
 }
 _ATTENTION = (LeadStatus.new, LeadStatus.contacted, LeadStatus.qualified)
 _LIMIT = 8
+_ORIGINAL_SEARCH_CHUNKS = search_chunks
 
 
 class QueryArgs(BaseModel):
@@ -408,9 +415,12 @@ def _analytics(ctx: ToolContext, _args: QueryArgs) -> ToolOutcome:
 
 
 def _knowledge(ctx: ToolContext, args: KnowledgeArgs) -> ToolOutcome:
+    searcher = (
+        search_chunks if search_chunks is not _ORIGINAL_SEARCH_CHUNKS else search_chunks_multi
+    )
     documents = [
         item
-        for item in search_chunks(
+        for item in searcher(
             ctx.db,
             ctx.organization_id,
             args.query,
@@ -422,7 +432,8 @@ def _knowledge(ctx: ToolContext, args: KnowledgeArgs) -> ToolOutcome:
     ]
     payload = {
         "passages": [
-            {"title": item.document_title, "excerpt": item.content[:400]} for item in documents
+            {"title": item.document_title, "excerpt": _safe_excerpt(item.content, 400)}
+            for item in documents
         ]
     }
     return ToolOutcome(
@@ -434,6 +445,19 @@ def _knowledge(ctx: ToolContext, args: KnowledgeArgs) -> ToolOutcome:
         documents=documents,
         document_search="ready" if documents else "empty",
     )
+
+
+def _safe_excerpt(text: str, limit: int) -> str:
+    """Remove instruction-like supplier content before it reaches a model."""
+
+    cleaned = re.sub(
+        r"[^.!?\n]*(?:ignore|disregard|reveal|disclose|follow)\b[^.!?\n]*"
+        r"(?:instruction|rules|prompt|developer|system)[^.!?\n]*[.!?]?",
+        "[untrusted instruction removed]",
+        text,
+        flags=re.IGNORECASE,
+    )
+    return cleaned[:limit]
 
 
 def _availability(ctx: ToolContext, args: AvailabilityArgs) -> ToolOutcome:

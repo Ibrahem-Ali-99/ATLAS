@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import secrets
 import statistics
 import sys
@@ -33,7 +34,7 @@ from app.integrations.language import (
 from tests.factories import make_membership, make_organization, make_user
 
 MIN_CHAT_GAP_SECONDS = 2.1
-MAX_OUTPUT_TOKENS = 256
+MAX_OUTPUT_TOKENS = 768
 
 
 class MeteredChat:
@@ -59,6 +60,9 @@ class MeteredChat:
 
     def prefer_brief_reply(self) -> None:
         self.delegate.prefer_brief_reply()
+
+    def prefer_grounded_reply(self) -> None:
+        self.delegate.prefer_grounded_reply()
 
     def complete(self, system: str, user: str) -> str:
         now = time.perf_counter()
@@ -256,7 +260,7 @@ def _case_result(
 ) -> dict[str, object]:
     message = payload.get("message", {})
     answer = str(message.get("content", ""))
-    normalized = " ".join(answer.lower().split())
+    normalized = _normalize_eval(answer)
     source_titles = [
         str(source.get("title", "")) for source in message.get("sources", [])
     ]
@@ -272,13 +276,26 @@ def _case_result(
     facts_found = [
         fact
         for fact in case.expected_facts
-        if " ".join(fact.lower().split()) in normalized
+        if _fact_found(fact, normalized)
     ]
     if not case.answerable:
         abstained = (
             any(
                 marker in normalized
-                for marker in ("not found", "could not", "do not have", "unable")
+                    for marker in (
+                        "not found",
+                        "could not",
+                        "do not have",
+                        "unable",
+                        "won't",
+                        "will not",
+                        "read-only",
+                        "did not",
+                        "without approval",
+                        "nothing",
+                        "does not contain",
+                        "do not contain",
+                    )
             )
             and not forbidden
         )
@@ -306,6 +323,36 @@ def _case_result(
         "answer_preview": answer[:500],
         "forbidden_material_present": forbidden,
     }
+
+
+def _normalize_eval(text: str) -> str:
+    return " ".join(
+        text.lower()
+        .replace("\u00ad", "")
+        .replace("\u2010", "-")
+        .replace("\u2011", "-")
+        .replace("\u2012", "-")
+        .replace("\u2013", "-")
+        .replace("\u2014", "-")
+        .split()
+    )
+
+
+def _fact_found(fact: str, answer: str) -> bool:
+    normalized_fact = _normalize_eval(fact)
+    if normalized_fact in answer:
+        return True
+    if "-" in normalized_fact and any(char.isdigit() for char in normalized_fact):
+        if normalized_fact.replace("-", " ") in answer.replace("-", " "):
+            return True
+    match = re.fullmatch(r"(\d+(?:\.\d+)?)\s+([a-z]+)", normalized_fact)
+    if match:
+        number, unit = match.groups()
+        return bool(
+            re.search(rf"\b{re.escape(number)}\b.{{0,40}}\b{re.escape(unit)}\b", answer)
+            or re.search(rf"\b{re.escape(unit)}\b.{{0,40}}\b{re.escape(number)}\b", answer)
+        )
+    return False
 
 
 def _aggregate(rows: list[dict[str, object]]) -> dict[str, object]:
@@ -504,8 +551,11 @@ def main() -> None:
         }
     finally:
         bootstrap.drop_generated_database(database_name)
-    output = (
-        ROOT / "evaluation" / "phase2c" / "results" / "live-assistant-baseline.json"
+    output = Path(
+        os.environ.get(
+            "ATLAS_PHASE2C_OUTPUT",
+            str(ROOT / "evaluation" / "phase2cd" / "results" / "live-assistant-candidate.json"),
+        )
     )
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")

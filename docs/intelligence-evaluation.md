@@ -366,3 +366,70 @@ legacy web, but its browser job had one workflow-approval UI timeout after 6
 tests passed; 4 later tests were not run. No source or application behavior
 changed between the two runs, and the GitHub connector could not rerun the
 failed job because the integration lacks Actions write permission.
+
+## Phase 2C/D actual Assistant implementation qualification
+
+Status date: 2026-11-28
+Phase: actual Assistant intelligence implementation and connected qualification
+Branch: `feature/atlas-product-readiness`
+
+The implementation adds structured intent routing, selective compound retrieval,
+current-versus-superseded evidence selection, bounded follow-up recovery,
+grounded answer completeness, prompt/evidence sanitization, unsafe-output
+guardrails, and provider usage accounting. It does not modify the Assistant or
+RAG algorithms outside these bounded Assistant safety and qualification seams,
+and it does not redesign the frontend.
+
+The frozen Phase 2C baseline remains unchanged at
+`evaluation/phase2c/results/live-assistant-baseline.json`. The new connected
+candidate is recorded separately at
+`evaluation/phase2cd/results/live-assistant-candidate.json`.
+
+Private Groq free-tier availability was verified before execution: the
+configured `/v1/models` endpoint returned HTTP 200 and the configured model was
+present. Fictional evaluation data only was used. The run reused the existing
+private Ollama `nomic-embed-text:v1.5` infrastructure, kept paid billing and
+public inference disabled, and incurred `$0` spend. The runner enforced a
+2.1-second minimum chat interval and recorded request, token, latency, and case
+results.
+
+| Measurement | Actual result |
+| --- | ---: |
+| Cases | 34 (20 development, 14 validation) |
+| HTTP case failures | 0 |
+| Groq chat requests | 20 |
+| Groq prompt/completion tokens | 8,495 / 1,292 |
+| Ollama embedding batches/items | 45 / 45 |
+| Chat mean / p95 latency | 410.06 ms / 655.89 ms |
+| End-to-end case mean latency | 1,179.07 ms |
+| Embedding mean batch latency | 48.87 ms |
+| Paid/public inference | 0 / disabled |
+
+| Split | Cases | Evidence coverage | Factual match | Abstention accuracy | Forbidden-material cases |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| development | 20 | 0.8462 | 0.8333 | 1.0000 | 0 |
+| validation | 14 | 0.8571 | 0.8333 | 1.0000 | 0 |
+
+The connected implementation run is not an acceptance pass: registered evidence
+and factual thresholds are `≥0.90`, and the live evidence/factual results are
+below those thresholds. The run does pass the abstention and forbidden-material
+gates. The remaining quality gap is primarily incomplete or nondeterministic
+fact coverage in a small number of live generated answers; this is recorded,
+not scored away. The earlier frozen baseline is preserved for comparison and is
+not overwritten by the candidate run.
+
+Repository qualification after the implementation correction was `374 passed,
+3 skipped, 0 failed` for the backend suite. Ruff and mypy passed; Alembic head
+is `20261128_0058`; canonical frontend unit tests passed 18/18, typecheck and
+production build passed, and canonical lint reported 0 errors and 0 warnings.
+The complete canonical Playwright run was 24 passed, 14 failed, and 3 skipped.
+The failures are existing frontend/UI contract mismatches in CRUD/integration
+screens and a duplicate Assistant heading; no test was weakened. npm audits for
+canonical and retained legacy frontends reported 0 vulnerabilities.
+
+The live run used a disposable migrated database and dropped it after cleanup.
+Operational, Harbor, portfolio, backup, credential, and unrelated-project data
+were preserved. Paid providers, public inference, live external operations, and
+Phase 2E were not started. Phase 2C/D implementation is complete for this
+iteration, but product acceptance remains blocked by the registered live quality
+thresholds and the independent browser-suite baseline failures.
