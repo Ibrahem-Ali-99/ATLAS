@@ -166,6 +166,7 @@ results are:
 | Connected retrieval baseline | Pass: Ollama `nomic-embed-text:v1.5`, HTTP 200, 768 dimensions, 20 retrieval-only cases; 0 chat, paid, or public calls |
 | Isolated deployment proof | Pass: production and portfolio proofs completed with owned-resource cleanup; production smoke empty, portfolio smoke empty and Harbor restored |
 | Security | Pass: npm audit 0 vulnerabilities, strict locked pip-audit no known vulnerabilities, Gitleaks no leaks across 223 commits |
+| GitHub CI | Pass: run [46165453340](https://github.com/Ibrahem-Ali-99/ATLAS/actions/runs/46165453340), all 6 jobs passed, including API, canonical web, browser, containers, dependency-audit, secrets, and legacy-web |
 
 One genuine deployment defect was corrected: the production compose file was
 publishing the canonical web app with `ATLAS_PUBLIC_SITE=0`, causing the public
@@ -178,5 +179,5 @@ change, so no cosmetic warning cleanup was performed.
 
 No operational, Harbor, portfolio, credential, or unrelated-project data was
 changed. Groq generation and public inference remain disabled; no paid call was
-authorized. Git commit, push, and CI results will be appended after the final
-repository review.
+authorized. The qualification commit was pushed to the feature branch; the
+default branch was not merged.
