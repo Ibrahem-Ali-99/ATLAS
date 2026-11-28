@@ -434,11 +434,12 @@ Phase 2E were not started. Phase 2C/D implementation is complete for this
 iteration, but product acceptance remains blocked by the registered live quality
 thresholds and the independent browser-suite baseline failures.
 
-The final post-push GitHub CI run is
-[46178734069](https://github.com/Ibrahem-Ali-99/ATLAS/actions/runs/46178734069).
-API, canonical web, containers, dependency audit, secrets, and retained legacy
-web passed. The browser job failed on one existing release-gate workflow
-approval assertion after 6 tests passed; 4 later tests were not run. The prior
-run [46178595071](https://github.com/Ibrahem-Ali-99/ATLAS/actions/runs/46178595071)
-failed the API formatter gate and was followed by the formatter-only correction;
-the final CI blocker is the browser baseline, not the implementation API gates.
+The source push run
+[46178734069](https://github.com/Ibrahem-Ali-99/ATLAS/actions/runs/46178734069)
+passed API, canonical web, containers, dependency audit, secrets, and retained
+legacy web, but its browser job hit one workflow-approval assertion after 6
+tests passed and 4 later tests were not run. The final docs-only rerun
+[46179118780](https://github.com/Ibrahem-Ali-99/ATLAS/actions/runs/46179118780)
+passed all seven jobs, including the complete browser job. The earlier
+[46178595071](https://github.com/Ibrahem-Ali-99/ATLAS/actions/runs/46178595071)
+failed the API formatter gate and was followed by a formatter-only correction.
