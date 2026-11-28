@@ -92,7 +92,6 @@ def _provision() -> tuple[Any, Any, Any, Any, Any, Any]:
             "ATLAS_PUBLIC_LLM_AUTHORIZED": "false",
             "ATLAS_PUBLIC_DEMO": "false",
             "ATLAS_COOKIE_SECURE": "false",
-            "ATLAS_SECRET_KEY": "phase2a-integrated-disposable-secret-key",
             "ATLAS_STORAGE_DIR": str(ROOT / "var" / "phase2a-integrated" / database_name),
             "ATLAS_EMAIL_MODE": "sandbox",
         }
