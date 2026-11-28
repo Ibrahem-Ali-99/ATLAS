@@ -541,3 +541,7 @@ The machine-readable audit is
 acceptance verdict is issued. The next engineering task is to obtain a
 separately authored and independently reviewed benchmark package, then run it
 once against the frozen candidate without tuning against its acceptance cases.
+
+Evaluation-only CI run [46193567576](https://github.com/Ibrahem-Ali-99/ATLAS/actions/runs/46193567576)
+completed successfully for commit `be5fe9968cff4b4a3b67d59e8e73f0d9d691a5ec`; all
+seven jobs passed.
