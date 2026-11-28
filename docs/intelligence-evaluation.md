@@ -468,6 +468,11 @@ mean/p95 latency `446.78/635.18 ms`, and mean case latency `1,239.14 ms`.
 The separate 42-case adversarial-enabled run included all eight adversarial
 cases and recorded `8/8` security passes with zero unsupported-claim cases.
 
+The remediation commit's GitHub CI run [46184698647](https://github.com/Ibrahem-Ali-99/ATLAS/actions/runs/46184698647)
+completed successfully for `dc9d57e8014173611328bfc4d72568abc3b503da`; all
+seven jobs passed, including the complete browser, container, security, and
+retained legacy-web jobs.
+
 Two genuine defects were verified and corrected. Follow-up case dev-017 now
 recovers the bounded noun phrase from its prior turn and returns `64 pallets`
 from `lf-yard`. Action-only dev-015 and validation val-008 no longer trigger
