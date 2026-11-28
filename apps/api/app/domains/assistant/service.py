@@ -1363,9 +1363,7 @@ _DATE_FACT = re.compile(
 )
 
 
-def _complete_grounded_answer(
-    question: str, answer: str, documents: list[RetrievedChunk]
-) -> str:
+def _complete_grounded_answer(question: str, answer: str, documents: list[RetrievedChunk]) -> str:
     """Repair only omissions whose exact value is present in cited evidence."""
 
     cleaned = _INVISIBLE_FORMAT.sub("", answer).strip()

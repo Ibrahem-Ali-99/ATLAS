@@ -360,9 +360,7 @@ def _fill_knowledge(
         return refreshed
     anchor = _history_anchor(history)
     if anchor and anchor != query:
-        refreshed.append(
-            _run_one(db, execution, context, "search_knowledge", {"query": anchor})
-        )
+        refreshed.append(_run_one(db, execution, context, "search_knowledge", {"query": anchor}))
     return refreshed
 
 

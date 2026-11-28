@@ -227,7 +227,6 @@ def test_operations_lead_is_not_misrouted_to_crm_leads() -> None:
     decision = plan_request("Who is the operations lead?", [])
     assert [name for name, _arguments in decision.tools] == ["search_knowledge"]
 
-
     followed = plan_request(
         "What about that company?",
         [("user", "What does the bonded warehousing note say?")],
@@ -308,9 +307,7 @@ def test_short_follow_up_retries_document_search_from_prior_user_context(
     )
     assert uploaded.status_code == 201, uploaded.text
     _process_ingestion()
-    created = client.post(
-        f"/api/v1/organizations/{org}/conversations", json={}, headers=headers
-    )
+    created = client.post(f"/api/v1/organizations/{org}/conversations", json={}, headers=headers)
     assert created.status_code == 201, created.text
     conversation_id = created.json()["id"]
     conversation = db.get(Conversation, conversation_id)

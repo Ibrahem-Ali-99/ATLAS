@@ -281,8 +281,10 @@ def _clause_matches(
             eligible = together
         else:
             eligible = _majority(active, shaped)
-    if _WANTS_CURRENT.search(clause) and eligible and all(
-        _SUPERSEDED.search(item.content) for item in eligible
+    if (
+        _WANTS_CURRENT.search(clause)
+        and eligible
+        and all(_SUPERSEDED.search(item.content) for item in eligible)
     ):
         current = [item for item in shaped if not _SUPERSEDED.search(item.content)]
         if current:
