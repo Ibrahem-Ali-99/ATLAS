@@ -354,3 +354,9 @@ the qualification boundary explicitly forbids those changes.
 
 The live baseline is complete and recorded; Phase 2C remains blocked on model
 quality and safety improvements. No later phase was started.
+
+The final repository CI run for the recorded baseline was
+[46171606842](https://github.com/Ibrahem-Ali-99/ATLAS/actions/runs/46171606842)
+on the consolidated feature commit; all seven jobs passed, including API,
+canonical web, browser, containers, dependency audit, secrets, and retained
+legacy web.
