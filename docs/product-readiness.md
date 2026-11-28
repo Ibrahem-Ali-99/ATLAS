@@ -218,7 +218,7 @@ and was dropped after the run.
 | Registered acceptance thresholds | Not met: evidence/factual require `≥0.90`, abstention requires `≥0.95` |
 | Assistant/RAG algorithm changes | None, as required |
 | Operational data preservation | Pass: operational, Harbor, portfolio, backup, credential, and unrelated-project data preserved |
-| GitHub CI | Pass: run [46171606842](https://github.com/Ibrahem-Ali-99/ATLAS/actions/runs/46171606842); all 7 jobs passed, including secrets and dependency audit |
+| GitHub CI | Pass: run [46171960343](https://github.com/Ibrahem-Ali-99/ATLAS/actions/runs/46171960343); all 7 jobs passed, including secrets and dependency audit |
 
 The genuine live failures are recorded rather than masked: some evidence-backed
 questions received clarification or generic answers, multi-fact answers were
