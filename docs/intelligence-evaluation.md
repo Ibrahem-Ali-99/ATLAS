@@ -420,12 +420,13 @@ not overwritten by the candidate run.
 
 Repository qualification after the implementation correction was `374 passed,
 3 skipped, 0 failed` for the backend suite. Ruff and mypy passed; Alembic head
-is `20261128_0058`; canonical frontend unit tests passed 18/18, typecheck and
-production build passed, and canonical lint reported 0 errors and 0 warnings.
-The complete canonical Playwright run was 24 passed, 14 failed, and 3 skipped.
-The failures are existing frontend/UI contract mismatches in CRUD/integration
-screens and a duplicate Assistant heading; no test was weakened. npm audits for
-canonical and retained legacy frontends reported 0 vulnerabilities.
+is `20261128_0058`; canonical `apps/web-rebuild` unit tests passed 5/5,
+typecheck and production build passed, and canonical lint reported 0 errors and
+54 warnings. The warnings are low-severity unused imports/variables plus one
+anonymous PostCSS default-export warning; no correctness, lifecycle,
+accessibility, or performance warning required a change. The complete canonical
+`apps/web-rebuild` Playwright run passed 11/11 in the final CI run. npm audits
+for canonical and retained legacy frontends reported 0 vulnerabilities.
 
 The live run used a disposable migrated database and dropped it after cleanup.
 Operational, Harbor, portfolio, backup, credential, and unrelated-project data

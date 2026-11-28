@@ -204,8 +204,8 @@ is `evaluation/phase2cd/results/live-assistant-candidate.json`.
 | Backend regression | 374 passed, 3 skipped, 0 failed |
 | Backend static analysis | Ruff pass; mypy pass for 214 source files |
 | Migration | Pass on disposable databases; Alembic head `20261128_0058` |
-| Canonical frontend | Unit 18/18; lint 0 errors/0 warnings; typecheck pass; production build pass |
-| Canonical Playwright | 24 passed, 14 failed, 3 skipped; failures retained as baseline UI-contract blockers |
+| Canonical frontend (`apps/web-rebuild`) | Unit 5/5; lint 0 errors/54 low-severity warnings; typecheck pass; production build pass |
+| Canonical Playwright (`apps/web-rebuild`) | 11 passed, 0 failed, 0 skipped in final CI |
 | Dependency audit | Canonical and legacy npm audit: 0 vulnerabilities |
 | Paid/public/operations | `$0`; disabled; no live external operation |
 
