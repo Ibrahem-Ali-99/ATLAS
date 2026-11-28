@@ -4,7 +4,8 @@ Status date: 2026-11-28
 Phase: Static analysis and CI qualification
 Branch: `feature/atlas-product-readiness`  
 Starting commit: `95d005ba25e354629df652992d654e1eb249bcc5`
-Ending commit: final qualification commit reported in the handoff below.
+Qualification commit: `b80a239fcf4a7908d6d8010908fc2aa82bdd1e9e`
+Documentation closeout: final commit reported in the handoff below.
 
 ## Decision record
 
@@ -14,7 +15,7 @@ Ending commit: final qualification commit reported in the handoff below.
 
 | Gate | Result | Actual evidence |
 | --- | --- | --- |
-| Repository | Pass | Branch is `feature/atlas-product-readiness`; starting commit was the required `95d005...`; final working-tree status is reported with the handoff. |
+| Repository | Pass | Branch is `feature/atlas-product-readiness`; starting commit was the required `95d005...`; qualification corrections are in `b80a239...`; final working-tree status is reported with the handoff. |
 | Docker/infrastructure | Pass | Docker Engine `29.4.3`; Compose `v5.1.3`; ATLAS PostgreSQL `atlas-postgres-1` healthy on host port `5434`; staging PostgreSQL healthy; existing containers, volumes, and occupied ports inspected read-only. |
 | Database preservation | Pass | Operational, Harbor, portfolio, backup, credential, and unrelated-project data were not reset, truncated, overwritten, or deleted. Disposable `atlas_test`, `atlas_migration_test`, and `atlas_e2e_<uuid>` databases were isolated. |
 | Alembic | Pass with preservation note | Migration graph head is `20261127_0057`. The operational `atlas` database remains at its pre-existing applied revision `20261126_0055`; it was intentionally not upgraded during qualification. Migration tests passed on disposable databases, including upgrade/downgrade/re-upgrade. |
@@ -33,7 +34,7 @@ Ending commit: final qualification commit reported in the handoff below.
 | JavaScript dependency audit | Pass | `npm audit --audit-level=high`: `0 vulnerabilities`. |
 | Python dependency audit | Pass | Locked export plus strict hash-verified `pip-audit`: `No known vulnerabilities found`. |
 | Credential scan | Pass | Pinned Gitleaks `v8.30.1`: `no leaks found`. |
-| GitHub CI | Pending remote execution | Push and the resulting workflow run are inspected and reported after the final commit. |
+| GitHub CI | Pass | Run `46155321717` for `b80a239...` completed successfully: API, canonical web, browser, containers, dependency-audit, secrets, and retained legacy-web all passed. |
 
 ## Corrections made
 
@@ -53,4 +54,4 @@ Portfolio media, backups, credentials, Harbor data, operational databases, and u
 
 ## Acceptance verdict
 
-Phase 1.1 is **accepted locally, pending the actual remote GitHub CI result**. Phase 2 must not begin. If the pushed workflow completes with all mandatory jobs green, the branch is fully qualified; any remaining legacy-web diagnostic failure remains non-blocking by design.
+Phase 1.1 is **accepted**. Run `46155321717` passed every mandatory job. Phase 2 must not begin; any remaining legacy-web diagnostic failure remains non-blocking by design.
