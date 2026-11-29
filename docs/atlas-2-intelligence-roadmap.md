@@ -1,6 +1,6 @@
 # ATLAS 2.0 Intelligence Engine roadmap
 
-Status: first-stage implementation on `feature/atlas-2-intelligence`  
+Status: Stage 1.2 evidence-grounding implementation on `feature/atlas-2-intelligence`
 Starting stable commit: `d66fa5eb61d77cf3b8ae5adf8d344731c292915c`  
 Stable branch preserved: `feature/atlas-product-readiness`  
 Code head at the start: Alembic `20261129_0059`
@@ -25,11 +25,12 @@ canonical `apps/web-rebuild` Next.js client. The Assistant path currently has:
   business tools, approval-backed proposals, and persisted execution traces;
 - OpenAI-compatible streaming chat and embedding adapters, deterministic test
   doubles, private Groq chat, and private Ollama embeddings;
-- post-generation hard-fact checks and citation attribution from supplied
-  evidence. Retrieved files and tool results remain untrusted data.
+- a request-scoped typed evidence pack, bounded requested-information map,
+  claim-level verification, and citation filtering from supplied evidence.
+  Retrieved files and tool results remain untrusted data.
 
-The implementation does not yet have a unified typed evidence pack or a
-provider-independent structured planning contract. Those are the next
+The implementation does not yet have a provider-independent structured
+planning contract or a large-scale quality qualification. Those remain next
 architecture priorities.
 
 ## Confirmed weaknesses
@@ -53,6 +54,10 @@ architecture priorities.
 5. Prompt-injection testing, provider tool-call qualification, and production-
    scale quality remain incomplete. Historical Phase 2E.1 results and their
    hashes remain unchanged and were not used as tuning targets.
+6. The previous answer-level attribution boundary could not distinguish a
+   supported sentence from an unsupported sentence in the same provider
+   response, and it had no request-scoped evidence identity. Stage 1.2 adds
+   that boundary without allowing the provider to choose authoritative ids.
 
 ## Research findings and decisions
 
@@ -122,6 +127,80 @@ bounded, delayed by one second between requests, and public inference remained
 disabled. Token accounting is provider-reported; no cost was enabled or
 incurred.
 
+## Stage 1.2 typed evidence and claim grounding
+
+`apps/api/app/domains/assistant/grounding.py` defines the application-owned
+contract. `EvidencePack` contains request-scoped ids (`ev-001`, etc.), trusted
+organization scope, evidence type, authoritative source id, document id,
+title, locator, version fields, explicit effective date/status metadata,
+bounded excerpt, structured fields, provenance, entity ids, and selection
+metadata. The model-facing view excludes the organization id and authoritative
+source ids; those are mapped back to the original document chunk or CRM row by
+trusted application code.
+
+The pack supports document chunks, Markdown/DOCX sections, CSV rows, table
+rows, CRM records, authorized business-tool records, and deterministic
+calculated values. Document version/status fields are copied only from stored
+metadata; the implementation does not infer authority from upload order.
+
+`RequestedInformation` creates a bounded map of single or compound requests
+with requirement ids, request kind, requested fields, and current/historical
+intent. `EvidenceLink` records direct, partial, conflicting, superseded,
+insufficient, or unrelated support. `GroundedAnswer` records claims,
+requirement links, authorized evidence ids, verification status, missing
+requirements, and conflicts. Unsupported hard facts are removed or converted
+to the existing qualified abstention; supported portions of a multi-part
+answer remain visible with explicit missing information.
+
+The grounded fallback now selects only the highest-overlap evidence for each
+requested item, removes instruction-like document text, includes source
+locators when available, remains capped at 2,800 characters, and records a
+sanitized grounding diagnostic. It is explicitly labelled as stored evidence,
+not model reasoning. Grounded streaming buffers provider output until the same
+verification boundary, so unsafe draft text is not emitted before validation.
+
+Focused contract coverage is 5 tests, including tenant-bound model views,
+multi-part requirements, unsupported claims, conflicts, business/calculated
+evidence, and bounded instruction-safe fallback. The existing tenant-isolation,
+approval, persisted-state, and streaming suites remain part of the full
+regression.
+
+## Stage 1.2 controlled measurements
+
+The A/B/C workload used the independent fictional Sable Meridian and Juniper
+Quay corpora in disposable `atlas_test` workspaces. No validation question was
+edited. The first controlled run used 6 development cases for each arm and 5
+validation cases for the verified arm. Provider sampling is variable, so these
+are observed engineering measurements rather than independent qualification.
+
+| Arm | Cases | Factual accuracy | Completeness | Citation precision | Citation coverage | p50 / p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Existing baseline | 6 | 0.3333 | 0.5278 | 0.6667 | 0.6667 | 642.35 / 835.86 |
+| Typed evidence, no verifier | 6 | 0.3333 | 0.4722 | 0.7083 | 0.8333 | 610.45 / 1,254.69 |
+| Typed + verifier, final rerun | 6 | 0.1667 | 0.2778 | 0.7500 | 0.8333 | 657.77 / 873.37 |
+| Validation typed + verifier, final rerun | 5 | 0.6000 | 0.6000 | 0.6667 | 0.8000 | 889.15 / 907.13 |
+
+The verifier improved citation precision/coverage relative to the baseline but
+provider variability and incomplete requested-information extraction still
+limit answer completeness. No registered startup-grade target is claimed.
+
+Provider accounting across the controlled run and final verified reruns was 45
+evaluation requests plus 2 availability probes: 47 actual requests,
+23,314 prompt tokens, and 8,583 completion tokens. The usable probe returned
+nonempty output in 743.33 ms with 93 prompt and 46 completion tokens. A first
+16-token probe received an HTTP-successful but empty response and was retained
+as a provider-variability observation. All calls used the existing private
+Groq configuration with public inference disabled, one-second inter-request
+spacing, fictional records, and no paid billing.
+
+Verification results for this stage: 386 backend tests passed and 4 explicit
+provider/fresh-evaluation tests skipped; canonical frontend unit tests passed
+6/6; canonical Playwright passed 15/15; staging, production, migration, and
+portfolio contracts passed 25/25; npm audit reported zero vulnerabilities;
+exact Ruff, format, and mypy gates passed. Local gitleaks was unavailable, but
+the mandatory CI secrets job remains the authoritative credential scan and was
+green on the preceding pushed commit; the new files contain no credentials.
+
 ## Proposed Intelligence Engine 2.0 architecture
 
 ```text
@@ -143,9 +222,8 @@ application code. Any action proposal remains pending until human approval.
 
 ## Prioritized implementation sequence
 
-1. Build the typed evidence pack and claim-level completeness/citation contract;
-   add current-versus-superseded and conflict fixtures without lowering
-   abstention requirements.
+1. Preserve and expand the typed evidence pack and claim-level completeness/
+   citation contract without lowering abstention requirements.
 2. Compare structure-aware chunking, selective query decomposition, metadata
    filters, and bounded context expansion on the new development family, then
    score once on validation.
@@ -160,11 +238,10 @@ application code. Any action proposal remains pending until human approval.
 
 ## Remaining risks and next concrete task
 
-The next task is item 1: implement an evidence-pack contract that represents
-each claim, supporting source span, document version, tenant, and verification
-status, then run the same development/validation measurement without editing
-the validation questions. This must preserve current abstention behavior and
-remain a modular-monolith change.
+The next task is item 2: improve requirement decomposition and evidence
+selection for compound requests, then measure once on development and once on
+the frozen validation family. This must preserve current abstention behavior
+and remain a modular-monolith change.
 
 Open risks are provider variability, incomplete adversarial coverage, English-
 centric lexical retrieval, limited corpus scale, and the absence of a

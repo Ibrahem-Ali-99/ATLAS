@@ -18,7 +18,12 @@ from sqlalchemy import select
 
 from app.core.config import get_settings
 from app.core.database import SessionLocal
-from app.domains.assistant.prompts import GROUNDED_SYSTEM
+from app.domains.assistant.grounding import (
+    build_evidence_pack,
+    evidence_only_response,
+    ground_response,
+)
+from app.domains.assistant.prompts import GROUNDED_SYSTEM, grounded_prompt
 from app.domains.evaluation.atlas20_retrieval import (
     DEV_QUESTIONS,
     VALIDATION_QUESTIONS,
@@ -69,12 +74,18 @@ def main() -> None:
     if settings.llm_provider not in {"groq", "double"}:
         raise SystemExit(f"unsupported evaluation provider: {settings.llm_provider}")
     embedder = DockerOllamaEmbeddingClient()
+    requested_modes = {
+        item.strip() for item in os.environ.get("ATLAS20_MODES", "").split(",") if item.strip()
+    }
     with SessionLocal() as db:
-        for label, prefix, questions, corrected in (
-            ("dev", "atlas20-dev-", DEV_QUESTIONS, False),
-            ("dev-corrected", "atlas20-dev-", DEV_QUESTIONS, True),
-            ("validation-corrected", "atlas20-validation-", VALIDATION_QUESTIONS, True),
+        for label, prefix, questions, mode in (
+            ("dev-baseline", "atlas20-dev-", DEV_QUESTIONS, "baseline"),
+            ("dev-typed", "atlas20-dev-", DEV_QUESTIONS, "typed"),
+            ("dev-verified", "atlas20-dev-", DEV_QUESTIONS, "verified"),
+            ("validation-verified", "atlas20-validation-", VALIDATION_QUESTIONS, "verified"),
         ):
+            if requested_modes and mode not in requested_modes:
+                continue
             organization = db.scalar(
                 select(Organization)
                 .where(Organization.slug.like(f"{prefix}%"))
@@ -82,7 +93,7 @@ def main() -> None:
             )
             if organization is None:
                 raise SystemExit(f"benchmark workspace not found: {prefix}")
-            result = _score(db, organization.id, questions, embedder, corrected)
+            result = _score(db, organization.id, questions, embedder, mode)
             print(label, json.dumps(result, sort_keys=True))
 
 
@@ -91,11 +102,13 @@ def _score(
     organization_id: uuid.UUID,
     questions: list[dict[str, Any]],
     embedder: DockerOllamaEmbeddingClient,
-    corrected: bool,
+    mode: str,
 ) -> dict[str, Any]:
     factual: list[float] = []
     complete: list[float] = []
     cited: list[float] = []
+    citation_coverage: list[float] = []
+    unsupported_claims: list[float] = []
     latencies: list[float] = []
     prompt_tokens = 0
     completion_tokens = 0
@@ -112,20 +125,32 @@ def _score(
             factual.append(0.0)
             complete.append(0.0)
             cited.append(0.0)
+            citation_coverage.append(0.0)
+            unsupported_claims.append(0.0)
             continue
         if index:
             time.sleep(1.0)
         started = time.perf_counter()
         chat = get_chat_client(max_output_tokens=220)
-        answer = chat.complete(GROUNDED_SYSTEM, _prompt(case["question"], rows)).strip()
+        pack = build_evidence_pack(organization_id, rows, db=db)
+        prompt = (
+            _prompt(case["question"], rows)
+            if mode == "baseline"
+            else grounded_prompt(case["question"], rows, [], [], evidence_pack=pack)
+        )
+        answer = chat.complete(GROUNDED_SYSTEM, prompt).strip()
         latencies.append((time.perf_counter() - started) * 1000)
         calls += 1
         usage = getattr(chat, "last_usage", None)
         if isinstance(usage, tuple):
             prompt_tokens += int(usage[0] or 0)
             completion_tokens += int(usage[1] or 0)
-        if corrected and not answer:
-            answer = _answer_from_evidence(rows)
+        grounded = None
+        if mode == "verified":
+            if not answer:
+                answer = evidence_only_response(case["question"], pack)
+            grounded = ground_response(case["question"], answer, pack)
+            answer = grounded.final_response
         visible = " ".join(answer.split()).lower()
         terms = [str(term).lower() for term in case["terms"]]
         forbidden = [str(term).lower() for term in case["forbidden"]]
@@ -135,13 +160,34 @@ def _score(
         )
         complete.append(len(found) / len(terms) if terms else 1.0)
         passages = [(str(row.chunk_id), row.content) for row in rows]
-        _stored, cited_ids = attribute_answer(case["question"], answer, passages)
+        if grounded is None:
+            _stored, cited_ids = attribute_answer(case["question"], answer, passages)
+            cited_titles = {
+                row.document_title for row in rows if str(row.chunk_id) in set(cited_ids)
+            }
+            unsupported_claims.append(1.0 if any(term in visible for term in forbidden) else 0.0)
+        else:
+            cited_ids = [
+                item.source_id
+                for item in pack.items
+                if item.evidence_id in grounded.citation_evidence_ids
+            ]
+            cited_titles = {
+                row.document_title for row in rows if str(row.chunk_id) in set(cited_ids)
+            }
+            unsupported_claims.append(
+                sum(claim.verification.value == "unsupported" for claim in grounded.claims)
+                / len(grounded.claims)
+                if grounded.claims
+                else 0.0
+            )
         relevant = set(case["relevant"])
-        cited_titles = {row.document_title for row in rows if str(row.chunk_id) in set(cited_ids)}
-        cited.append(1.0 if cited_titles and cited_titles <= relevant else 0.0)
+        relevant_citations = cited_titles & relevant
+        cited.append(len(relevant_citations) / len(cited_titles) if cited_titles else 0.0)
+        citation_coverage.append(len(relevant_citations) / len(relevant) if relevant else 1.0)
         print(
             "ATLAS20_CASE",
-            "corrected=" + str(corrected).lower(),
+            "mode=" + mode,
             "question=" + case["question"],
             "answer=" + " ".join(answer.split())[:240],
         )
@@ -151,6 +197,8 @@ def _score(
         "factual_accuracy": round(mean(factual), 4),
         "completeness": round(mean(complete), 4),
         "citation_precision": round(mean(cited), 4),
+        "citation_coverage": round(mean(citation_coverage), 4),
+        "unsupported_claim_rate": round(mean(unsupported_claims), 4),
         "latency_p50_ms": round(_percentile(latencies, 0.50), 2),
         "latency_p95_ms": round(_percentile(latencies, 0.95), 2),
         "prompt_tokens": prompt_tokens,
@@ -168,20 +216,6 @@ def _prompt(question: str, rows: list[RetrievedChunk]) -> str:
         "Answer only from the excerpts. Preserve exact values and codes. "
         "If a fact is not supported, say it was not found. Name the source title used."
     )
-
-
-def _answer_from_evidence(rows: list[RetrievedChunk]) -> str:
-    lines = ["The language model returned no text, so this answer uses stored evidence only."]
-    remaining = 2800
-    for row in rows:
-        if remaining <= 0:
-            break
-        excerpt = row.content.strip()[: min(900, remaining)]
-        if not excerpt:
-            continue
-        lines.append(f"From {row.document_title}: {excerpt}")
-        remaining -= len(excerpt)
-    return "\n\n".join(lines)
 
 
 def _percentile(values: list[float], fraction: float) -> float:

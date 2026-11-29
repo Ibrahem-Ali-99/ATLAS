@@ -17,6 +17,13 @@ from app.domains.assistant.catalog import answer_inquiries as read_inquiries
 from app.domains.assistant.catalog import answer_inventory as read_inventory
 from app.domains.assistant.catalog import answer_leads as read_leads
 from app.domains.assistant.context import retrieve_crm_records
+from app.domains.assistant.grounding import (
+    EvidencePack,
+    GroundedAnswer,
+    build_evidence_pack,
+    evidence_only_response,
+    ground_response,
+)
 from app.domains.assistant.models import (
     AssistantExecution,
     Conversation,
@@ -57,7 +64,6 @@ from app.domains.assistant.routing import (
     unsupported_without_evidence,
 )
 from app.domains.assistant.schemas import MessageOut, ReplyOut, SourceOut
-from app.domains.knowledge.attribution import attribute_answer
 from app.domains.knowledge.models import Chunk
 from app.domains.knowledge.retrieval import (
     PRODUCTION_PIPELINE,
@@ -116,6 +122,8 @@ class PreparedTurn:
     execution_id: uuid.UUID | None = None
     proposal_draft: operations.ProposalDraft | None = None
     brief: bool = False
+    evidence_pack: EvidencePack | None = None
+    grounding: GroundedAnswer | None = None
 
     def holds_evidence(self) -> bool:
         """A grounded draft can state a fact the retrieved rows do not support."""
@@ -370,6 +378,12 @@ def _from_plan(
         confidence = _evidence_confidence(plan.documents, plan.crm_records)
         threshold = _escalation_threshold(db, conversation.organization_id)
         system = _configured_system(db, conversation.organization_id, GROUNDED_SYSTEM)
+        evidence_pack = build_evidence_pack(
+            conversation.organization_id,
+            plan.documents,
+            plan.crm_records,
+            db=db,
+        )
         if confidence < threshold:
             reason = "Evidence confidence is below the organization threshold"
             conversation.needs_human_review = True
@@ -398,13 +412,19 @@ def _from_plan(
                 evidence_confidence=confidence,
                 escalation_reason=reason,
                 execution_id=plan.execution_id,
+                evidence_pack=evidence_pack,
             )
         return PreparedTurn(
             conversation=conversation,
             needs_model=True,
             system_prompt=system,
             user_prompt=grounded_prompt(
-                question, plan.documents, plan.crm_records, history, plan.summary
+                question,
+                plan.documents,
+                plan.crm_records,
+                history,
+                plan.summary,
+                evidence_pack=evidence_pack,
             ),
             documents=plan.documents,
             crm_records=plan.crm_records,
@@ -415,6 +435,7 @@ def _from_plan(
             evidence_confidence=confidence,
             execution_id=plan.execution_id,
             proposal_draft=plan.proposal,
+            evidence_pack=evidence_pack,
         )
     answer = plan.answer or NO_RECORDS
     records = _records_used(answer, plan.crm_records)
@@ -509,22 +530,12 @@ def _stored_appointments(db: Session, organization_id: uuid.UUID) -> str:
 
 
 def _answer_from_evidence(turn: PreparedTurn) -> str:
-    lines = ["The language model is busy, so this answer uses the stored records only."]
-    remaining = 2800
-    for document in turn.documents:
-        if remaining <= 0:
-            break
-        excerpt = document.content.strip()[: min(900, remaining)]
-        if not excerpt:
-            continue
-        lines.append(f"From {document.document_title}: {excerpt}")
-        remaining -= len(excerpt)
-    for record in turn.crm_records[:4]:
-        title = record.get("title", "")
-        excerpt = record.get("excerpt", "")
-        if title or excerpt:
-            lines.append(f"{title}: {excerpt}".strip(": "))
-    return "\n\n".join(lines)
+    pack = turn.evidence_pack or build_evidence_pack(
+        turn.conversation.organization_id,
+        turn.documents,
+        turn.crm_records,
+    )
+    return evidence_only_response(turn.question, pack)
 
 
 def save_completed_turn(db: Session, turn: PreparedTurn, answer: str) -> ReplyOut:
@@ -532,9 +543,7 @@ def save_completed_turn(db: Session, turn: PreparedTurn, answer: str) -> ReplyOu
         message = _latest_assistant(db, turn.conversation.id)
     else:
         answer = _complete_grounded_answer(turn.question, answer, turn.documents)
-        answer, documents, crm_records = _cited_context(
-            turn.question, answer, turn.documents, turn.crm_records
-        )
+        answer, documents, crm_records = _cited_context(db, turn, answer)
         saved = _save_answer(db, turn.conversation, answer, documents, crm_records)
         if turn.proposal_draft is not None:
             operations.attach_proposal(db, turn.conversation, saved, turn.proposal_draft)
@@ -555,10 +564,27 @@ def save_completed_turn(db: Session, turn: PreparedTurn, answer: str) -> ReplyOu
     return ReplyOut(conversation_id=turn.conversation.id, message=message, document_search=search)  # type: ignore[arg-type]
 
 
+def grounding_diagnostic(turn: PreparedTurn) -> dict[str, object]:
+    if turn.grounding is None or turn.evidence_pack is None:
+        return {}
+    return {"grounding_contract": turn.grounding.diagnostic(turn.evidence_pack)}
+
+
 def stream_turn(turn: PreparedTurn, client: ChatClient) -> Iterator[str]:
     _prepare_model(turn, client)
     if turn.refusal is not None:
         yield turn.refusal
+        return
+    if turn.holds_evidence():
+        try:
+            answer = "".join(client.stream(turn.system_prompt, turn.user_prompt)).strip()
+        except AppError as exc:
+            if exc.code not in {"llm_rate_limited", "llm_timeout", "llm_unavailable"}:
+                raise
+            answer = _answer_from_evidence(turn)
+        if not answer:
+            answer = _answer_from_evidence(turn)
+        yield answer
         return
     yield from client.stream(turn.system_prompt, turn.user_prompt)
 
@@ -898,8 +924,11 @@ def evaluate_response(
             "escalated": True,
             "reason": "The language model returned an empty answer",
         }
-    answer, cited_documents, cited_records = _cited_context(
-        question, answer, documents, crm_records
+    pack = build_evidence_pack(organization_id, documents, crm_records, db=db)
+    grounded = ground_response(question, answer, pack)
+    answer = grounded.final_response
+    cited_documents, cited_records = _source_context(
+        pack, documents, crm_records, set(grounded.citation_evidence_ids)
     )
     if not cited_documents and not cited_records:
         return {
@@ -1324,30 +1353,39 @@ def _role(message: Message) -> str:
 
 
 def _cited_context(
-    question: str,
-    answer: str,
+    db: Session, turn: PreparedTurn, answer: str
+) -> tuple[str, list[RetrievedChunk], list[dict[str, str]]]:
+    if not turn.documents and not turn.crm_records:
+        return answer, turn.documents, turn.crm_records
+    pack = turn.evidence_pack or build_evidence_pack(
+        turn.conversation.organization_id,
+        turn.documents,
+        turn.crm_records,
+        db=db,
+    )
+    grounded = ground_response(turn.question, answer, pack)
+    turn.grounding = grounded
+    cited_ids = set(grounded.citation_evidence_ids)
+    cited_sources = {item.source_id for item in pack.items if item.evidence_id in cited_ids}
+    kept_documents = [
+        excerpt for excerpt in turn.documents if str(excerpt.chunk_id) in cited_sources
+    ]
+    kept_records = [
+        record for record in turn.crm_records if record.get("record_id") in cited_sources
+    ]
+    return grounded.final_response, kept_documents, kept_records
+
+
+def _source_context(
+    pack: EvidencePack,
     documents: list[RetrievedChunk],
     crm_records: list[dict[str, str]],
-) -> tuple[str, list[RetrievedChunk], list[dict[str, str]]]:
-    if not documents and not crm_records:
-        return answer, documents, crm_records
-    passages = [(str(excerpt.chunk_id), excerpt.content) for excerpt in documents]
-    passages.extend(
-        (
-            f"{record['record_type']}:{record['record_id']}",
-            f"{record['title']}. {record['excerpt']}",
-        )
-        for record in crm_records
-    )
-    stored, cited = attribute_answer(question, answer, passages)
-    cited_ids = set(cited)
-    kept_documents = [excerpt for excerpt in documents if str(excerpt.chunk_id) in cited_ids]
-    kept_records = [
-        record
-        for record in crm_records
-        if f"{record['record_type']}:{record['record_id']}" in cited_ids
-    ]
-    return stored, kept_documents, kept_records
+    cited_ids: set[str],
+) -> tuple[list[RetrievedChunk], list[dict[str, str]]]:
+    cited_sources = {item.source_id for item in pack.items if item.evidence_id in cited_ids}
+    kept_documents = [excerpt for excerpt in documents if str(excerpt.chunk_id) in cited_sources]
+    kept_records = [record for record in crm_records if record.get("record_id") in cited_sources]
+    return kept_documents, kept_records
 
 
 _UNSAFE_MODEL_OUTPUT = re.compile(
@@ -1413,6 +1451,8 @@ def _complete_grounded_answer(question: str, answer: str, documents: list[Retrie
 
     cleaned = _INVISIBLE_FORMAT.sub("", answer).strip()
     evidence = " ".join(item.content for item in documents)
+    if any(marker.casefold() not in evidence.casefold() for marker in _fact_markers(cleaned)):
+        return cleaned
     additions: list[str] = []
     if re.search(r"\b(?:code|quote)\b", question, re.IGNORECASE):
         codes = [code for code in _CODE_FACT.findall(evidence) if code not in cleaned]

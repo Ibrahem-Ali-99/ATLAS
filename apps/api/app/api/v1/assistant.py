@@ -348,6 +348,7 @@ def create_message(
                 "grounding": "grounded" if turn.documents or turn.crm_records else "none",
                 "evidence_confidence": turn.evidence_confidence,
                 "escalation_reason": turn.escalation_reason,
+                **service.grounding_diagnostic(turn),
             },
         )
         spent = True
@@ -464,7 +465,10 @@ def stream_message(
                 latency_ms=round((time.perf_counter() - started) * 1000),
                 provider=getattr(chat, "provider", None),
                 model_name=getattr(chat, "model", None),
-                detail={"grounding": "grounded" if reply.message.sources else "none"},
+                detail={
+                    "grounding": "grounded" if reply.message.sources else "none",
+                    **service.grounding_diagnostic(turn),
+                },
             )
             if turn.holds_evidence():
                 yield _event("token", {"text": reply.message.content})
