@@ -44,6 +44,11 @@ export type CrmRecord = {
   company?: string;
   contact?: string;
   stage?: string;
+  stageKey?: string;
+  value?: number | null;
+  currency?: string;
+  expectedCloseDate?: string | null;
+  lossReason?: string | null;
   archived?: boolean;
   leadId?: string;
 };
@@ -61,7 +66,8 @@ type Company = { id: string; name: string; industry: string | null; website: str
 type Contact = { id: string; full_name: string; email: string | null; title: string | null; company_id: string | null; archived_at: string | null; updated_at: string };
 type Lead = { id: string; title: string; status: string; source: string | null; company_id: string | null; contact_id: string | null; owner_user_id: string; archived_at: string | null; updated_at: string };
 type Inquiry = { id: string; subject: string; body: string; company_id: string | null; archived_at: string | null; created_at: string };
-type Opportunity = { id: string; title: string; stage: string; company_id: string | null; archived_at?: string | null; owner_user_id: string };
+type Opportunity = { id: string; title: string; stage: string; company_id: string | null; archived_at?: string | null; owner_user_id: string; value?: number | null; currency?: string; expected_close_date?: string | null; loss_reason?: string | null };
+export type PipelineStage = { key: string; label: string; position: number; probability: number | null; active: boolean };
 type Task = { id: string; title: string; description: string | null; status: string; lead_id: string | null; assignee_user_id: string | null; updated_at: string };
 type Interaction = { id: string; lead_id: string; kind: string; body: string; created_at: string };
 type Member = { user_id: string; full_name: string; email: string; role: "admin" | "staff"; is_active: boolean; membership_id: string };
@@ -135,10 +141,15 @@ export async function loadCrm(): Promise<Record<CrmSection, CrmRecord[]>> {
       detail: item.company_id ? companyName.get(item.company_id) || "Opportunity" : "Opportunity",
       status: label(item.stage),
       stage: label(item.stage),
+      stageKey: item.stage,
       ownerId: item.owner_user_id,
       owner: ownerName.get(item.owner_user_id) || "Unassigned",
       updated: "",
       company: item.company_id ? companyName.get(item.company_id) : undefined,
+      value: item.value,
+      currency: item.currency,
+      expectedCloseDate: item.expected_close_date,
+      lossReason: item.loss_reason,
       archived: Boolean(item.archived_at),
     })),
     Tasks: tasks.map((item) => ({
@@ -164,7 +175,11 @@ export async function loadCrm(): Promise<Record<CrmSection, CrmRecord[]>> {
   };
 }
 
-export async function saveCrm(section: CrmSection, record: { id?: string; name: string; company?: string; status: string; ownerId?: string }, companies: CrmRecord[], leads: CrmRecord[]): Promise<void> {
+export async function listPipelineStages(): Promise<PipelineStage[]> {
+  return apiFetch<PipelineStage[]>(orgPath("/pipeline/stages"));
+}
+
+export async function saveCrm(section: CrmSection, record: { id?: string; name: string; company?: string; status: string; stageKey?: string; ownerId?: string; value?: number | null; currency?: string; expectedCloseDate?: string | null; lossReason?: string | null }, companies: CrmRecord[], leads: CrmRecord[]): Promise<void> {
   const companyId = companies.find((item) => item.name === record.company)?.id ?? null;
   const status = record.status === "Complete" ? "completed" : record.status.toLowerCase().replaceAll(" ", "_");
   if (section === "Companies") {
@@ -189,7 +204,7 @@ export async function saveCrm(section: CrmSection, record: { id?: string; name: 
     return;
   }
   if (section === "Opportunities") {
-    const body: Record<string, unknown> = { title: record.name, stage: status, company_id: companyId };
+    const body: Record<string, unknown> = { title: record.name, stage: record.stageKey || status.toLowerCase().replaceAll(" ", "-"), company_id: companyId, value: record.value ?? null, currency: record.currency || "USD", expected_close_date: record.expectedCloseDate || null, loss_reason: record.lossReason || null };
     if (record.ownerId) body.owner_user_id = record.ownerId;
     await apiFetch(orgPath(record.id ? `/opportunities/${record.id}` : "/opportunities"), { method: record.id ? "PATCH" : "POST", body: JSON.stringify(body) });
     return;

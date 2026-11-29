@@ -34,7 +34,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { ApiError } from "@/data/client";
-import { archiveCrm, createFollowUp, createLeadPrediction, failureMessage, getLeadPrediction, loadCrm, loadTeam, restoreCrm, saveCrm, type LeadPredictionResult } from "@/data/resources";
+import { archiveCrm, createFollowUp, createLeadPrediction, failureMessage, getLeadPrediction, listPipelineStages, loadCrm, loadTeam, restoreCrm, saveCrm, type LeadPredictionResult, type PipelineStage } from "@/data/resources";
 import { Avatar, Badge, Button, Modal, type Tone } from "./components";
 import { appConfig } from "./appConfig";
 
@@ -58,6 +58,11 @@ type CRMRecord = {
   company?: string;
   contact?: string;
   stage?: string;
+  stageKey?: string;
+  value?: number | null;
+  currency?: string;
+  expectedCloseDate?: string | null;
+  lossReason?: string | null;
   score?: number;
   archived?: boolean;
   restricted?: boolean;
@@ -142,6 +147,11 @@ export function CRMWorkspace({
   const [formCompany, setFormCompany] = useState("");
   const [formStatus, setFormStatus] = useState("New");
   const [formOwner, setFormOwner] = useState("");
+  const [formValue, setFormValue] = useState("");
+  const [formCurrency, setFormCurrency] = useState("USD");
+  const [formCloseDate, setFormCloseDate] = useState("");
+  const [formLossReason, setFormLossReason] = useState("");
+  const [pipelineStages, setPipelineStages] = useState<PipelineStage[]>([]);
   const [members, setMembers] = useState<{ user_id: string; full_name: string }[]>([]);
   const [view, setView] = useState<"table" | "kanban">("table");
   const [loading, setLoading] = useState(false);
@@ -150,7 +160,13 @@ export function CRMWorkspace({
   const pageSize = 4;
   useEffect(() => {
     loadTeam().then((rows) => setMembers(rows.map((member) => ({ user_id: member.user_id, full_name: member.full_name })))).catch(() => undefined);
+    listPipelineStages().then(setPipelineStages).catch(() => undefined);
   }, []);
+  useEffect(() => {
+    if (creating && !editing && section === "Opportunities" && pipelineStages.length && formStatus === "new") {
+      setFormStatus(pipelineStages[0].key);
+    }
+  }, [creating, editing, formStatus, pipelineStages, section]);
   useEffect(() => {
     if (!filterOpen) return;
     const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") setFilterOpen(false); };
@@ -218,8 +234,12 @@ export function CRMWorkspace({
     setEditing(null);
     setFormName("");
     setFormCompany("");
-    setFormStatus(section === "Leads" || section === "Opportunities" ? "New" : section === "Tasks" ? "Open" : "");
+    setFormStatus(section === "Opportunities" ? pipelineStages[0]?.key || "new" : section === "Leads" ? "New" : section === "Tasks" ? "Open" : "");
     setFormOwner("");
+    setFormValue("");
+    setFormCurrency("USD");
+    setFormCloseDate("");
+    setFormLossReason("");
     setCreating(true);
   };
 
@@ -227,15 +247,20 @@ export function CRMWorkspace({
     setEditing(record);
     setFormName(record.name);
     setFormCompany(record.company || "");
-    setFormStatus(record.status);
+    setFormStatus(section === "Opportunities" ? record.stageKey || record.status.toLowerCase().replaceAll(" ", "-") : record.status);
     setFormOwner(record.ownerId || "");
+    setFormValue(record.value == null ? "" : String(record.value));
+    setFormCurrency(record.currency || "USD");
+    setFormCloseDate(record.expectedCloseDate ? record.expectedCloseDate.slice(0, 10) : "");
+    setFormLossReason(record.lossReason || "");
     setCreating(true);
   };
 
   const refresh = () => loadCrm().then(setData).catch((error: unknown) => onToast(failureMessage(error)));
 
   const saveRecord = () => {
-    void saveCrm(section, { id: editing?.id, name: formName, company: formCompany, status: formStatus, ownerId: formOwner }, data.Companies, data.Leads)
+    const selectedStage = pipelineStages.find((stage) => stage.key === formStatus);
+    void saveCrm(section, { id: editing?.id, name: formName, company: formCompany, status: selectedStage?.label || formStatus, stageKey: section === "Opportunities" ? formStatus : undefined, ownerId: formOwner, value: formValue.trim() ? Number(formValue) : null, currency: formCurrency, expectedCloseDate: formCloseDate ? `${formCloseDate}T00:00:00Z` : null, lossReason: formLossReason.trim() || null }, data.Companies, data.Leads)
       .then(() => {
         setCreating(false);
         onToast(editing ? `${formName} was updated` : `${formName} was created`);
@@ -266,7 +291,8 @@ export function CRMWorkspace({
   };
 
   const updateStage = (record: CRMRecord, stage: string) => {
-    void saveCrm("Opportunities", { id: record.id, name: record.name, company: record.company, status: stage }, data.Companies, data.Leads)
+    const selectedStage = pipelineStages.find((item) => item.key === stage);
+    void saveCrm("Opportunities", { id: record.id, name: record.name, company: record.company, status: selectedStage?.label || stage, stageKey: stage, value: record.value, currency: record.currency, expectedCloseDate: record.expectedCloseDate, lossReason: record.lossReason }, data.Companies, data.Leads)
       .then(() => {
         onToast(`${record.name} moved to ${stage}`);
         return refresh();
@@ -307,7 +333,7 @@ export function CRMWorkspace({
       </nav>
 
       {section === "Opportunities" && view === "kanban" ? (
-        <OpportunityKanban records={records.filter((record) => !record.archived)} onOpen={setDetail} onStageChange={updateStage} />
+        <OpportunityKanban records={records.filter((record) => !record.archived)} stages={pipelineStages} onOpen={setDetail} onStageChange={updateStage} />
       ) : (
         <section className="panel crm-table-panel">
           <div className="crm-toolbar">
@@ -427,7 +453,8 @@ export function CRMWorkspace({
               {section === "Opportunities" && (
                 <section className="drawer-section">
                   <h3>Opportunity stage</h3>
-                  <label className="field"><span>Current stage</span><select value={detail.stage} onChange={(event) => { updateStage(detail, event.target.value); setDetail({ ...detail, stage: event.target.value, status: event.target.value }); }}><option>New</option><option>Contacted</option><option>Qualified</option><option>Won</option><option>Lost</option></select></label>
+                  <label className="field"><span>Current stage</span><select value={detail.stageKey || detail.stage?.toLowerCase().replaceAll(" ", "-")} onChange={(event) => { const next = pipelineStages.find((item) => item.key === event.target.value); updateStage(detail, event.target.value); setDetail({ ...detail, stage: next?.label || event.target.value, stageKey: event.target.value, status: next?.label || event.target.value }); }}>{pipelineStages.filter((stage) => stage.active !== false).map((stage) => <option key={stage.key} value={stage.key}>{stage.label}</option>)}{!pipelineStages.length && ["New", "Contacted", "Qualified", "Won", "Lost"].map((stage) => <option key={stage} value={stage.toLowerCase()}>{stage}</option>)}</select></label>
+                  <div className="record-properties"><div><span>Value</span><strong>{detail.value == null ? "Not set" : `${detail.currency || "USD"} ${detail.value.toLocaleString()}`}</strong></div>{detail.expectedCloseDate && <div><span>Expected close</span><strong>{detail.expectedCloseDate.slice(0, 10)}</strong></div>}{detail.lossReason && <div><span>Loss reason</span><strong>{detail.lossReason}</strong></div>}</div>
                   <div className="linked-records"><span>Linked records</span><button><Target size={14} /> Lead · {detail.contact || "Unassigned"}<ChevronRight size={14} /></button><button><Building2 size={14} /> Company · {detail.company}<ChevronRight size={14} /></button></div>
                 </section>
               )}
@@ -457,7 +484,8 @@ export function CRMWorkspace({
             <label className="field"><span>Name</span><input autoFocus readOnly={section === "Tasks" && !!editing} value={formName} onChange={(event) => setFormName(event.target.value)} placeholder={`Enter ${currentContent.singular} name`} aria-invalid={formName.length > 0 && formName.trim().length < 2} /><small className="field-help">{section === "Tasks" && editing ? "Task edits store the status. Create a new task to change the title." : formName.length > 0 && formName.trim().length < 2 ? "Use at least two characters." : "Required"}</small></label>
             {section !== "Companies" && <label className="field"><span>{section === "Customer inquiries" ? "Message" : "Company"}</span><input value={formCompany} onChange={(event) => setFormCompany(event.target.value)} placeholder={section === "Customer inquiries" ? "Stored inquiry message" : "Link a company"} /></label>}
             {section === "Contacts" && <label className="field"><span>Title</span><input value={formStatus} onChange={(event) => setFormStatus(event.target.value)} placeholder="Role" /></label>}
-            {(section === "Leads" || section === "Opportunities" || section === "Tasks") && <label className="field"><span>Status</span><select value={formStatus} onChange={(event) => setFormStatus(event.target.value)}>{section === "Opportunities" ? <><option>New</option><option>Contacted</option><option>Qualified</option><option>Won</option><option>Lost</option></> : section === "Tasks" ? <><option>Open</option><option>In progress</option><option>Complete</option></> : <><option>New</option><option>Contacted</option><option>Qualified</option><option>Unqualified</option><option>Won</option><option>Lost</option></>}</select></label>}
+            {(section === "Leads" || section === "Opportunities" || section === "Tasks") && <label className="field"><span>Status</span><select value={formStatus} onChange={(event) => setFormStatus(event.target.value)}>{section === "Opportunities" ? <>{pipelineStages.filter((stage) => stage.active !== false).map((stage) => <option key={stage.key} value={stage.key}>{stage.label}</option>)}{!pipelineStages.length && ["New", "Contacted", "Qualified", "Won", "Lost"].map((stage) => <option key={stage} value={stage.toLowerCase()}>{stage}</option>)}</> : section === "Tasks" ? <><option>Open</option><option>In progress</option><option>Complete</option></> : <><option>New</option><option>Contacted</option><option>Qualified</option><option>Unqualified</option><option>Won</option><option>Lost</option></>}</select></label>}
+            {section === "Opportunities" && <><div className="field-row"><label className="field"><span>Value</span><input type="number" min="0" step="0.01" value={formValue} onChange={(event) => setFormValue(event.target.value)} placeholder="Optional" /></label><label className="field"><span>Currency</span><input value={formCurrency} maxLength={3} onChange={(event) => setFormCurrency(event.target.value.toUpperCase())} /></label></div><label className="field"><span>Expected close</span><input type="date" value={formCloseDate} onChange={(event) => setFormCloseDate(event.target.value)} /></label><label className="field"><span>Loss reason</span><input value={formLossReason} onChange={(event) => setFormLossReason(event.target.value)} maxLength={240} placeholder="Optional until an opportunity is lost" /></label></>}
             {(section === "Leads" || section === "Opportunities") && <label className="field"><span>Owner</span><select aria-label="Record owner" value={formOwner} onChange={(event) => setFormOwner(event.target.value)}><option value="">Unassigned</option>{members.map((member) => <option key={member.user_id} value={member.user_id}>{member.full_name}</option>)}</select></label>}
           </div>
           <div className="dialog-footer"><Button type="button" onClick={() => setCreating(false)}>Cancel</Button><Button type="submit" variant="primary" disabled={formName.trim().length < 2}>{editing ? "Save changes" : "Create record"}</Button></div>
@@ -540,25 +568,27 @@ function OpportunityKanban({
   records,
   onOpen,
   onStageChange,
+  stages,
 }: {
   records: CRMRecord[];
   onOpen: (record: CRMRecord) => void;
   onStageChange: (record: CRMRecord, stage: string) => void;
+  stages: PipelineStage[];
 }) {
-  const stages = ["New", "Contacted", "Qualified", "Won", "Lost"];
+  const options = stages.length ? stages.filter((stage) => stage.active !== false) : ["New", "Contacted", "Qualified", "Won", "Lost"].map((label, position) => ({ key: label.toLowerCase(), label, position, probability: null, active: true }));
   return (
     <div className="kanban-board" aria-label="Opportunity pipeline">
-      {stages.map((stage) => {
-        const stageRecords = records.filter((record) => record.stage === stage);
+      {options.map((stage) => {
+        const stageRecords = records.filter((record) => record.stageKey === stage.key || record.stage === stage.label);
         return (
-          <section className="kanban-column" key={stage}>
-            <header><span className={`status-dot dot-${toneFor(stage)}`} /><strong>{stage}</strong><Badge>{stageRecords.length}</Badge></header>
+          <section className="kanban-column" key={stage.key}>
+            <header><span className={`status-dot dot-${toneFor(stage.label)}`} /><strong>{stage.label}</strong><Badge>{stageRecords.length}</Badge></header>
             <div className="kanban-stack">
               {stageRecords.map((record) => (
                 <article className="kanban-card" key={record.id}>
                   <button className="kanban-card-title" onClick={() => onOpen(record)}><strong>{record.name}</strong><MoreHorizontal size={15} /></button>
                   <p>{record.company} · {record.contact}</p>
-                  <div><Avatar initials={initials(record.owner)} size="sm" /><select value={record.stage} aria-label={`Move ${record.name}`} onChange={(event) => onStageChange(record, event.target.value)}>{stages.map((nextStage) => <option key={nextStage}>{nextStage}</option>)}</select></div>
+                  <div><Avatar initials={initials(record.owner)} size="sm" /><select value={record.stageKey || record.stage?.toLowerCase().replaceAll(" ", "-")} aria-label={`Move ${record.name}`} onChange={(event) => onStageChange(record, event.target.value)}>{options.map((nextStage) => <option key={nextStage.key} value={nextStage.key}>{nextStage.label}</option>)}</select></div>
                 </article>
               ))}
               {!stageRecords.length && <div className="kanban-empty">No opportunities</div>}

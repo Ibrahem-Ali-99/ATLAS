@@ -161,10 +161,33 @@ def update_workflow_task(
     task.status = body.status
     if body.priority is not None:
         task.priority = body.priority
-    if body.assignee_user_id is not None:
+    if "assignee_user_id" in body.model_fields_set:
+        if body.assignee_user_id is not None and (
+            db.scalar(
+                select(Membership.id)
+                .join(Membership.user)
+                .where(
+                    Membership.organization_id == member.organization.id,
+                    Membership.user_id == body.assignee_user_id,
+                    User.is_active.is_(True),
+                )
+            )
+            is None
+        ):
+            raise AppError(
+                404, "assignee_not_found", "Assignee is not an active organization member"
+            )
         task.assignee_user_id = body.assignee_user_id
+    if "due_at" in body.model_fields_set:
+        task.due_at = body.due_at
     db.commit()
-    return {"id": task.id, "status": task.status}
+    return {
+        "id": task.id,
+        "status": task.status,
+        "priority": task.priority,
+        "assignee_user_id": task.assignee_user_id,
+        "due_at": task.due_at,
+    }
 
 
 @router.get("/automations", response_model=AutomationSnapshot)

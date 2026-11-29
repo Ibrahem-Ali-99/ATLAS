@@ -50,7 +50,7 @@ class OpportunityBody(BaseModel):
     title: str = Field(min_length=1, max_length=200)
     value: float | None = None
     currency: str = Field(default="USD", min_length=3, max_length=3)
-    expected_close_date: str | None = None
+    expected_close_date: datetime | None = None
     probability: float | None = Field(default=None, ge=0, le=1)
     stage: str = "new"
     owner_user_id: uuid.UUID | None = None
@@ -65,7 +65,7 @@ class OpportunityUpdateBody(BaseModel):
     stage: str | None = None
     value: float | None = None
     probability: float | None = Field(default=None, ge=0, le=1)
-    expected_close_date: str | None = None
+    expected_close_date: datetime | None = None
     owner_user_id: uuid.UUID | None = None
     loss_reason: str | None = Field(default=None, max_length=240)
     currency: str | None = Field(default=None, min_length=3, max_length=3)
@@ -108,8 +108,17 @@ def list_pipeline_stages(member: Member, db: DbSession) -> list[dict[str, object
 
 
 @router.post("/pipeline/stages", status_code=201)
-def create_pipeline_stage(body: StageBody, member: CsrfMember, db: DbSession) -> dict[str, object]:
+def create_pipeline_stage(body: StageBody, member: CsrfAdmin, db: DbSession) -> dict[str, object]:
     key = "-".join(body.label.lower().split())[:40]
+    if not key:
+        raise AppError(422, "invalid_stage_key", "Stage label must contain a usable key")
+    if db.scalar(
+        select(PipelineStage.id).where(
+            PipelineStage.organization_id == member.organization.id,
+            PipelineStage.key == key,
+        )
+    ) is not None:
+        raise AppError(409, "stage_exists", "A pipeline stage with this label already exists")
     row = PipelineStage(
         organization_id=member.organization.id,
         key=key,
@@ -213,6 +222,31 @@ def create_opportunity(
     body: OpportunityBody, member: CsrfMember, db: DbSession
 ) -> dict[str, object]:
     owner = body.owner_user_id or member.user.id
+    if (
+        db.scalar(
+            select(Membership.id)
+            .join(Membership.user)
+            .where(
+                Membership.organization_id == member.organization.id,
+                Membership.user_id == owner,
+                User.is_active.is_(True),
+            )
+        )
+        is None
+    ):
+        raise AppError(404, "owner_not_found", "Owner is not an active organization member")
+    if (
+        db.scalar(
+            select(PipelineStage.id).where(
+                PipelineStage.organization_id == member.organization.id,
+                PipelineStage.key == body.stage,
+                PipelineStage.active.is_(True),
+            )
+        )
+        is None
+        and body.stage not in {item.value for item in LeadStatus}
+    ):
+        raise AppError(422, "invalid_pipeline_stage", "Pipeline stage is not configured")
     for model, value in (
         (Company, body.company_id),
         (Contact, body.contact_id),
@@ -228,10 +262,7 @@ def create_opportunity(
             is None
         ):
             raise AppError(404, "related_record_not_found", "Related record not found")
-    values = body.model_dump(exclude={"owner_user_id", "expected_close_date"})
-    values["expected_close_date"] = (
-        datetime.fromisoformat(body.expected_close_date) if body.expected_close_date else None
-    )
+    values = body.model_dump(exclude={"owner_user_id"})
     row = Opportunity(organization_id=member.organization.id, owner_user_id=owner, **values)
     db.add(row)
     db.commit()
@@ -297,12 +328,6 @@ def update_opportunity(
     ):
         raise AppError(422, "invalid_pipeline_stage", "Pipeline stage is not configured")
     previous_stage = row.stage
-    if "expected_close_date" in values:
-        values["expected_close_date"] = (
-            datetime.fromisoformat(values["expected_close_date"])
-            if values["expected_close_date"]
-            else None
-        )
     for key, value in values.items():
         setattr(row, key, value)
     if body.stage is not None and body.stage != previous_stage:

@@ -382,3 +382,77 @@ availability failure is retained separately in ignored disposable artifacts.
 Phase 2E.1 is **not accepted**. The complete held-out intelligence and security
 verdicts cannot be issued while half the benchmark is provider-blocked, and the
 independent-review gate remains unmet. No Phase 3 work was started.
+
+## Phase 3 business product completeness qualification
+
+Status date: 2026-11-29
+Phase: Business product completeness
+Branch: `feature/atlas-product-readiness`
+Starting commit: `dcd75445d2062804eb83128d8651170c8e22ff66`
+
+Phase 3 was limited to business-product surfaces and did not change the
+Assistant or RAG algorithms, redesign the frontend, enable paid/public
+inference, or start Phase 4. The frozen Phase 2E.1 intelligence candidate
+remained unchanged. A bounded read-only review confirmed that 100 of 200 held-
+out cases returned normally and 100 were blocked by HTTP 402
+`entitlement_limit_reached`; the normal responses also contained observed
+retrieval/evidence-selection and citation mismatches. No new provider questions
+or tuning run was performed. Resumption requires a newly authorized provider
+window, a fresh disposable database, the retained private benchmark/manifests,
+and explicit measurement of retrieval, evidence selection, citations,
+factuality, latency, tokens, and provider status before any intelligence
+acceptance claim.
+
+### Business corrections
+
+- Pipeline-stage creation is administrator-only, rejects unusable/duplicate
+  keys, and opportunity creation now rejects foreign/inactive owners and
+  unconfigured stages.
+- Opportunity dates are validated as typed datetimes instead of allowing a
+  server-side parse failure. The canonical CRM now preserves custom stage keys,
+  value, currency, expected close date, and loss reason, and renders configured
+  workspace stages in forms, detail views, and Kanban.
+- Workflow-task updates now persist explicit due-date changes, support explicit
+  unassignment, reject foreign/inactive assignees, and return the persisted
+  fields.
+- Added fictional, tenant-isolated API acceptance coverage in
+  `apps/api/tests/test_phase3_business_integrity.py`.
+
+### Actual qualification results
+
+| Gate | Actual result |
+| --- | --- |
+| Repository | Required starting HEAD `dcd75445...`; branch remained `feature/atlas-product-readiness`; no default-branch merge. |
+| Backend regression | `379 passed, 3 skipped, 0 failed`. Skips: local Ollama unavailable, opt-in final retrieval, and opt-in live providers. |
+| Phase 3 focused business tests | `10 passed, 0 failed`. |
+| Migration tests | `2 passed, 0 failed` against disposable PostgreSQL; Alembic current `20261128_0058 (head)`. The operational database remained at its preserved pre-existing `20261126_0055` revision. |
+| Backend static analysis | `ruff check app tests` passed; mypy passed with no issues in 215 source files. Full-root Ruff still reports 34 pre-existing migration-style findings outside the Phase 3 diff. |
+| Canonical frontend | Unit `5 passed`; typecheck passed; production build passed. |
+| Canonical frontend lint | `0 errors, 54 warnings`; residual warnings are low-severity hygiene (unused imports/props/state and one anonymous PostCSS export), with no new Phase 3 warnings. |
+| Canonical Playwright | `11 passed, 0 failed, 0 skipped`. |
+| Configuration contracts | Staging `7 passed`, production `14 passed`, portfolio `12 passed`; suites were run separately to avoid pytest basename collisions. |
+| Deployment proof | Isolated API image startup proof passed (`health=healthy`). Full-stack and portfolio proofs were blocked before startup by Docker's `all predefined address pools have been fully subnetted`; proof resources were cleaned, and no existing project/network was removed or changed. |
+| Security | Canonical and legacy npm audit: `0 vulnerabilities`; locked strict pip-audit: `No known vulnerabilities found`; pinned Gitleaks v8.30.1: `241 commits scanned`, `no leaks found`. |
+| Provider boundary | No new Groq/Ollama evaluation was run in Phase 3; paid billing, public inference, and live external operations remained disabled. |
+
+### Remaining blockers and preservation
+
+Phase 3 is not fully accepted because the complete isolated deployment proof
+could not allocate a private Docker network, and the retained Phase 2E.1
+held-out intelligence result remains incomplete and below an acceptance basis.
+Resolving Docker address-pool exhaustion would require daemon/network changes
+that could affect unrelated live projects, so it was not attempted. The
+operational ATLAS database, Harbor data, portfolio media, backups, credentials,
+and unrelated project stacks were preserved. No test reset, truncate, or
+overwrite targeted those systems; only disposable test data was used.
+
+The legacy frontend remains in the repository. Its CI job is still explicitly
+non-blocking for canonical releases; no deletion or release-gate weakening was
+performed.
+
+### Phase 3 verdict
+
+**Implementation complete; qualification not fully accepted.** Confirmed
+business-product gaps were corrected and the backend/frontend functional gates
+passed, but the full isolated deployment proof is blocked by Docker resource
+exhaustion and Phase 2E.1 remains unresolved. Phase 4 was not started.
