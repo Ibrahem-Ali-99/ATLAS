@@ -88,7 +88,8 @@ test("Intelligence Center refreshes deterministic findings and preserves review 
   await page.screenshot({ path: path.resolve(__dirname, "../../../docs/atlas-2-intelligence/approval-proposal.png"), fullPage: true });
   await page.getByRole("complementary", { name: "Proposed action" }).getByRole("button", { name: "Close proposal" }).click();
   await page.getByRole("button", { name: "Investigate" }).first().click();
-  await expect(page.getByRole("heading", { level: 1, name: "New conversation" })).toBeVisible();
+  await expect(page.getByLabel("Ask ATLAS Assistant")).toBeVisible();
+  await expect(page.getByText("ATLAS Assistant").first()).toBeVisible();
   await page.screenshot({ path: path.resolve(__dirname, "../../../docs/atlas-2-intelligence/investigation-assistant.png"), fullPage: true });
     await page.screenshot({ path: path.resolve(__dirname, "../../../docs/atlas-2-intelligence/intelligence-center.png"), fullPage: true });
   } finally {
