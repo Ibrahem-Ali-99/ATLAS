@@ -2,7 +2,7 @@
 
 Release candidate identifier: `atlas-rc-2026.11.29`  
 Source branch: `feature/atlas-product-readiness`  
-Starting source commit: `d8825bf1f565db95c01480982ac361c341c2782e`  
+Release-candidate source commit: `b0b1cb34670b6f25ae08b8afca4547e22306a0c2`
 Canonical frontend: `apps/web-rebuild`  
 Code head: `20261129_0059`  
 Operational database: preserved at `20261126_0055`
@@ -47,7 +47,7 @@ See [architecture.md](architecture.md), [case-study.md](case-study.md), and the
 | --- | --- |
 | Backend regression | `380 passed, 3 skipped, 0 failed`; skips are opt-in live/local-provider cases. |
 | Migration tests | `2 passed`; migration/health contracts `4 passed`; code head `20261129_0059`. |
-| Migration rehearsal | Disposable production drill passed: upgrade, downgrade to `20261128_0058`, re-upgrade, encrypted dump/restore, upload SHA-256 preservation, and cleanup. Operational and Harbor databases were untouched. |
+| Migration rehearsal | Data-bearing disposable rehearsal started at `20261126_0055`, preserved one organization and company, upgraded through `20261129_0059`, and confirmed login-throttle, public-inference, document-fingerprint, and 768-wide vector structures. The separate production drill passed downgrade to `20261128_0058`, re-upgrade, encrypted dump/restore, upload SHA-256 preservation, and cleanup. Operational and Harbor databases were untouched. |
 | Canonical frontend | Unit `6 passed`; lint `0 errors, 0 warnings`; typecheck and production build passed. |
 | Browser qualification | All 15 canonical Playwright tests passed. |
 | Deployment proofs | Isolated production and portfolio proofs passed; owned resources were removed afterward. |

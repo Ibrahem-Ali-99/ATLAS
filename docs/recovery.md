@@ -101,3 +101,9 @@ restored a representative row and upload with matching SHA-256, and the drill
 reported `live_projects_unchanged=true`. The proof containers, volumes, network,
 and temporary environment were removed afterward. This verifies the procedure
 on a disposable dataset; it is not a production RPO/RTO guarantee.
+
+The Phase 6 data-bearing migration rehearsal used a separate disposable
+database at `20261126_0055`, inserted one representative organization and
+company, upgraded through `20261129_0059`, and confirmed both rows plus the
+login-throttle, public-inference, document-fingerprint, and 768-wide vector
+structures. The operational database and Harbor were not used.

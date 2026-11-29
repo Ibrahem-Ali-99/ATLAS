@@ -767,7 +767,7 @@ earlier phase sections are historical and remain unchanged.
 | --- | --- |
 | Backend regression | `380 passed, 3 skipped, 0 failed` |
 | Migration and health contracts | `4 passed`; code head `20261129_0059`; operational DB preserved at `20261126_0055` |
-| Migration/backup rehearsal | Disposable drill passed: upgrade, downgrade to `20261128_0058`, re-upgrade, encrypted dump/restore, upload hash preservation, and cleanup |
+| Migration/backup rehearsal | Data-bearing disposable migration started at `20261126_0055`, preserved one organization/company, reached `20261129_0059`, and confirmed new login-throttle, public-inference, document-fingerprint, and 768-wide vector structures; separate encrypted backup/restore drill passed downgrade to `20261128_0058`, re-upgrade, upload hash preservation, and cleanup |
 | Canonical frontend | Unit `6 passed`; lint `0 errors, 0 warnings`; typecheck and production build passed |
 | Canonical browser | `15 passed, 0 failed, 0 skipped` |
 | Configuration/deployment proofs | Development, staging, production, and portfolio contracts passed; isolated production and portfolio proofs passed |
