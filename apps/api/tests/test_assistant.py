@@ -167,6 +167,56 @@ def test_assistant_reports_missing_model_credentials(client: TestClient, db: Ses
     assert any("not configured" in item["content"].lower() for item in history.json()["messages"])
 
 
+def test_assistant_returns_bounded_evidence_when_model_returns_empty(
+    grounded_client: TestClient, db: Session
+) -> None:
+    class EmptyChatClient:
+        last_usage = (21, 0)
+
+        def ensure_configured(self) -> None:
+            return None
+
+        def complete(self, system: str, user: str) -> str:
+            return ""
+
+        def stream(self, system: str, user: str):
+            yield ""
+
+    user = make_user(db, "empty-model@example.com")
+    atlas = make_organization(db, "Atlas Demo", "atlas-demo")
+    make_membership(db, user, atlas, MembershipRole.admin)
+    session = login(grounded_client, "empty-model@example.com", PASSWORD)
+    headers = _csrf(session)
+    org = _org(session)
+    uploaded = grounded_client.post(
+        f"/api/v1/organizations/{org}/documents",
+        files={
+            "file": (
+                "harbor-rate.txt",
+                b"Harbor cold storage is 18 pounds per pallet per week.",
+                "text/plain",
+            )
+        },
+        headers=headers,
+    )
+    assert uploaded.status_code == 201
+    _process_ingestion()
+    created = grounded_client.post(
+        f"/api/v1/organizations/{org}/conversations", json={}, headers=headers
+    )
+    assert created.status_code == 201
+    grounded_client.app.dependency_overrides[get_chat_client] = lambda: EmptyChatClient()
+    response = grounded_client.post(
+        f"/api/v1/organizations/{org}/conversations/{created.json()['id']}/messages",
+        json={"content": "What is Harbor cold storage?"},
+        headers=headers,
+    )
+    assert response.status_code == 200, response.text
+    content = response.json()["message"]["content"]
+    assert "language model is busy" in content.lower()
+    assert "18 pounds" in content
+
+
 def test_assistant_stores_a_malformed_embedding_failure(client: TestClient, db: Session) -> None:
     class BrokenEmbedder:
         def embed(self, texts: list[str]) -> list[list[float]]:

@@ -481,11 +481,14 @@ def complete_turn(db: Session, turn: PreparedTurn, client: ChatClient) -> ReplyO
             ):
                 raise
             answer = _answer_from_evidence(turn)
+        note_model_usage(db, turn, client)
         if not answer:
-            raise AppError(502, "llm_failed", "The language model returned an empty answer")
+            if turn.documents or turn.crm_records:
+                answer = _answer_from_evidence(turn)
+            if not answer:
+                raise AppError(502, "llm_failed", "The language model returned an empty answer")
         if _unsafe_model_output(answer):
             answer = INJECTION_ANSWER
-        note_model_usage(db, turn, client)
     else:
         answer = turn.refusal or NO_RECORDS
     return save_completed_turn(db, turn, answer)
@@ -507,8 +510,15 @@ def _stored_appointments(db: Session, organization_id: uuid.UUID) -> str:
 
 def _answer_from_evidence(turn: PreparedTurn) -> str:
     lines = ["The language model is busy, so this answer uses the stored records only."]
-    for document in turn.documents[:2]:
-        lines.append(f"From {document.document_title}: {document.content[:700]}")
+    remaining = 2800
+    for document in turn.documents:
+        if remaining <= 0:
+            break
+        excerpt = document.content.strip()[: min(900, remaining)]
+        if not excerpt:
+            continue
+        lines.append(f"From {document.document_title}: {excerpt}")
+        remaining -= len(excerpt)
     for record in turn.crm_records[:4]:
         title = record.get("title", "")
         excerpt = record.get("excerpt", "")
