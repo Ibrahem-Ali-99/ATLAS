@@ -716,7 +716,7 @@ No visual redesign or lint suppression was introduced.
 | Isolated deployment proof | Production proof passed all isolation, health, private-service, cleanup, and live-project invariants. Portfolio proof passed all public-route, auth, document-ready, Harbor restore, containment, and live-project invariants; the pre-existing `titan-kafka-exporter-1` remained observed but untouched. |
 | Dependency security | Canonical and legacy npm audits reported `0 vulnerabilities`; locked strict Python pip-audit reported `No known vulnerabilities found`. |
 | Credential/dependency boundary | No credential values were printed; no paid billing, public inference, or live external delivery was enabled. |
-| GitHub CI | Pending final scoped commit and push. |
+| GitHub CI | Run [46268451557](https://github.com/Ibrahem-Ali-99/ATLAS/actions/runs/46268451557) for code commit `5fcf465c3a10075c5831bcce8ca5bc998c065815` completed successfully; all 7 jobs passed, including API, canonical web, browser, containers, dependency-audit, secrets, and retained legacy-web. |
 
 ### Phase 5.1 verdict
 
