@@ -858,6 +858,7 @@ multi-turn, and security categories. Version:
 | Configuration contracts | Compose validation passed; contract suites `3 + 10 + 12 = 25` passed |
 | Security | npm audit: 0 vulnerabilities; strict pip-audit: no known vulnerabilities; Gitleaks: no leaks across 259 commits |
 | Infrastructure | Docker `29.4.3`; PostgreSQL healthy on isolated ATLAS port 5434; pgvector 0.8.6; Ollama `qwen3:8b` available |
+| GitHub CI | Run `71` completed `success` for final commit `d6beef92cc29c794ab8b60ae0fd4948ac63fcadc`; all 7 jobs passed |
 
 The flagship path exercised website inquiry, CRM association, lead/opportunity
 and overdue-task state, detection, evidence, Assistant investigation,
