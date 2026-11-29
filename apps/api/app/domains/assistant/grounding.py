@@ -504,6 +504,12 @@ def ground_response(
             continue
         facts = tuple(_facts(sentence))
         requirement_ids = _requirements_for_claim(sentence, requirements, links, pack)
+        if not facts and not requirement_ids and not _UNTRUSTED_INSTRUCTION.search(sentence):
+            # Provider framing such as a short acknowledgement is not an
+            # evidence claim. Preserve it without turning it into a citation
+            # or allowing it to unlock evidence supplementation.
+            accepted.append(sentence)
+            continue
         selected_requirements = [
             requirement
             for requirement in requirements
@@ -550,7 +556,8 @@ def ground_response(
             accepted.append(sentence)
         cited.extend(item for item in sentence_citations if item not in cited)
 
-    _supplement_missing_requirements(requirements, links, pack, claims, accepted, cited)
+    if claims or not accepted:
+        _supplement_missing_requirements(requirements, links, pack, claims, accepted, cited)
     supported_requirements = {
         requirement_id
         for claim in claims
@@ -632,8 +639,20 @@ def _supplement_missing_requirements(
         }
         for requirement_id in claim.requirement_ids
     }
+    blocked_requirements = {
+        requirement_id
+        for claim in claims
+        if claim.verification in {
+            VerificationStatus.unsupported,
+            VerificationStatus.unverified,
+        }
+        for requirement_id in claim.requirement_ids
+    }
     for requirement in requirements:
-        if requirement.requirement_id in already_supported:
+        if (
+            requirement.requirement_id in already_supported
+            or requirement.requirement_id in blocked_requirements
+        ):
             continue
         links_for_requirement = [
             link

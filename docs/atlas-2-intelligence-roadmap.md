@@ -228,8 +228,10 @@ The independent verifier contains 40 fictional cases: 21 supported and 19
 unsupported. It recorded 21/21 true positives, 19/19 true negatives, zero
 false-positive rejections, zero false-negative acceptances, one conflict found
 out of one expected, and 40/40 citation-correct cases. Claim precision and
-recall were both 1.0000; citation accuracy was 1.0000. Sixteen cases used the
-bounded deterministic evidence supplement for missing requested fields. The
+recall were both 1.0000; citation accuracy was 1.0000. One case used the
+bounded deterministic evidence supplement for a missing requested field after
+the final compatibility guard; provider claims that already contradicted or
+left a requirement uncertain are not supplemented. The
 focused grounding, retrieval, answerability, and assistant suites passed 20/20
 tests after the final correction.
 
