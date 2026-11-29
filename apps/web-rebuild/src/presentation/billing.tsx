@@ -3,7 +3,7 @@ import { AlertCircle, ArrowRight, Check, CircleGauge, CreditCard, ExternalLink, 
 import { checkoutBilling, failureMessage, loadBilling, loadBillingPlans, openBillingPortal, type BillingSnapshot } from "@/data/resources";
 import { Badge, Button } from "./components";
 
-export function BillingWorkspace({ onToast }: { onToast: (message: string) => void }) {
+export function BillingWorkspace({}: { onToast: (message: string) => void }) {
   const [unavailable, setUnavailable] = useState<"checkout" | "portal" | null>(null);
   const [billing, setBilling] = useState<BillingSnapshot | null>(null);
   const [plans, setPlans] = useState<{ code: string; name: string }[]>([]);

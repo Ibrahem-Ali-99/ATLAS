@@ -602,3 +602,57 @@ operation, public inference, or paid billing was changed or enabled.
 Phase 2E.1 is **not accepted** and remains blocked on provider quota plus the
 missing independent human review required for an independent qualification. No
 Phase 3 work was started.
+
+## Phase 5.1 final intelligence and engineering remediation
+
+Status date: 2026-11-29. The retained Phase 2E.1 artifacts, source files,
+dataset hashes, and provider results were preserved unchanged. This phase did
+not rerun or tune against the held-out cases. It added a fresh, general
+retrieval lifecycle probe with fictional Northstar Workshop Cooperative data,
+using actual HTTP upload, current ingestion, private Ollama
+`nomic-embed-text:v1.5`, and a disposable PostgreSQL database.
+
+The fresh probe uploaded five formats and reached `5/5` ready documents, with
+10 persisted chunks. Every chunk carried the expected 768-dimensional Ollama
+embedding model metadata; TXT, Markdown, CSV, DOCX, and PDF metadata and source
+locators were retained. The report is preserved at the ignored
+`var/phase51-retrieval-report.json` path. The disposable database and probe
+container were removed after collection.
+
+| Fresh retrieval signal | Result |
+| --- | ---: |
+| Queries | 8 fictional general regression examples |
+| Answerable expected-evidence selections | 5/7 |
+| Correct unsupported abstention evidence selection | 1/1 |
+| Reported Recall@5 | 0.75 |
+| Raw candidates present | 7/8 queries |
+| Retrieval latency p50 / p95 | 34.73 / 37.28 ms |
+| Ollama embedding calls / items | 14 / 19 |
+| Embedding batch latency p50 / p95 | 28.16 / 78.09 ms |
+
+The probe confirmed upload, extraction, embedding dimensions, metadata, and
+ready-state persistence. It did not confirm a general retrieval acceptance
+pass: receiving-bay hours and the Copper Finch workshop were answerable but did
+not receive selected evidence. The current result is therefore an engineering
+signal and a remaining quality limitation, not a reason to alter the retrieval
+algorithm or to claim Phase 2E.1 acceptance. The retained held-out result
+still records 200 attempted cases, 100 provider-blocked cases, 90 successful
+Groq requests, 29,094 prompt tokens, 11,571 completion tokens, and quality
+metrics below threshold; those values remain the authoritative historical
+record for that run.
+
+The bounded provider check for this phase made one private Groq smoke request
+after a successful HTTP 200 model preflight. The request used fictional context,
+returned HTTP 200, and consumed 103 prompt tokens plus 16 completion tokens
+(119 total, including 14 reasoning tokens) in 466.02 ms. The preflight took
+482.34 ms. No rate-limit headers were returned. Paid billing, public inference,
+and live external operations remained disabled with a `$0` budget.
+
+Deterministic assistant, retrieval, tenant, approval, public-restriction, and
+business-integrity checks completed `92 passed, 1 skipped, 0 failed` across 93
+collected tests. No cross-tenant or unauthorized mutation defect was observed.
+The backend implementation and Assistant/RAG algorithms were not changed in
+response to this probe. Phase 5.1 therefore leaves connected intelligence
+restricted to the documented private development/evaluation boundary; no
+unrestricted intelligence acceptance verdict is issued, and Phase 6 was not
+started.

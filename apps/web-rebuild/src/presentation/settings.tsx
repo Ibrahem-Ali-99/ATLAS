@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertCircle, Building2, Check, Clock3, Laptop, LockKeyhole, Mail, Monitor, MoreHorizontal, Palette, Plus, Search, ShieldCheck, Trash2, UserRound, Users } from "lucide-react";
+import { AlertCircle, Building2, Check, Laptop, LockKeyhole, Mail, Monitor, Palette, Plus, Search, ShieldCheck, Trash2, UserRound, Users } from "lucide-react";
 import { changeMemberRole, changePassword, failureMessage, inviteMember, leaveOrganization, loadInvitations, loadOnboarding, loadTeam, removeTeamMember, renameOrganization, resendInvitation, saveOnboarding } from "@/data/resources";
 import { appConfig } from "./appConfig";
 import { Avatar, Badge, Button, Modal } from "./components";

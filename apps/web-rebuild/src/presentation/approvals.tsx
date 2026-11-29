@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
 import {
-  AlertTriangle,
   ArrowRight,
   BadgeCheck,
   Ban,
@@ -9,9 +8,7 @@ import {
   CheckCircle2,
   ChevronRight,
   CircleAlert,
-  Clock3,
   Code2,
-  Database,
   FileCheck2,
   Filter,
   LoaderCircle,
@@ -19,13 +16,11 @@ import {
   Search,
   ShieldCheck,
   Target,
-  UserRound,
   X,
   XCircle,
 } from "lucide-react";
 import { decideApprovalRow, executeApprovalRow, failureMessage, listApprovalRows, loadTeam } from "@/data/resources";
-import { appConfig } from "./appConfig";
-import { Avatar, Badge, Button, Modal, type Tone } from "./components";
+import { Badge, Button, Modal, type Tone } from "./components";
 
 type ApprovalStatus = "Pending" | "Approved" | "Rejected" | "Executed" | "Failed";
 type Approval = {

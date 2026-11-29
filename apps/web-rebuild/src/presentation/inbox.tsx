@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   ArrowLeft,
-  Bot,
   Building2,
   Check,
   CheckCheck,
@@ -17,7 +16,6 @@ import {
   MessageCircle,
   MoreHorizontal,
   PanelRight,
-  RefreshCw,
   Search,
   Send,
   Settings2,
@@ -33,13 +31,10 @@ import { Avatar, Badge, Button, Modal, type Tone } from "./components";
 
 type Channel = "Website chat" | "Email" | "WhatsApp";
 type ConversationStatus = "Open" | "Pending" | "Resolved";
-type Message = InboxItem["messages"][number];
 type Conversation = InboxItem & { unavailable?: boolean; assigneeId?: string | null };
 
 const channelIcon = (channel: Channel) =>
   channel === "Email" ? Mail : channel === "WhatsApp" ? MessageCircle : Globe2;
-const channelTone = (channel: Channel): Tone =>
-  channel === "Email" ? "blue" : channel === "WhatsApp" ? "green" : "purple";
 const statusTone = (status: ConversationStatus): Tone =>
   status === "Open" ? "blue" : status === "Pending" ? "amber" : "green";
 

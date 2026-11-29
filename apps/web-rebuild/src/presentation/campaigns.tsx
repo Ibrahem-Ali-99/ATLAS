@@ -11,7 +11,6 @@ import {
   Edit3,
   Eye,
   Filter,
-  Inbox,
   Link2Off,
   LoaderCircle,
   Mail,
@@ -20,9 +19,7 @@ import {
   Plus,
   Save,
   Search,
-  Send,
   ShieldCheck,
-  Sparkles,
   Users,
   X,
 } from "lucide-react";

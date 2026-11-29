@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { AlertCircle, CheckCircle2, ChevronRight, Code2, Eye, EyeOff, Globe2, Mail, MessageCircle, PlugZap, RefreshCw, Search, Send, Unplug, Webhook, Workflow, X } from "lucide-react";
+import { CheckCircle2, ChevronRight, Code2, Eye, EyeOff, Globe2, Mail, MessageCircle, PlugZap, RefreshCw, Search, Send, Unplug, Workflow, X } from "lucide-react";
 import { failureMessage, issueWebhookKey, listIntegrationRows, loadDiagnostics, revokeWebhookKey, saveIntegrationRow, setIntegrationEnabled, verifyIntegrationRow, webhookKeyStatus, type IntegrationRow, type WebhookKeyStatus } from "@/data/resources";
 import { Badge, Button, type Tone } from "./components";
 

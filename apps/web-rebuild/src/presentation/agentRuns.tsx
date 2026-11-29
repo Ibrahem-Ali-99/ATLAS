@@ -9,8 +9,6 @@ import {
   ChevronRight,
   CircleAlert,
   Clock3,
-  Database,
-  FileSearch,
   Filter,
   History,
   LoaderCircle,
@@ -18,9 +16,7 @@ import {
   RefreshCw,
   Search,
   ShieldCheck,
-  Target,
   Terminal,
-  Wrench,
   X,
   XCircle,
 } from "lucide-react";

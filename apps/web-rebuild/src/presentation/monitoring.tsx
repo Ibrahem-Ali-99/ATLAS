@@ -8,20 +8,15 @@ import {
   ChevronRight,
   CircleAlert,
   CircleGauge,
-  Clock3,
   CloudOff,
   Database,
-  Filter,
   HardDrive,
   LoaderCircle,
   LockKeyhole,
-  RefreshCw,
   Search,
   Server,
-  ShieldCheck,
   Terminal,
   Webhook,
-  WifiOff,
   Workflow,
   X,
   XCircle,
@@ -56,24 +51,23 @@ export function MonitoringWorkspace({ onToast }: { onToast: (message: string) =>
   const [search, setSearch] = useState("");
   const [severity, setSeverity] = useState("All severities");
   const [status, setStatus] = useState("All statuses");
-  const [date, setDate] = useState("Last 24 hours");
   const [selected, setSelected] = useState<OperationalEvent | null>(null);
   const [loading, setLoading] = useState(false);
-  const [retrying, setRetrying] = useState(false);
   const filtered = useMemo(() => events.filter((event) =>
     `${event.title} ${event.source} ${event.correlation}`.toLowerCase().includes(search.toLowerCase()) &&
     (severity === "All severities" || event.severity === severity) &&
     (status === "All statuses" || event.status === status),
   ), [events, search, severity, status]);
   useEffect(() => {
-    loadDiagnostics().then((diagnostics) => {
+    setLoading(true);
+    void loadDiagnostics().then((diagnostics) => {
       const failed = diagnostics.failed_runs.map((item) => ({ id: item.id, title: item.error_code || "Agent run failed", source: "Agent runner", severity: "Critical" as Severity, status: "Failed" as EventStatus, timestamp: "Recorded", correlation: item.id.slice(0, 8), error: item.hint || item.error_code || "Run failed" }));
       const integrationEvents = diagnostics.integration_failures.map((item) => ({ id: item.id, title: item.error || "Integration failure", source: "Integration", severity: "Warning" as Severity, status: "Open" as EventStatus, timestamp: "Recorded", correlation: item.id.slice(0, 8), error: item.hint || item.error || item.status }));
       setEvents([...failed, ...integrationEvents]);
       setKnowledge(diagnostics.activity ? `${diagnostics.activity.knowledge.ready} ready · ${diagnostics.activity.knowledge.indexing} indexing · ${diagnostics.activity.knowledge.failed} failed` : "No knowledge activity");
       setWorkers(diagnostics.activity ? `${diagnostics.activity.workflows.running} running · ${diagnostics.activity.workflows.needs_attention} waiting · ${diagnostics.activity.workflows.failed} failed` : `${diagnostics.workers.length} workers`);
       setIntegrations((diagnostics.activity?.integrations || []).map((item) => ({ name: item.provider || item.type, detail: item.health || item.status, status: item.status })));
-    }).catch((error: unknown) => onToast(failureMessage(error)));
+    }).catch((error: unknown) => onToast(failureMessage(error))).finally(() => setLoading(false));
   }, [onToast]);
   const updateFilter = (setter: (value: string) => void, value: string) => setter(value);
   const copyCorrelation = (value: string) => {
@@ -94,7 +88,7 @@ export function MonitoringWorkspace({ onToast }: { onToast: (message: string) =>
       </div>
       <section className="panel events-panel">
         <div className="panel-header"><div><h2>Operational events</h2><p>Search warnings, failures, and execution results</p></div></div>
-        <div className="event-filters"><label className="module-search"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search events or correlation IDs" aria-label="Search operational events" /></label><select value={severity} onChange={(event) => updateFilter(setSeverity, event.target.value)} aria-label="Filter event severity"><option>All severities</option><option>Info</option><option>Warning</option><option>Critical</option></select><select value={status} onChange={(event) => updateFilter(setStatus, event.target.value)} aria-label="Filter event status"><option>All statuses</option><option>Resolved</option><option>Open</option><option>Failed</option><option>Running</option></select><select value={date} disabled aria-label="Event dates are not included in diagnostics" title="Diagnostics do not include event times"><option>Recorded events</option></select></div>
+        <div className="event-filters"><label className="module-search"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search events or correlation IDs" aria-label="Search operational events" /></label><select value={severity} onChange={(event) => updateFilter(setSeverity, event.target.value)} aria-label="Filter event severity"><option>All severities</option><option>Info</option><option>Warning</option><option>Critical</option></select><select value={status} onChange={(event) => updateFilter(setStatus, event.target.value)} aria-label="Filter event status"><option>All statuses</option><option>Resolved</option><option>Open</option><option>Failed</option><option>Running</option></select><select disabled aria-label="Event dates are not included in diagnostics" title="Diagnostics do not include event times"><option>Recorded events</option></select></div>
         {loading ? <div className="module-empty compact" role="status"><LoaderCircle className="spinning" size={21} /><strong>Updating events</strong><p>Applying operational filters…</p></div> : <div className="events-table" role="table" aria-label="Operational events"><div className="event-row head" role="row"><span>Event</span><span>Source</span><span>Severity</span><span>Status</span><span>Timestamp</span><span>Correlation ID</span><span /></div>{filtered.length ? filtered.map((event) => <button className="event-row" role="row" key={event.id} onClick={() => setSelected(event)}><span className="operation-primary"><span className="operation-icon"><Activity size={15} /></span><span><strong>{event.title}</strong><small>{event.id}</small></span></span><span>{event.source}</span><span><Badge tone={severityTone(event.severity)}>{event.severity}</Badge></span><span><Badge tone={statusTone(event.status)}>{event.status}</Badge></span><span>{event.timestamp}</span><code>{event.correlation}</code><ChevronRight size={14} /></button>) : <div className="module-empty"><CircleGauge size={25} /><strong>No events found</strong><p>Change the search or filters to see other operational events.</p><Button size="sm" onClick={() => { setSearch(""); setSeverity("All severities"); setStatus("All statuses"); }}>Clear filters</Button></div>}</div>}
       </section>
 

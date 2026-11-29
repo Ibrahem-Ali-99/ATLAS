@@ -622,3 +622,108 @@ passed, but the repository is not fully qualified while the existing backend
 static-analysis failures and carried intelligence qualification blocker remain.
 Operational data, portfolio media, backups, credentials, and Harbor data were
 preserved. No public deployment or Phase 6 work was performed.
+
+## Phase 5.1 — Final intelligence and engineering remediation
+
+Qualification date: 2026-11-29. Branch: `feature/atlas-product-readiness`.
+Starting commit: `5cc4dfa2bd565b90446074cb7201caedbff9d716`. No Phase 6 work was
+started, and no Assistant or RAG algorithm, frontend design, paid inference,
+public inference, live external operation, operational database, Harbor data,
+portfolio media, backup, credential, or unrelated project was modified.
+
+### Static-analysis reconciliation
+
+The authoritative CI commands were reproduced from `apps/api` with the locked
+environment:
+
+```text
+uv run --frozen ruff check app tests       PASS — All checks passed
+uv run --frozen ruff format --check app tests  PASS — 300 files already formatted
+uv run --frozen mypy                       PASS — no issues in 215 source files
+```
+
+The earlier discrepancy was command scope, not an interpreter or dependency
+mismatch. `ruff check .` includes auxiliary Alembic files and reports 34
+existing migration/style findings. `mypy .` expands beyond the configured
+`packages = ["app"]` scope and reports 359 existing test/auxiliary typing
+findings in 45 files. Those broad findings were classified and were not hidden
+with suppressions or mass casts.
+
+### Fresh retrieval qualification
+
+A new disposable rehearsal database used the current source, actual HTTP
+uploads, real ingestion jobs, private Ollama `nomic-embed-text:v1.5`, and five
+fictional files in TXT, Markdown, CSV, DOCX, and PDF formats. All 5/5 documents
+became ready; 10 chunks were persisted with 768-dimensional embeddings,
+embedding model metadata, source locators, and content hashes. The disposable
+database and probe container were removed after the report was copied to the
+ignored `var/phase51-retrieval-report.json` artifact.
+
+The eight-query retrieval probe recorded the repository’s current answerability
+pipeline without changing it: reported Recall@5 was `0.75`; 5/7 answerable
+queries selected the expected evidence; the unsupported query correctly
+selected no evidence; and raw candidates were available for 7/8 queries.
+Retrieval latency p50/p95 was `34.73/37.28 ms`. Ollama ingestion plus query
+embedding used 14 calls for 19 items with p50/p95 batch latency
+`28.16/78.09 ms`. Two answerable misses (receiving-bay hours and the Copper
+Finch workshop) remain measured retrieval-quality limitations, not a confirmed
+upload/indexing lifecycle defect. The retained Phase 2E.1 artifacts remain
+unchanged and are not reinterpreted as acceptance evidence.
+
+### Deterministic business and security checks
+
+The focused scope collected 93 tests and completed with `92 passed, 1 skipped,
+0 failed`; the skip is an existing opt-in provider/final-retrieval case. The
+scope covered tenant isolation, assistant routing and resolution, document
+ingestion/retrieval, public restrictions, approval boundaries, tool selection,
+workflow safety, and business-integrity invariants. No cross-tenant access or
+unauthorized mutation was observed. No application defect was confirmed in this
+scope, so no backend or intelligence implementation change was made.
+
+### Provider boundary and bounded connected check
+
+Private Groq availability was verified before the bounded smoke request. The
+configured model endpoint returned HTTP 200 in `482.34 ms`, and
+`openai/gpt-oss-20b` was present. One fictional 16-token generation request
+then returned HTTP 200 in `466.02 ms`; actual usage was 103 prompt tokens, 16
+completion tokens, and 119 total tokens (including 14 reasoning tokens). There
+were no rate-limit headers in the response. Request count was exactly 1 for
+this Phase 5.1 check. Paid billing stayed disabled, public inference stayed
+disabled, and recorded budget was `$0`; no retry or larger evaluation run was
+made.
+
+### Frontend hygiene corrections
+
+Canonical lint now reports `0 errors, 0 warnings`. The 54 prior warnings were
+classified as unused imports, unused props/state, and an anonymous PostCSS
+export. Unused imports and the unused Billing prop were removed; Monitoring’s
+loading state now has explicit start/finally lifecycle handling, its disabled
+date control no longer carries dead state, and the PostCSS export is named.
+No visual redesign or lint suppression was introduced.
+
+### Actual Phase 5.1 qualification results
+
+| Gate | Actual result |
+| --- | --- |
+| Repository | Branch remained `feature/atlas-product-readiness`; the tracked tree was clean before work; no default-branch merge. |
+| Backend authoritative static analysis | Ruff check, Ruff format check, and mypy all passed using the exact CI commands above. |
+| Focused business/security regression | `92 passed, 1 skipped, 0 failed` in 93 collected tests. |
+| Fresh ingestion/retrieval proof | `5/5` documents ready, `10` chunks, `768` dimensions, Ollama metadata present; retrieval Recall@5 `0.75`; retrieval p50/p95 `34.73/37.28 ms`. |
+| Canonical frontend lint | `0 errors, 0 warnings` after scoped hygiene/lifecycle corrections. |
+| Backend regression and migrations | `380 passed, 3 skipped, 0 failed`; dedicated migration suite `2 passed, 0 failed`; Alembic head `20261129_0059`; only disposable test databases were used. |
+| Canonical frontend | Unit `6 passed, 0 failed`; typecheck passed; production build passed with 9 static routes; Playwright `15 passed, 0 failed, 0 skipped`. |
+| Configuration contracts | Compose config validation passed for development, staging, production, and portfolio; contract suites passed `3 + 10 + 12` tests. |
+| Isolated deployment proof | Production proof passed all isolation, health, private-service, cleanup, and live-project invariants. Portfolio proof passed all public-route, auth, document-ready, Harbor restore, containment, and live-project invariants; the pre-existing `titan-kafka-exporter-1` remained observed but untouched. |
+| Dependency security | Canonical and legacy npm audits reported `0 vulnerabilities`; locked strict Python pip-audit reported `No known vulnerabilities found`. |
+| Credential/dependency boundary | No credential values were printed; no paid billing, public inference, or live external delivery was enabled. |
+| GitHub CI | Pending final scoped commit and push. |
+
+### Phase 5.1 verdict
+
+**Engineering remediation: conditionally qualified.** The authoritative
+static-analysis discrepancy is resolved, frontend warning debt is cleared, the
+fresh ingestion lifecycle is healthy, deterministic business/security checks
+are green, and the bounded private free-tier path is available at `$0`.
+Unrestricted intelligence acceptance remains blocked: the retained Phase 2E.1
+held-out run is partial and below its registered quality basis, and the fresh
+retrieval probe still has two answerable misses. No Phase 6 work was started.

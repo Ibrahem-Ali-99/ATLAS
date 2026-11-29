@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
-  ArrowRight,
   BadgeCheck,
   CalendarClock,
   Check,
@@ -13,7 +12,6 @@ import {
   Edit3,
   Filter,
   GitBranch,
-  History,
   Link2Off,
   MoreHorizontal,
   Pause,
@@ -21,11 +19,8 @@ import {
   Plus,
   Save,
   Search,
-  Settings2,
   Sparkles,
   Terminal,
-  Trash2,
-  Webhook,
   Workflow,
   X,
   Zap,

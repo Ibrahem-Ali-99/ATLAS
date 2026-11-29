@@ -25,3 +25,19 @@ A later configuration check read the local settings and printed only whether key
 ## Failure handling
 
 An interrupted agent run is marked failed with `interrupted` on startup. An email whose send result is unknown is not sent again. An SMTP timeout and an n8n timeout are not retried. A missing n8n callback stays incomplete. A Langfuse export failure keeps the local trace. Empty model keys fail the call instead of inventing an answer.
+
+## Phase 5.1 qualification notes
+
+The authoritative API static-analysis scope is `uv run --frozen ruff check app
+tests`, `uv run --frozen ruff format --check app tests`, and `uv run --frozen
+mypy` from `apps/api`. These passed in the locked environment. Broad
+`ruff check .` and `mypy .` are diagnostic-only scopes here because they include
+auxiliary migrations and test files outside the configured CI package scope;
+their findings are recorded in `docs/product-readiness.md` and are not hidden
+with suppressions.
+
+The fresh retrieval proof uses a disposable database and current HTTP upload /
+ingestion paths. It must verify ready documents, chunk metadata, embedding
+model/dimension, raw candidates, selected evidence, and query latency before
+any quality conclusion is drawn. Existing Phase 2E.1 artifacts are immutable
+historical evidence and must not be overwritten or used for held-out tuning.
