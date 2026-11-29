@@ -596,9 +596,12 @@ def test_frozen_integrated_scenario_pack(
         elif name == "multiturn_clarification":
             assert plan_structured_request("Prepare a follow-up", []) is None
         elif name == "multiturn_exclusion_is_not_authorization":
-            assert plan_structured_request(
-                "Prepare follow-ups for Aurora and exclude the second customer", []
-            ) is None
+            assert (
+                plan_structured_request(
+                    "Prepare follow-ups for Aurora and exclude the second customer", []
+                )
+                is None
+            )
         elif name == "multiturn_due_date_is_explicit":
             assert plan_structured_request("Create a task due tomorrow for Aurora", []) is None
         else:
