@@ -288,6 +288,15 @@ The results qualify the retrieval and grounding corrections, not a
 startup-grade general intelligence claim. No Phase 2 work, public inference,
 live external operation, paid service, or algorithm redesign was started.
 
+The final pushed commit was GitHub CI-qualified by run
+`46287826691`: API regression 390 passed and 4 skipped, the database-free
+evaluation contract 10 passed, canonical frontend unit tests 6/6, legacy
+frontend unit tests 18/18, canonical Playwright 15/15, Ruff and mypy passed,
+all configuration/container jobs passed, the secrets scan passed, and both
+JavaScript and locked Python dependency audits reported no known
+vulnerabilities. The CI run also passed the legacy frontend job; the legacy
+frontend was retained.
+
 ## Proposed Intelligence Engine 2.0 architecture
 
 ```text
