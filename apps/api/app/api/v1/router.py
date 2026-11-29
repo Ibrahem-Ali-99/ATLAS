@@ -6,6 +6,7 @@ from app.api.v1 import (
     assistant,
     auth,
     automation,
+    automation_studio,
     billing,
     calendar,
     campaigns,
@@ -37,6 +38,7 @@ router.include_router(assistant.router)
 router.include_router(agents.router)
 router.include_router(approvals.router)
 router.include_router(automation.router)
+router.include_router(automation_studio.router, tags=["automation-studio"])
 router.include_router(billing.router)
 router.include_router(calendar.router)
 router.include_router(campaigns.router)

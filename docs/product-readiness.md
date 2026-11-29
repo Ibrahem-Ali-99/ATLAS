@@ -903,3 +903,26 @@ fictional flagship, cross-component regression, canonical browser evidence,
 security gates, and provider accounting are complete. Unrestricted
 intelligence, public deployment, paid services, live external business
 operations, and algorithm redesign remain outside acceptance.
+
+## ATLAS 2.0 Stage 2.1 — Visual Automation Studio Foundation
+
+Qualification date: 29 November 2026. Branch: `feature/atlas-2-automation-studio`.
+The Stage 2.1 foundation adds the canonical visual graph editor, server-owned
+registry, typed schema validation, immutable draft/published version records,
+optimistic concurrency, starter templates, and read-only legacy compatibility.
+React Flow was selected after reviewing the official API and examples; the
+package is MIT-licensed and compatible with the existing React 19 client.
+
+The editor is deliberately design-only. Draft-only and unavailable nodes are
+visible in the registry, but no graph execution, public inference, paid billing,
+live external delivery, or Stage 2.2 runtime was enabled. See
+`docs/atlas-2-automation-studio.md` for the contract and qualification record.
+
+Actual Stage 2.1 qualification results: backend `558 collected; 554 passed,
+4 skipped, 0 failed`; migration tests `2 passed`; Automation Studio contract
+tests `5 passed`; canonical frontend unit tests `6 passed`, lint/typecheck/build
+passed; canonical Playwright `17 passed, 0 failed, 0 skipped`; npm audit found
+0 vulnerabilities; locked Python pip-audit found no known vulnerabilities;
+Gitleaks found no leaks across 263 commits. The isolated portfolio proof passed
+its owned-resource build, health, migration, auth/route, visitor isolation,
+resource safeguard, restart/restore, Harbor containment, and cleanup checks.

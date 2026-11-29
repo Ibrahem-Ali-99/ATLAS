@@ -179,6 +179,45 @@ export async function listPipelineStages(): Promise<PipelineStage[]> {
   return apiFetch<PipelineStage[]>(orgPath("/pipeline/stages"));
 }
 
+export type StudioGraphNode = {
+  id: string;
+  type: string;
+  label?: string | null;
+  config: Record<string, unknown>;
+  ui: Record<string, unknown>;
+};
+export type StudioGraphEdge = {
+  id: string;
+  source: string;
+  target: string;
+  source_handle?: string | null;
+  target_handle?: string | null;
+  label?: string | null;
+};
+export type StudioGraph = { schema_version: 1; nodes: StudioGraphNode[]; edges: StudioGraphEdge[] };
+export type StudioIssue = { severity: "error" | "warning"; code: string; message: string; node_id?: string | null; edge_id?: string | null };
+export type StudioRegistryNode = { type: string; label: string; category: string; description: string; execution_support: "supported" | "draft_only" | "unavailable"; consequential: boolean; approval_required: boolean; source_handles: string[]; target_handles: string[]; config_fields: string[] };
+export type StudioTemplate = { id: string; name: string; description: string; graph: StudioGraph };
+export type StudioRegistry = { schema_version: 1; node_types: StudioRegistryNode[]; templates: StudioTemplate[] };
+export type StudioVersion = { id: string; workflow_id: string; version: number; state: string; graph_schema_version: number; graph: StudioGraph; validation: { errors: number; warnings: number; issues: StudioIssue[] }; created_at: string; published_at: string | null };
+export type StudioWorkflow = { id: string; name: string; slug: string; description: string | null; status: string; draft_version: number; published_version: number | null; optimistic_version: number; draft: StudioVersion; issues?: StudioIssue[] };
+
+export function getAutomationStudioRegistry(): Promise<StudioRegistry> {
+  return apiFetch<StudioRegistry>(orgPath("/automation-studio/registry"));
+}
+export function listAutomationStudioWorkflows(): Promise<StudioWorkflow[]> {
+  return apiFetch<StudioWorkflow[]>(orgPath("/automation-studio/workflows"));
+}
+export function createAutomationStudioWorkflow(body: { name: string; slug: string; description?: string; graph: StudioGraph }): Promise<StudioWorkflow> {
+  return apiFetch<StudioWorkflow>(orgPath("/automation-studio/workflows"), { method: "POST", body: JSON.stringify(body) });
+}
+export function saveAutomationStudioDraft(workflowId: string, body: { graph: StudioGraph; expected_version: number }): Promise<StudioWorkflow> {
+  return apiFetch<StudioWorkflow>(orgPath(`/automation-studio/workflows/${workflowId}/draft`), { method: "PATCH", body: JSON.stringify(body) });
+}
+export function publishAutomationStudioWorkflow(workflowId: string): Promise<StudioWorkflow> {
+  return apiFetch<StudioWorkflow>(orgPath(`/automation-studio/workflows/${workflowId}/publish`), { method: "POST", body: "{}" });
+}
+
 export async function saveCrm(section: CrmSection, record: { id?: string; name: string; company?: string; status: string; stageKey?: string; ownerId?: string; value?: number | null; currency?: string; expectedCloseDate?: string | null; lossReason?: string | null }, companies: CrmRecord[], leads: CrmRecord[]): Promise<void> {
   const companyId = companies.find((item) => item.name === record.company)?.id ?? null;
   const status = record.status === "Complete" ? "completed" : record.status.toLowerCase().replaceAll(" ", "_");

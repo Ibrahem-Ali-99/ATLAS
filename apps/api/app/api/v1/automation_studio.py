@@ -1,0 +1,342 @@
+"""Tenant-scoped persistence and validation API for the visual automation editor."""
+
+import re
+import uuid
+from datetime import UTC, datetime
+from typing import Any
+
+from fastapi import APIRouter
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+
+from app.core.errors import AppError
+from app.domains.audit.service import record_event
+from app.domains.automation.models import (
+    AutomationStudioVersion,
+    AutomationStudioWorkflow,
+    WorkflowDefinition,
+)
+from app.domains.automation.studio import (
+    GraphDefinition,
+    registry_payload,
+    validate_graph,
+    validation_summary,
+)
+from app.domains.identity.dependencies import Admin, CsrfAdmin, DbSession
+
+router = APIRouter(
+    prefix="/organizations/{organization_id}/automation-studio", tags=["automation-studio"]
+)
+_SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{2,79}$")
+
+
+class StudioWorkflowBody(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    slug: str = Field(min_length=3, max_length=80)
+    description: str | None = Field(default=None, max_length=500)
+    graph: GraphDefinition
+
+
+class StudioDraftBody(BaseModel):
+    graph: GraphDefinition
+    expected_version: int = Field(ge=1)
+
+
+class DuplicateBody(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    slug: str = Field(min_length=3, max_length=80)
+
+
+def _issues(graph: GraphDefinition) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    issues = validate_graph(graph)
+    summary = validation_summary(issues)
+    return summary["issues"], summary
+
+
+def _version_out(row: AutomationStudioVersion) -> dict[str, Any]:
+    return {
+        "id": row.id,
+        "workflow_id": row.workflow_id,
+        "version": row.version,
+        "state": row.state,
+        "graph_schema_version": row.graph_schema_version,
+        "graph": row.definition,
+        "validation": row.validation_summary,
+        "created_by": row.created_by,
+        "created_at": row.created_at,
+        "published_at": row.published_at,
+    }
+
+
+def _workflow_out(
+    row: AutomationStudioWorkflow, version: AutomationStudioVersion | None = None
+) -> dict[str, Any]:
+    return {
+        "id": row.id,
+        "name": row.name,
+        "slug": row.slug,
+        "description": row.description,
+        "status": row.status,
+        "graph_schema_version": row.graph_schema_version,
+        "draft_version": row.draft_version,
+        "published_version": row.published_version,
+        "optimistic_version": row.optimistic_version,
+        "archived_at": row.archived_at,
+        "created_at": row.created_at,
+        "updated_at": row.updated_at,
+        "draft": _version_out(version) if version else None,
+    }
+
+
+def _get_workflow(db: DbSession, admin: Admin, workflow_id: uuid.UUID) -> AutomationStudioWorkflow:
+    row = db.scalar(
+        select(AutomationStudioWorkflow).where(
+            AutomationStudioWorkflow.id == workflow_id,
+            AutomationStudioWorkflow.organization_id == admin.organization.id,
+            AutomationStudioWorkflow.archived_at.is_(None),
+        )
+    )
+    if row is None:
+        raise AppError(404, "not_found", "Automation workflow not found")
+    return row
+
+
+def _draft(db: DbSession, row: AutomationStudioWorkflow) -> AutomationStudioVersion:
+    version = db.scalar(
+        select(AutomationStudioVersion).where(
+            AutomationStudioVersion.workflow_id == row.id,
+            AutomationStudioVersion.version == row.draft_version,
+        )
+    )
+    if version is None:
+        raise AppError(409, "draft_missing", "The current draft is unavailable")
+    return version
+
+
+@router.get("/registry")
+def get_registry(_admin: Admin) -> dict[str, Any]:
+    return registry_payload()
+
+
+@router.get("/workflows")
+def list_studio_workflows(admin: Admin, db: DbSession) -> list[dict[str, Any]]:
+    rows = db.scalars(
+        select(AutomationStudioWorkflow)
+        .where(
+            AutomationStudioWorkflow.organization_id == admin.organization.id,
+            AutomationStudioWorkflow.archived_at.is_(None),
+        )
+        .order_by(AutomationStudioWorkflow.updated_at.desc())
+    ).all()
+    return [_workflow_out(row, _draft(db, row)) for row in rows]
+
+
+@router.post("/workflows", status_code=201)
+def create_studio_workflow(
+    body: StudioWorkflowBody, admin: CsrfAdmin, db: DbSession
+) -> dict[str, Any]:
+    if not _SLUG.fullmatch(body.slug):
+        raise AppError(422, "invalid_workflow_slug", "Use lowercase letters, numbers, and hyphens")
+    issues, summary = _issues(body.graph)
+    row = AutomationStudioWorkflow(
+        organization_id=admin.organization.id,
+        created_by=admin.user.id,
+        name=body.name,
+        slug=body.slug,
+        description=body.description,
+        status="draft",
+        graph_schema_version=body.graph.schema_version,
+        draft_version=1,
+        optimistic_version=1,
+    )
+    db.add(row)
+    db.flush()
+    version = AutomationStudioVersion(
+        workflow_id=row.id,
+        organization_id=admin.organization.id,
+        version=1,
+        state="draft",
+        graph_schema_version=body.graph.schema_version,
+        definition=body.graph.model_dump(mode="json"),
+        validation_summary=summary,
+        created_by=admin.user.id,
+    )
+    db.add(version)
+    try:
+        db.flush()
+    except IntegrityError as exc:
+        db.rollback()
+        raise AppError(409, "workflow_name_conflict", "Use a different workflow slug") from exc
+    record_event(
+        db,
+        admin.organization.id,
+        "automation_studio_workflow_created",
+        {"workflow_id": str(row.id)},
+        actor_id=admin.user.id,
+    )
+    db.commit()
+    db.refresh(row)
+    db.refresh(version)
+    return _workflow_out(row, version) | {"issues": issues}
+
+
+@router.get("/workflows/{workflow_id}")
+def get_studio_workflow(workflow_id: uuid.UUID, admin: Admin, db: DbSession) -> dict[str, Any]:
+    row = _get_workflow(db, admin, workflow_id)
+    return _workflow_out(row, _draft(db, row))
+
+
+@router.patch("/workflows/{workflow_id}/draft")
+def save_studio_draft(
+    workflow_id: uuid.UUID, body: StudioDraftBody, admin: CsrfAdmin, db: DbSession
+) -> dict[str, Any]:
+    row = _get_workflow(db, admin, workflow_id)
+    if row.optimistic_version != body.expected_version:
+        raise AppError(409, "stale_workflow", "This draft changed elsewhere. Reload before saving.")
+    issues, summary = _issues(body.graph)
+    next_version = row.draft_version + 1
+    version = AutomationStudioVersion(
+        workflow_id=row.id,
+        organization_id=admin.organization.id,
+        version=next_version,
+        state="draft",
+        graph_schema_version=body.graph.schema_version,
+        definition=body.graph.model_dump(mode="json"),
+        validation_summary=summary,
+        created_by=admin.user.id,
+    )
+    row.draft_version = next_version
+    row.optimistic_version += 1
+    row.status = "draft"
+    db.add(version)
+    record_event(
+        db,
+        admin.organization.id,
+        "automation_studio_draft_saved",
+        {"workflow_id": str(row.id), "version": next_version},
+        actor_id=admin.user.id,
+    )
+    db.commit()
+    db.refresh(row)
+    db.refresh(version)
+    return _workflow_out(row, version) | {"issues": issues}
+
+
+@router.post("/workflows/{workflow_id}/validate")
+def validate_studio_workflow(workflow_id: uuid.UUID, admin: Admin, db: DbSession) -> dict[str, Any]:
+    row = _get_workflow(db, admin, workflow_id)
+    draft = _draft(db, row)
+    return {"workflow_id": row.id, "version": draft.version, "validation": draft.validation_summary}
+
+
+@router.get("/workflows/{workflow_id}/versions")
+def list_studio_versions(
+    workflow_id: uuid.UUID, admin: Admin, db: DbSession
+) -> list[dict[str, Any]]:
+    row = _get_workflow(db, admin, workflow_id)
+    versions = db.scalars(
+        select(AutomationStudioVersion)
+        .where(
+            AutomationStudioVersion.workflow_id == row.id,
+            AutomationStudioVersion.organization_id == admin.organization.id,
+        )
+        .order_by(AutomationStudioVersion.version.desc())
+    ).all()
+    return [_version_out(version) for version in versions]
+
+
+@router.post("/workflows/{workflow_id}/publish")
+def publish_studio_workflow(
+    workflow_id: uuid.UUID, admin: CsrfAdmin, db: DbSession
+) -> dict[str, Any]:
+    row = _get_workflow(db, admin, workflow_id)
+    draft = _draft(db, row)
+    if draft.validation_summary.get("errors", 0):
+        raise AppError(422, "invalid_graph", "Resolve graph errors before publishing")
+    draft.state = "published"
+    draft.published_at = datetime.now(UTC)
+    row.published_version = draft.version
+    row.status = "published"
+    row.optimistic_version += 1
+    db.commit()
+    db.refresh(row)
+    db.refresh(draft)
+    return _workflow_out(row, draft) | {
+        "execution_mode": "design_only",
+        "message": (
+            "Published for versioned design review; Stage 2.2 runtime execution is not enabled."
+        ),
+    }
+
+
+@router.post("/workflows/{workflow_id}/duplicate", status_code=201)
+def duplicate_studio_workflow(
+    workflow_id: uuid.UUID, body: DuplicateBody, admin: CsrfAdmin, db: DbSession
+) -> dict[str, Any]:
+    source = _get_workflow(db, admin, workflow_id)
+    if not _SLUG.fullmatch(body.slug):
+        raise AppError(422, "invalid_workflow_slug", "Use lowercase letters, numbers, and hyphens")
+    source_version = _draft(db, source)
+    row = AutomationStudioWorkflow(
+        organization_id=admin.organization.id,
+        created_by=admin.user.id,
+        name=body.name,
+        slug=body.slug,
+        description=source.description,
+        status="draft",
+        graph_schema_version=source.graph_schema_version,
+        draft_version=1,
+        optimistic_version=1,
+    )
+    db.add(row)
+    db.flush()
+    version = AutomationStudioVersion(
+        workflow_id=row.id,
+        organization_id=admin.organization.id,
+        version=1,
+        state="draft",
+        graph_schema_version=source_version.graph_schema_version,
+        definition=source_version.definition,
+        validation_summary=source_version.validation_summary,
+        created_by=admin.user.id,
+    )
+    db.add(version)
+    try:
+        db.flush()
+    except IntegrityError as exc:
+        db.rollback()
+        raise AppError(409, "workflow_name_conflict", "Use a different workflow slug") from exc
+    db.commit()
+    db.refresh(row)
+    db.refresh(version)
+    return _workflow_out(row, version)
+
+
+@router.delete("/workflows/{workflow_id}", status_code=204)
+def archive_studio_workflow(workflow_id: uuid.UUID, admin: CsrfAdmin, db: DbSession) -> None:
+    row = _get_workflow(db, admin, workflow_id)
+    row.status = "archived"
+    row.archived_at = datetime.now(UTC)
+    db.commit()
+
+
+@router.get("/legacy")
+def list_legacy_compatibility(admin: Admin, db: DbSession) -> list[dict[str, Any]]:
+    """Expose legacy definitions for safe, read-only migration planning."""
+    rows = db.scalars(
+        select(WorkflowDefinition).where(
+            WorkflowDefinition.organization_id == admin.organization.id,
+            WorkflowDefinition.archived_at.is_(None),
+        )
+    ).all()
+    return [
+        {
+            "id": row.id,
+            "name": row.name,
+            "slug": row.slug,
+            "version": row.version,
+            "conversion_status": "legacy_read_only",
+        }
+        for row in rows
+    ]
