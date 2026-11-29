@@ -642,7 +642,8 @@ def _supplement_missing_requirements(
     blocked_requirements = {
         requirement_id
         for claim in claims
-        if claim.verification in {
+        if claim.verification
+        in {
             VerificationStatus.unsupported,
             VerificationStatus.unverified,
         }
