@@ -90,3 +90,14 @@ python3 infrastructure/staging/restore.py \
 ## Drill
 
 `infrastructure/staging/accept_restore.py` builds a disposable project, uploads a document, creates a company and an n8n credential, backs up, deletes those volumes, restores onto new volumes, and checks the rows, file bytes, 768-wide vectors, login, organization isolation, and the n8n key. It does not attach to the `atlas` or `atlas-staging` projects.
+
+## Phase 4 local production drill
+
+On 29 Nov 2026, `infrastructure/production/drill_restore.py` completed against
+only `atlas-prod-drill`-owned resources. PostgreSQL became healthy without a
+published database port; the database reached Alembic head `20261129_0059`,
+was downgraded to `20261128_0058`, and was upgraded again. The encrypted archive
+restored a representative row and upload with matching SHA-256, and the drill
+reported `live_projects_unchanged=true`. The proof containers, volumes, network,
+and temporary environment were removed afterward. This verifies the procedure
+on a disposable dataset; it is not a production RPO/RTO guarantee.

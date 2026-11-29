@@ -100,7 +100,7 @@ def test_invalid_credentials_are_indistinguishable(client: TestClient, db: Sessi
 def test_login_rate_limit_does_not_reveal_the_account(
     client: TestClient, db: Session, monkeypatch
 ) -> None:
-    clear_login_attempts()
+    clear_login_attempts(db)
     tight = get_settings().model_copy(update={"login_email_limit": 8, "login_client_limit": 2})
     monkeypatch.setattr("app.domains.identity.login_limit.get_settings", lambda: tight)
     make_user(db, "limited@example.com")
@@ -123,7 +123,32 @@ def test_login_rate_limit_does_not_reveal_the_account(
     assert known.json() == unknown.json()
     assert known.json()["error"]["code"] == "rate_limited"
     assert "limited@example.com" not in known.text
+    clear_login_attempts(db)
+
+
+def test_login_rate_limit_persists_across_module_restart(
+    client: TestClient, db: Session, monkeypatch
+) -> None:
+    clear_login_attempts(db)
+    tight = get_settings().model_copy(update={"login_email_limit": 1, "login_client_limit": 40})
+    monkeypatch.setattr("app.domains.identity.login_limit.get_settings", lambda: tight)
+    make_user(db, "persistent-limit@example.com")
+
+    failed = client.post(
+        "/api/v1/auth/login",
+        json={"email": "persistent-limit@example.com", "password": "wrong-password"},
+    )
+    assert failed.status_code == 401
+
+    # The old implementation kept this state in a process-local dictionary.
+    # A new module/process cannot clear the database-backed counter.
     clear_login_attempts()
+    limited = client.post(
+        "/api/v1/auth/login",
+        json={"email": "persistent-limit@example.com", "password": "wrong-password"},
+    )
+    assert limited.status_code == 429
+    assert limited.json()["error"]["code"] == "rate_limited"
 
 
 def test_password_is_stored_as_argon2_hash(db: Session) -> None:

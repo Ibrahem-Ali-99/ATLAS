@@ -50,7 +50,7 @@ Render and Railway container services are typically a few dollars a month after 
 
 Set `ATLAS_PUBLIC_DEMO=true` for a shared demo. The process then refuses to start with a paid model key, a live email mode, or an n8n webhook URL. Anonymous requests still need a session for CRM, documents, the assistant, and agents. The seed command resets the three development passwords and exits when the environment is production or the public-demo flag is set.
 
-Login failures are counted in memory for the email and for the direct client address. The default is 8 failures per email and 40 per address inside 15 minutes. A second API process has its own counters. The address is the TCP peer, not `X-Forwarded-For`. Behind one reverse proxy, the address limit is shared by everyone who reaches that process.
+Login failures are persisted in the PostgreSQL `login_rate_limits` table for the email and direct client address. The default is 8 failures per email and 40 per address inside 15 minutes, and the counters survive an API process restart. The address is the TCP peer, not `X-Forwarded-For`. Behind one reverse proxy, the address limit is shared by everyone who reaches that process. The cleanup path is test-only and is not used by production requests.
 
 `ATLAS_SECRET_KEY` signs session cookies and seals webhook secrets. Replacing it signs everyone out. Previously sealed webhook secrets cannot be opened with the new key. Create a new webhook key after a rotation. There is no second active key.
 

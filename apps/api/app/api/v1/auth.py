@@ -61,19 +61,19 @@ def _auth_response(db: DbSession, user: User, session: UserSession) -> AuthRespo
 def login(body: LoginRequest, request: Request, response: Response, db: DbSession) -> AuthResponse:
     email = normalize_email(body.email)
     client_key = request.client.host if request.client is not None else "unknown"
-    if login_is_limited(client_key, email):
+    if login_is_limited(db, client_key, email):
         logger.info("login_rate_limited")
         raise AppError(429, "rate_limited", "Too many login attempts. Wait and try again.")
     if is_visitor_email(email):
-        note_login_failure(client_key, email)
+        note_login_failure(db, client_key, email)
         logger.info("login_failed")
         raise AppError(401, "invalid_credentials", "Invalid email or password")
     user = authenticate(db, body.email, body.password)
     if user is None:
-        note_login_failure(client_key, email)
+        note_login_failure(db, client_key, email)
         logger.info("login_failed")
         raise AppError(401, "invalid_credentials", "Invalid email or password")
-    note_login_success(email)
+    note_login_success(db, email)
     settings = get_settings()
     record = start_session(db, user, timedelta(hours=settings.session_ttl_hours))
     attach_session_cookie(response, settings, record.id)

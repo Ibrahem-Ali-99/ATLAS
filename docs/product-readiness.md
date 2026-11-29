@@ -458,3 +458,99 @@ performed.
 business-product gaps were corrected and the backend/frontend functional gates
 passed, but the full isolated deployment proof is blocked by Docker resource
 exhaustion and Phase 2E.1 remains unresolved. Phase 4 was not started.
+
+## Phase 4 production engineering, security and reliability qualification
+
+Status date: 2026-11-29
+Phase: Production engineering, security and reliability
+Branch: `feature/atlas-product-readiness`
+Starting commit: `653e14d16c845bec1874f4f8d2700e9b3d0c07f8`
+
+Phase 4 stayed within the existing modular monolith, PostgreSQL/pgvector, Ollama,
+and canonical `apps/web-rebuild` architecture. No Assistant or RAG algorithm,
+frontend design, paid provider, public inference, external business operation,
+or Phase 5 work was started.
+
+### Docker qualification and infrastructure preservation
+
+Docker Engine 29.4.3 / API 1.54 was available and healthy. The reported
+`all predefined address pools have been fully subnetted` error was caused by
+the dense existing collection of unrelated and ATLAS Compose networks consuming
+Docker's predefined pools. The abandoned ATLAS-owned `atlas-restore_private`
+network had subnet `172.27.0.0/16`, zero attached containers, and Compose labels
+identifying project `atlas-restore`; it was the only resource removed. A probe
+network immediately allocated the released subnet and was itself removed. No
+global prune, daemon configuration change, volume deletion, unrelated network,
+container, database, credential, Harbor record, portfolio media, or backup was
+modified. The unrelated `titan-kafka-exporter-1` was already in a restart loop
+(exit 255) and was not touched; it remained outside the Phase 4 scope.
+
+The previously blocked proofs then passed. The production proof reported
+`preflight=true`, `compose_up=true`, `owned_names_ok=true`, `caddy_healthy=true`,
+`unpublished_private_services=true`, `live_projects_unchanged=true`, and
+`removed_only_proof_volumes=true`. The portfolio proof reported the same startup
+and isolation gates, `document_ready=true`, successful Harbor backup/restore,
+`api_healthy_after_restore=true`, `harbor_restored=true`, and
+`harbor_stays_in_atlas_demo=true`. Proof resources were cleaned after each run.
+
+### Confirmed corrections
+
+- Login throttling was process-local. It now uses a PostgreSQL-backed,
+  conflict-safe `login_rate_limits` table, with migration `20261129_0059` and a
+  regression test proving that the limit survives the old module-reset path.
+- Knowledge upload reads are bounded to the configured limit plus one byte before
+  extraction, including replacement uploads. Oversized requests now return the
+  correct `413 document_too_large` response; stale demo assertions were updated
+  to match the protected contract.
+
+The source audit found no observed cross-tenant access or mutation in the
+authorization suite. Session cookies remain signed, HttpOnly, Secure in
+production, SameSite=Lax, and CSRF-protected; membership and role checks are
+performed from trusted database context. Background execution uses atomic
+database claims, leases, bounded retries, and startup recovery. Webhook and
+provider tests cover signature/idempotency and retryable versus permanent
+failures; HTTP 402 entitlement exhaustion is not retried indefinitely. Public
+inference remains disabled and its persistent budget/kill-switch safeguards were
+not weakened. Request logs remain structured and redact credentials, cookies,
+provider tokens, and sensitive path values.
+
+### Actual qualification results
+
+| Gate | Actual result |
+| --- | --- |
+| Repository | Starting HEAD confirmed `653e14d16c845bec1874f4f8d2700e9b3d0c07f8`; branch `feature/atlas-product-readiness`; no default-branch merge. |
+| Backend regression | `380 passed, 3 skipped, 0 failed`. Skips: local Ollama unavailable, opt-in final retrieval, and opt-in live providers. |
+| Migration tests | `2 passed, 0 failed`; disposable databases `atlas_test` and `atlas_migration_test`; Alembic current `20261129_0059 (head)`. Operational DB remained at preserved `20261126_0055`. |
+| Backend static analysis | Ruff check passed; Ruff format check passed (`300 files already formatted`); mypy passed with no issues in 215 source files. |
+| Canonical frontend | Unit `5 passed`; typecheck passed; production build passed. |
+| Canonical frontend lint | `0 errors, 54 warnings`; warnings are unused imports/props/state and one anonymous PostCSS export. Review found no correctness, accessibility, lifecycle, or performance defect requiring behavior changes; no cosmetic refactor was made. |
+| Canonical Playwright | `11 passed, 0 failed, 0 skipped`. |
+| Configuration contracts | Staging `7 passed`, production `10 passed`, portfolio `12 passed`; suites were run in separate processes because duplicate test module basenames collide when collected together. |
+| Deterministic performance | Fresh rehearsal DB; 30 sequential iterations at concurrency 1. Health p50/p95 `1.95/2.26 ms`; CRM leads p50/p95 `8.53/9.46 ms`; 3 DB connections observed. Container snapshot showed ATLAS Postgres `0.07% CPU / 693.7 MiB` and ATLAS API containers about `0.21–0.27% CPU / 265–272 MiB`; local single-instance evidence only. |
+| Backup/restore | Production drill passed: encrypted archive, representative row, upload SHA-256, migration downgrade/re-upgrade, unpublished Postgres, and owned-resource cleanup. |
+| Dependency security | Canonical `npm audit --audit-level=high`: `0 vulnerabilities`; locked strict Python `pip-audit`: `No known vulnerabilities found`. |
+| Credential scanning | Tracked-source credential-pattern scan found one fictional test token (`sk_live_disposable`) in a billing test and no live credential. Local Gitleaks container execution was not run because the image was not trusted/cached for a full-repository mount; the mandatory GitHub Gitleaks job remains the authoritative final scan. |
+| Provider boundary | No new Groq/Ollama evaluation or public inference was enabled; `$0` paid spend and live external operations remained disabled. |
+
+### Remaining findings and blockers
+
+- Phase 2E.1 remains incomplete/not accepted: half the held-out run was blocked
+  by free-tier entitlement exhaustion, independent review is unmet, and the
+  recorded intelligence quality concerns remain release blockers for unrestricted
+  inference. No new provider run was started in Phase 4.
+- The unrelated Titan Kafka exporter restart loop remains an external operational
+  finding and was intentionally not modified.
+- Frontend lint hygiene warnings remain low-severity debt. The legacy frontend
+  remains present; its CI job is retained and non-blocking for canonical release
+  qualification.
+- The benchmark helper is now repeatable for deterministic local measurements,
+  but its figures remain a single-instance engineering signal rather than a
+  hosted capacity or intelligence-quality guarantee.
+
+### Phase 4 verdict
+
+**Phase 4 production-engineering implementation and local qualification are
+complete, with acceptance conditional on the carried Phase 2E.1 intelligence
+blocker and the final GitHub CI run for this commit.** All Phase 4-owned source,
+deployment, recovery, security, and regression gates passed; no operational or
+unrelated project data was changed. Phase 5 was not started.

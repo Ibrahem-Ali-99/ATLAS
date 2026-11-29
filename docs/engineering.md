@@ -12,7 +12,7 @@ GitHub Actions contains jobs for the API, the web build, the browser test, the c
 
 ## Benchmark
 
-`uv run python scripts/benchmark.py` from `apps/api` times health, a CRM list, retrieval, and an agent run against `atlas_test` with deterministic providers. The printed JSON includes `"live_model": false`. One run on this Windows host recorded health 4.33 ms, CRM list 24.66 ms, retrieval 15.47 ms, and agent-to-approval 3232.72 ms. The agent figure includes starting the MCP process. It is not live provider latency. Repeat the script before calling a difference a regression.
+`uv run python scripts/benchmark.py` from `apps/api` times health, a CRM list, retrieval, and an agent run against `atlas_test` with deterministic providers. The printed JSON includes `"live_model": false`. The helper now enables its explicit deterministic worker mode, uses a unique fixture per run, and waits for durable ingestion before retrieval. A Phase 4 run recorded health 6.60 ms, CRM list 38.14 ms, retrieval 2,042.70 ms, agent-to-approval 2,881.11 ms, and a 267,026,432-byte host working set. A separate fresh rehearsal probe measured 30 sequential health/CRM iterations: p50/p95 1.95/2.26 ms and 8.53/9.46 ms respectively, with three PostgreSQL connections observed. These are local Windows measurements, not hosted capacity guarantees. Repeat them before calling a difference a regression.
 
 HTTP timings against `http://127.0.0.1:8000/api/v1/health` include the client. They are separate from the in-process figure.
 

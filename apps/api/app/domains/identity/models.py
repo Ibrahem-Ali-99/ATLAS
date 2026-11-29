@@ -8,6 +8,7 @@ from sqlalchemy import (
     DateTime,
     Enum,
     ForeignKey,
+    Index,
     String,
     UniqueConstraint,
     Uuid,
@@ -140,4 +141,18 @@ class PasswordResetToken(Base):
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class LoginRateLimit(Base):
+    """Persistent failed-login counters shared by all API processes."""
+
+    __tablename__ = "login_rate_limits"
+    __table_args__ = (Index("ix_login_rate_limits_updated_at", "updated_at"),)
+
+    bucket_key: Mapped[str] = mapped_column(String(400), primary_key=True)
+    failure_count: Mapped[int] = mapped_column(nullable=False, default=0)
+    window_started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
     )

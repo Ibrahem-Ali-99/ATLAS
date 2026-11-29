@@ -1,51 +1,69 @@
-"""Failed-login counters kept in this process.
-
-Another API process does not see these counters. The client key is the direct
-connection peer. A forwarded address is not trusted, because the caller can set it.
-"""
+"""Persistent failed-login counters shared by API processes."""
 
 from __future__ import annotations
 
-import time
+from datetime import UTC, datetime, timedelta
+
+from sqlalchemy import case, delete, select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-
-_failures: dict[str, list[float]] = {}
-
-
-def clear_login_attempts() -> None:
-    _failures.clear()
+from app.domains.identity.models import LoginRateLimit
 
 
-def login_is_limited(client_key: str, email: str) -> bool:
+def clear_login_attempts(db: Session | None = None) -> None:
+    """Clear counters for disposable test data; production calls use no clear path."""
+
+    if db is not None:
+        db.execute(delete(LoginRateLimit))
+        db.commit()
+
+
+def login_is_limited(db: Session, client_key: str, email: str) -> bool:
     settings = get_settings()
-    window = float(settings.login_window_seconds)
-    return _over(f"client:{client_key}", settings.login_client_limit, window) or _over(
-        f"email:{email}", settings.login_email_limit, window
+    cutoff = datetime.now(UTC) - timedelta(seconds=settings.login_window_seconds)
+    keys = (f"client:{client_key}", f"email:{email}")
+    counters = {
+        row.bucket_key: row.failure_count
+        for row in db.scalars(select(LoginRateLimit).where(LoginRateLimit.bucket_key.in_(keys)))
+        if row.window_started_at >= cutoff
+    }
+    return (
+        counters.get(keys[0], 0) >= settings.login_client_limit
+        or counters.get(keys[1], 0) >= settings.login_email_limit
     )
 
 
-def note_login_failure(client_key: str, email: str) -> None:
-    now = time.monotonic()
-    window = float(get_settings().login_window_seconds)
+def note_login_failure(db: Session, client_key: str, email: str) -> None:
+    settings = get_settings()
+    now = datetime.now(UTC)
+    cutoff = now - timedelta(seconds=settings.login_window_seconds)
     for key in (f"client:{client_key}", f"email:{email}"):
-        _trim(key, window)
-        _failures.setdefault(key, []).append(now)
+        statement = insert(LoginRateLimit).values(
+            bucket_key=key,
+            failure_count=1,
+            window_started_at=now,
+            updated_at=now,
+        )
+        statement = statement.on_conflict_do_update(
+            index_elements=[LoginRateLimit.bucket_key],
+            set_={
+                "failure_count": case(
+                    (LoginRateLimit.window_started_at < cutoff, 1),
+                    else_=LoginRateLimit.failure_count + 1,
+                ),
+                "window_started_at": case(
+                    (LoginRateLimit.window_started_at < cutoff, now),
+                    else_=LoginRateLimit.window_started_at,
+                ),
+                "updated_at": now,
+            },
+        )
+        db.execute(statement)
+    db.commit()
 
 
-def note_login_success(email: str) -> None:
-    _failures.pop(f"email:{email}", None)
-
-
-def _over(key: str, limit: int, window: float) -> bool:
-    _trim(key, window)
-    return len(_failures.get(key, [])) >= limit
-
-
-def _trim(key: str, window: float) -> None:
-    now = time.monotonic()
-    kept = [stamp for stamp in _failures.get(key, []) if now - stamp < window]
-    if kept:
-        _failures[key] = kept
-    else:
-        _failures.pop(key, None)
+def note_login_success(db: Session, email: str) -> None:
+    db.execute(delete(LoginRateLimit).where(LoginRateLimit.bucket_key == f"email:{email}"))
+    db.commit()

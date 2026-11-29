@@ -10,6 +10,7 @@ import os
 import subprocess
 import time
 from typing import Any
+from uuid import uuid4
 
 
 def _elapsed(started: float) -> float:
@@ -60,12 +61,17 @@ def _container_stats() -> list[dict[str, str]]:
 
 
 def main() -> None:
-    os.environ["ATLAS_LLM_PROVIDER"] = "double"
-    os.environ["ATLAS_EMBEDDING_PROVIDER"] = "double"
     from sqlalchemy import text
 
     from tests.bootstrap import ensure_database
 
+    # The test bootstrap supplies safe defaults for ordinary tests. Override
+    # them after it has loaded so this benchmark remains deterministic.
+    os.environ["ATLAS_LLM_PROVIDER"] = "double"
+    os.environ["ATLAS_EMBEDDING_PROVIDER"] = "double"
+    os.environ["ATLAS_LLM_API_KEY"] = ""
+    os.environ["ATLAS_EMBEDDING_API_KEY"] = ""
+    os.environ["ATLAS_E2E_PROVIDER_TRANSPORT"] = "1"
     ensure_database("atlas_test")
     from fastapi.testclient import TestClient
 
@@ -76,8 +82,10 @@ def main() -> None:
 
     db = SessionLocal()
     try:
-        user = make_user(db, "bench@example.com")
-        organization = make_organization(db, "Bench", "bench-latency")
+        suffix = uuid4().hex[:10]
+        email = f"bench-{suffix}@example.com"
+        user = make_user(db, email)
+        organization = make_organization(db, "Bench", f"bench-latency-{suffix}")
         make_membership(db, user, organization, MembershipRole.admin)
     finally:
         db.close()
@@ -98,7 +106,7 @@ def main() -> None:
         assert health.status_code == 200
         login = client.post(
             "/api/v1/auth/login",
-            json={"email": "bench@example.com", "password": PASSWORD},
+            json={"email": email, "password": PASSWORD},
         )
         assert login.status_code == 200, login.text
         org = login.json()["memberships"][0]["organization_id"]
@@ -124,6 +132,14 @@ def main() -> None:
             f"/api/v1/organizations/{org}/documents/search",
             params={"q": "bonded yards"},
         )
+        for _ in range(50):
+            if found.status_code == 200 and found.json().get("items"):
+                break
+            time.sleep(0.1)
+            found = client.get(
+                f"/api/v1/organizations/{org}/documents/search",
+                params={"q": "bonded yards"},
+            )
         timings["retrieval_ms"] = _elapsed(started)
         assert found.status_code == 200, found.text
         assert found.json()["items"], found.text

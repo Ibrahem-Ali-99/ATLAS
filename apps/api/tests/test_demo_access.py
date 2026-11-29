@@ -238,8 +238,8 @@ def test_launch_rate_upload_and_request_limits(
         files={"file": ("notes.txt", b"x" * (access.MAX_UPLOAD_BYTES + 1), "text/plain")},
         headers=headers,
     )
-    assert oversized.status_code == 422
-    assert oversized.json()["error"]["code"] == "demo_limited"
+    assert oversized.status_code == 413
+    assert oversized.json()["error"]["code"] == "document_too_large"
 
 
 def test_forwarded_address_does_not_reset_the_launch_limit(

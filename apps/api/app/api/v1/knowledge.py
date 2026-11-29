@@ -6,13 +6,21 @@ from fastapi import APIRouter, Depends, Form, Query, Request, Response, UploadFi
 from sqlalchemy import select
 
 from app.api.v1.inbox import evaluate_inbox_draft
+from app.core.config import get_settings
 from app.core.errors import AppError
 from app.domains.assistant.service import evaluate_response
 from app.domains.billing.service import enforce_limit
 from app.domains.crm.service import page_bounds
 from app.domains.demo.access import MAX_UPLOAD_BYTES, is_visitor_slug
 from app.domains.demo.service import enforce_demo_upload
-from app.domains.identity.dependencies import Admin, CsrfAdmin, CsrfMember, DbSession, Member
+from app.domains.identity.dependencies import (
+    Admin,
+    CsrfAdmin,
+    CsrfMember,
+    DbSession,
+    Member,
+    MemberContext,
+)
 from app.domains.knowledge import reindex, service
 from app.domains.knowledge.models import (
     DocumentStatus,
@@ -111,10 +119,7 @@ def upload_document(
     file: UploadFile,
     origin: Annotated[Origin, Form()] = Origin.operational,
 ) -> DocumentOut:
-    if is_visitor_slug(member.organization.slug):
-        payload = file.file.read(MAX_UPLOAD_BYTES + 1)
-    else:
-        payload = file.file.read()
+    payload = _read_upload(file, _upload_limit(member))
     enforce_demo_upload(db, member.organization, len(payload))
     enforce_limit(db, member.organization.id, "knowledge_storage_bytes", len(payload))
     document = service.store_upload(
@@ -461,7 +466,7 @@ def replace_document(
     db: DbSession,
     file: UploadFile,
 ) -> DocumentOut:
-    payload = file.file.read()
+    payload = _read_upload(file, _upload_limit(member))
     current = service.get_document(db, member.organization.id, document_id)
     growth = max(0, len(payload) - current.byte_size)
     if growth:
@@ -491,3 +496,19 @@ def reindex_document(
 def delete_document(document_id: uuid.UUID, member: CsrfMember, db: DbSession) -> Response:
     service.delete_document(db, member.organization.id, document_id)
     return Response(status_code=204)
+
+
+def _upload_limit(member: MemberContext) -> int:
+    configured = get_settings().max_upload_bytes
+    return (
+        min(configured, MAX_UPLOAD_BYTES)
+        if is_visitor_slug(member.organization.slug)
+        else configured
+    )
+
+
+def _read_upload(file: UploadFile, limit: int) -> bytes:
+    payload = file.file.read(limit + 1)
+    if len(payload) > limit:
+        raise AppError(413, "document_too_large", "The document exceeds the upload size limit")
+    return payload
