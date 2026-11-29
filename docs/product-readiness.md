@@ -556,3 +556,69 @@ the carried Phase 2E.1 intelligence qualification remains an explicit release
 blocker for unrestricted intelligence deployment.** All Phase 4-owned source,
 deployment, recovery, security, regression, and final GitHub CI gates passed; no
 operational or unrelated project data was changed. Phase 5 was not started.
+
+## Phase 5 — Product experience and comprehensive business acceptance
+
+Qualification date: 2026-11-29. This phase was run on
+`feature/atlas-product-readiness` from the Phase 4 qualification commit
+`45685726fda3012709cb9d36b8ee647d14c57fdb`. No Phase 6 work was started.
+
+### Product experience scope
+
+The canonical `apps/web-rebuild` experience was reviewed through the browser
+against a freshly migrated, seeded disposable database. Overview, CRM, Inbox,
+Assistant, Knowledge, Workflows, Approvals, Analytics, Campaigns, Integrations,
+Billing, Settings, Monitoring, and the public/portfolio surfaces were opened or
+covered by the existing release gate. The narrow CRM layout retained accessible
+search and tab navigation. Billing continued to show live customer messaging as
+disabled; Campaigns continued to show sandbox readiness with live delivery
+disabled. The legacy frontend was not deleted or redesigned.
+
+Two narrowly scoped correctness fixes were made:
+
+- `apiFetch` now accepts a valid JSON `null` response while still rejecting a
+  genuinely empty response; this removed the false Integrations unreadable-
+  response state.
+- CRM follow-up creation refreshes the task view after the API returns 201.
+
+The added browser acceptance coverage is
+`apps/web-rebuild/e2e/phase5-acceptance.spec.ts`; the client regression suite
+also covers the valid-`null` response contract. No Assistant or RAG algorithm,
+model, prompt, or benchmark was modified.
+
+### Actual Phase 5 qualification results
+
+| Gate | Actual result |
+| --- | --- |
+| Repository | Branch `feature/atlas-product-readiness`; Phase 5 started from `45685726fda3012709cb9d36b8ee647d14c57fdb`; changes are confined to the canonical frontend, its Phase 5 browser coverage, and this record. |
+| Backend regression | `380 passed, 3 skipped, 0 failed`; the skips are the existing local-Ollama/final-retrieval/live-provider opt-ins. |
+| Migration tests | `2 passed, 0 failed`; disposable databases were used and the current repository Alembic head is `20261129_0059`. The operational database remained at preserved revision `20261126_0055`; Harbor was not reset or overwritten. |
+| Canonical frontend unit | `6 passed, 0 failed, 0 skipped`. |
+| Canonical frontend lint | `0 errors, 54 warnings`. The warnings are existing unused imports/props/state and one anonymous PostCSS export. Review found no warning indicating a correctness, lifecycle, accessibility, or performance defect requiring a Phase 5 behavior change; cosmetic cleanup was intentionally avoided. |
+| Canonical frontend typecheck/build | Typecheck passed; production build passed; 9 static pages generated. Generated Next files were restored and are not part of the feature change. |
+| Phase 5 browser acceptance | `4 passed, 0 failed, 0 skipped`. |
+| Combined canonical Playwright gate | `15 passed, 0 failed, 0 skipped`: the original 11 release tests plus the 4 Phase 5 acceptance tests. |
+| Configuration contracts | Staging `3 passed`; production `10 passed`; portfolio `12 passed`. Each suite was run in its CI-isolated process. |
+| Backend Ruff/mypy | Not green: Ruff reports existing migration/style violations; mypy reports `359 errors in 45 files` across the existing 361-file check. These are recorded blockers, not weakened or bypassed. |
+| Dependency security | `npm audit --audit-level=high`: `0 vulnerabilities`; locked strict Python `pip-audit`: `No known vulnerabilities found`. |
+| Credential scanning | Gitleaks `v8.30.1` scanned 246 commits and reported `no leaks found`. |
+| Deployment proof | Portfolio proof passed with `preflight=true`, `compose_up=true`, `owned_names_ok=true`, `caddy_healthy=true`, `unpublished_private_services=true`, `document_ready=true`, Harbor backup/restore healthy, `api_healthy_after_restore=true`, `harbor_restored=true`, `harbor_stays_in_atlas_demo=true`, and `live_projects_unchanged=true`. Production proof passed with `preflight=true`, `compose_up=true`, `owned_names_ok=true`, `caddy_healthy=true`, `unpublished_private_services=true`, `changed_containers=[]`, `live_projects_unchanged=true`, and `removed_only_proof_volumes=true`. |
+| Provider boundary | No paid billing, public inference, live external delivery, or new Groq/Ollama evaluation was enabled. Budget remained `$0`. |
+| GitHub CI | Run [46263808935](https://github.com/Ibrahem-Ali-99/ATLAS/actions/runs/46263808935) for final commit `d5f67a52dc3a4f2fa0a61b8188f4f4b0bebfa9b2` completed successfully; all 7 jobs passed, including API, canonical web, browser, containers, dependency-audit, secrets, and retained legacy-web. |
+
+### Phase 5 findings and acceptance
+
+The product-facing defects found during qualification were the valid-JSON-
+`null` parsing defect and stale CRM task presentation after follow-up creation;
+both were corrected and covered. The remaining frontend lint warnings are low-
+severity hygiene debt. Backend Ruff and mypy remain release-quality blockers,
+and the carried Phase 2E.1 intelligence qualification remains incomplete for
+unrestricted inference. The unrelated `titan-kafka-exporter-1` restart loop was
+observed and left untouched.
+
+**Phase 5 product-experience acceptance: CONDITIONAL / NOT FULLY ACCEPTED.**
+All scoped functional browser, migration, deployment-proof, and security gates
+passed, but the repository is not fully qualified while the existing backend
+static-analysis failures and carried intelligence qualification blocker remain.
+Operational data, portfolio media, backups, credentials, and Harbor data were
+preserved. No public deployment or Phase 6 work was performed.

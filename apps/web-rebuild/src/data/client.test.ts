@@ -30,6 +30,16 @@ test("apiFetch builds JSON requests with CSRF and normalizes API errors", async 
   }
 });
 
+test("apiFetch accepts a valid JSON null payload", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response("null", { status: 200, headers: { "content-type": "application/json" } });
+  try {
+    await assert.doesNotReject(() => apiFetch<null>("/api/optional"));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("apiStream consumes token, phase, and done SSE events", async () => {
   const originalFetch = globalThis.fetch;
   const events: string[] = [];

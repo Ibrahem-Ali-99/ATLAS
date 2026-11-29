@@ -447,7 +447,7 @@ export function CRMWorkspace({
                 <section className="drawer-section">
                   <div className="drawer-section-title"><h3>Inquiry</h3><Badge tone="blue">{detail.status}</Badge></div>
                   <p className="detail-copy">{detail.detail}</p>
-                  <div className="inquiry-actions"><Button size="sm" onClick={() => { void createFollowUp(`Follow up: ${detail.name}`, detail.detail).then(() => onToast("Follow-up task created")).catch((error: unknown) => onToast(failureMessage(error))); }}><CalendarCheck size={14} /> Create follow-up</Button>{onOpenInbox && <Button size="sm" onClick={onOpenInbox}><Mail size={14} /> Open inbox</Button>}</div>
+                  <div className="inquiry-actions"><Button size="sm" onClick={() => { void createFollowUp(`Follow up: ${detail.name}`, detail.detail).then(() => refresh()).then(() => onToast("Follow-up task created")).catch((error: unknown) => onToast(failureMessage(error))); }}><CalendarCheck size={14} /> Create follow-up</Button>{onOpenInbox && <Button size="sm" onClick={onOpenInbox}><Mail size={14} /> Open inbox</Button>}</div>
                 </section>
               )}
               {section === "Opportunities" && (

@@ -37,7 +37,15 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
   }
 
   if (response.status === 204) return undefined as T;
-  const payload = (await response.json().catch(() => null)) as (T & ErrorEnvelope) | null;
+  const body = await response.text();
+  let payload: (T & ErrorEnvelope) | null = null;
+  if (body.trim()) {
+    try {
+      payload = JSON.parse(body) as (T & ErrorEnvelope);
+    } catch {
+      payload = null;
+    }
+  }
   if (!response.ok) {
     throw new ApiError(
       response.status,
@@ -45,10 +53,10 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
       payload?.error?.message ?? "Request failed",
     );
   }
-  if (payload === null) {
+  if (!body.trim()) {
     throw new ApiError(response.status, "invalid_response", "The API returned an unreadable response.");
   }
-  return payload;
+  return payload as T;
 }
 
 export async function apiStream<T>(
