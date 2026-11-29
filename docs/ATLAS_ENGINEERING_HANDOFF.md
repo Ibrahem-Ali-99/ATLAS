@@ -1,5 +1,10 @@
 # ATLAS engineering handoff
 
+> Historical handoff from 26 November 2026. For the current release candidate,
+> use [release-handoff.md](release-handoff.md), [release-candidate.md](release-candidate.md),
+> and [capability-matrix.md](capability-matrix.md). Historical counts and paths
+> below are preserved as evidence and are not current release instructions.
+
 Checkpoint date: 2026-11-26. The permanent development workspace is `D:\ATLAS` on `feature/atlas-product-completion`. The frozen baseline remains `f0596326a966c9f55be099b6f8f23b113111ded6`, tracking `origin/feature/atlas-product-completion`. Continue from this checkout. Do not open a second worktree or restart the product from the parent revision `4cdffa824878488cb6fe6e3457ec72b42b9a6132`. Environment files, `var/` databases and uploads, and regenerated demo screenshots remain local state on top of the checkpoint.
 
 ## Release candidate

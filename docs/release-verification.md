@@ -1,6 +1,6 @@
 # Release verification
 
-The automated command is `.\scripts\verify-release.ps1`. Run it from the repository root on `codex/atlas-phase1-foundation` only after `git status --porcelain` is empty. It refuses a dirty tree, uses disposable databases, writes the production builds to `.next-release-check`, and does not restart the API on port 8000 or the web app on port 3000. It does not send a message, create a charge, or create a tag.
+The automated command is `.\scripts\verify-release.ps1`. Run it from the repository root on `feature/atlas-product-readiness` only after `git status --porcelain` is empty. It refuses a dirty tree, uses disposable databases, writes the production builds to `.next-release-check`, and does not restart the API on port 8000 or the web app on port 3000. It does not send a message, create a charge, or create a tag.
 
 The steps below are what that command runs. The counts in [release-checklist.md](release-checklist.md) were accepted on a dirty working tree and are not a substitute for this command.
 
@@ -15,7 +15,7 @@ git check-ignore -v .env apps/web/.env.local infrastructure/staging/.env var
 git ls-files -- "*.env" ".env" ".env.*" "**/.env" "**/.env.local"
 ```
 
-The branch is `codex/atlas-phase1-foundation`. `.env`, either frontend's local env, the staging env, and `var/` must be ignored. `git ls-files` may list `.env.example`. It must not list a filled env file, a database, or an upload.
+The branch is `feature/atlas-product-readiness`. `.env`, either frontend's local env, the staging env, and `var/` must be ignored. `git ls-files` may list `.env.example`. It must not list a filled env file, a database, or an upload.
 
 ## 2. Check dependency locks
 
@@ -25,7 +25,7 @@ npm ci --ignore-scripts --dry-run --prefix apps/web
 npm ci --ignore-scripts --dry-run --prefix apps/web-rebuild
 ```
 
-Each command must exit 0. Do not refresh a lockfile unless a dependency declaration changed. The deployed client is `apps/web-rebuild`. `apps/web` remains in the check because its unit and browser suites still exercise the API.
+Each command must exit 0. Do not refresh a lockfile unless a dependency declaration changed. The deployed client and canonical release gate are `apps/web-rebuild`. `apps/web` remains a retained legacy implementation and is checked separately by its non-blocking CI job.
 
 ## 3. Check the migration head
 
@@ -33,7 +33,7 @@ Each command must exit 0. Do not refresh a lockfile unless a dependency declarat
 uv run --directory apps/api alembic heads
 ```
 
-The command must print one line ending in `(head)`. The current head is `20261127_0057`. The API suite then upgrades `atlas_test` and upgrades, downgrades, and re-upgrades `atlas_migration_test`. The browser setup upgrades a new `atlas_e2e_*` database to the same head and drops it afterward.
+The command must print one line ending in `(head)`. The current code head is `20261129_0059`; the operational database remains intentionally at `20261126_0055` until an owner-approved migration window. The API suite then upgrades `atlas_test` and upgrades, downgrades, and re-upgrades `atlas_migration_test`. The browser setup upgrades a new `atlas_e2e_*` database to the same head and drops it afterward.
 
 ## 4. Run the API suite
 
@@ -49,18 +49,11 @@ Pytest refuses to truncate any database other than `atlas_test`. The live Groq a
 Use a dist directory other than `.next` and `.next-e2e-phase2d` so a running dev server is left in place.
 
 ```powershell
-npm run test:unit --prefix apps/web
-Push-Location apps/web
-npx tsc --noEmit
-Pop-Location
 Push-Location apps/web-rebuild
+npm run test:unit
+npm run lint
 npx tsc --noEmit
 Pop-Location
-$env:NEXT_DIST_DIR = ".next-release-check"
-Push-Location apps/web
-npx next build
-Pop-Location
-Remove-Item Env:NEXT_DIST_DIR
 $env:NEXT_DIST_DIR = ".next-release-check"
 Push-Location apps/web-rebuild
 npx next build
@@ -70,7 +63,7 @@ Remove-Item Env:NEXT_DIST_DIR
 
 `npx --prefix` on this npm does not pass the compiler arguments through, so each command runs inside its package directory. The dist directory stays `.next-release-check`, not the directory a dev server is using.
 
-`npm run test:unit` covers API base URLs, billing errors, document origins, and the public catalog. TypeScript must pass with no errors for both clients. Each production build must finish, including its own type check and static page generation. The release browser suite is `apps/web-rebuild`. The older client in `apps/web` is not the image this deployment builds.
+The canonical `apps/web-rebuild` unit suite covers the data client, session handling, and resource contracts. TypeScript and the production build must pass for the canonical client. The retained `apps/web` package is not the image this deployment builds and is not a mandatory release gate.
 
 ## 6. Run the replacement browser suite
 

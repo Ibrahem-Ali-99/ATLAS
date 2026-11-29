@@ -727,3 +727,67 @@ are green, and the bounded private free-tier path is available at `$0`.
 Unrestricted intelligence acceptance remains blocked: the retained Phase 2E.1
 held-out run is partial and below its registered quality basis, and the fresh
 retrieval probe still has two answerable misses. No Phase 6 work was started.
+
+## Phase 6 — Final release preparation and project closure
+
+Qualification date: 29 November 2026. Starting commit:
+`d8825bf1f565db95c01480982ac361c341c2782e`. The release candidate is
+`atlas-rc-2026.11.29` on `feature/atlas-product-readiness`; the canonical
+frontend is `apps/web-rebuild`. This section is the current closure record;
+earlier phase sections are historical and remain unchanged.
+
+### Release profiles
+
+- **Local portfolio demonstration — Accepted.** Fictional workspace data,
+  representative CRM, knowledge, workflow, approval, analytics, and restricted
+  Assistant behavior are locally demonstrated.
+- **Restricted hosted deployment — Conditional.** Compose, private networking,
+  secure-cookie configuration, resource limits, backup/recovery, and migration
+  procedures are prepared and proven on disposable resources. Host, secrets,
+  TLS, backup destination, and owner-approved maintenance remain prerequisites.
+- **Unrestricted intelligent SaaS — Not accepted.** The registered intelligence
+  thresholds and adversarial connected qualification remain incomplete.
+
+### Changes made
+
+- Reconciled active README, engineering, production, and release-verification
+  instructions with the feature branch, current Alembic head, and canonical
+  `apps/web-rebuild` gate.
+- Added the authoritative [capability matrix](capability-matrix.md),
+  [release candidate](release-candidate.md), and [release handoff](release-handoff.md).
+- Preserved `apps/web`, portfolio media, backups, credentials, operational data,
+  Harbor data, historical evaluation artifacts, and unrelated Docker projects.
+- No Assistant/RAG algorithm, frontend design, operational database, staging
+  database, Harbor database, external provider, paid billing, or public
+  deployment was changed.
+
+### Final evidence
+
+| Gate | Result |
+| --- | --- |
+| Backend regression | `380 passed, 3 skipped, 0 failed` |
+| Migration and health contracts | `4 passed`; code head `20261129_0059`; operational DB preserved at `20261126_0055` |
+| Migration/backup rehearsal | Disposable drill passed: upgrade, downgrade to `20261128_0058`, re-upgrade, encrypted dump/restore, upload hash preservation, and cleanup |
+| Canonical frontend | Unit `6 passed`; lint `0 errors, 0 warnings`; typecheck and production build passed |
+| Canonical browser | `15 passed, 0 failed, 0 skipped` |
+| Configuration/deployment proofs | Development, staging, production, and portfolio contracts passed; isolated production and portfolio proofs passed |
+| Security | Configured security regression passed; npm audits reported 0 vulnerabilities; pip-audit reported no known vulnerabilities; CI gitleaks passed |
+| Provider accounting | One bounded Groq preflight and one fictional smoke request; paid billing and public inference remained disabled |
+
+### Intelligence limitations
+
+Phase 2E.1 remains incomplete: 200 attempted cases, 100 provider-blocked,
+factual accuracy `0.0483`, citation precision `0`, citation coverage `0`, and
+no dedicated adversarial slice. The fresh Phase 5.1 retrieval proof reported
+Recall@5 `0.75` against the registered `0.90` target, with five of seven
+answerable questions selecting expected evidence and retrieval p50/p95 of
+`34.73/37.28 ms`. These results are preserved, not reinterpreted as acceptance.
+
+### Closure verdict
+
+Core software engineering and the local portfolio demonstration are **Accepted**
+within demonstrated scope. Restricted hosted deployment preparation is
+**Conditional**. Unrestricted intelligence is **Not accepted**. Live external
+business operations and actual public deployment are **Not authorized**. An
+operational migration is **Conditional/owner-controlled** and has not been run.
+No further implementation phase was started.

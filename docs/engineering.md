@@ -6,7 +6,7 @@ Numbers below are from commands run on this workstation. They are not a hosted l
 
 `.\scripts\check.ps1` runs Ruff, format, mypy, pytest, ESLint, the Next.js production build, TypeScript, and gitleaks. On 22 Nov 2026 that script reported 90 pytest tests passed, mypy clean for 94 files, and gitleaks with no leaks. The browser test is not part of that script. An earlier `npm run e2e` run passed in 17.8 seconds and was not repeated in this pass.
 
-`npm run e2e` in `apps/web-rebuild` is the canonical browser test. It uses database `atlas_e2e`, ports 8011 and 3011, and deterministic providers. It does not call a paid model. The normal browser environment is separate: 127.0.0.1:3000 → 127.0.0.1:8000 → PostgreSQL host port 5434. The retained `apps/web` suite is legacy coverage and is not a release gate.
+`npm run e2e` in `apps/web-rebuild` is the canonical browser test. It uses a disposable `atlas_e2e_*` database and deterministic providers. It does not call a paid model. The normal browser environment is separate: 127.0.0.1:3000 → 127.0.0.1:8000 → PostgreSQL host port 5434. The retained `apps/web` suite is legacy coverage and is not a release gate. The current release head is `20261129_0059`; the operational database remains deliberately preserved at `20261126_0055` until an owner-approved migration window.
 
 GitHub Actions contains jobs for the API, the web build, the browser test, the container builds, and gitleaks. A green local run is not a green GitHub run.
 

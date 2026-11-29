@@ -194,7 +194,7 @@ These checks did not restart the development or staging containers.
 
 - Production Compose config renders with the example env file.
 - The example env file is rejected by preflight, and the failure text does not contain the placeholder.
-- `migrate.py --check` reported head `20261126_0055`, 55 revisions, and manual downgrade `20261123_0015`.
+- `migrate.py --check` reports code head `20261129_0059`; the operational database remains preserved at `20261126_0055`. The migration chain has one head, and `20261123_0015` remains a manual-downgrade revision.
 - `drill_restore.py` started the production Postgres service with no host port, rolled the schema back one revision and forward again, encrypted a logical dump plus an upload, destroyed those volumes, restored them, and matched the row, the revision, and the upload SHA-256. The running `atlas` and `atlas-staging` containers kept the same ids and start times.
 - The API image build dropped from 275008082 bytes to 182834263 bytes by leaving the installer in the build stage. The process is one uvicorn worker and the image has a `/api/v1/ready` health check.
 - The web image context fell from about 1.5 GB of local `.next*` caches to 14 MB. The built image is 80700563 bytes, runs as user `atlas`, and has a `/login` health check. `NEXT_PUBLIC_API_URL=same-origin`.

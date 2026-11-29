@@ -21,8 +21,8 @@ function Invoke-ReleaseStep {
 
 $branch = git rev-parse --abbrev-ref HEAD
 if ($LASTEXITCODE -ne 0) { throw "git rev-parse failed" }
-if ($branch -ne "codex/atlas-phase1-foundation") {
-  throw "Release verification runs on codex/atlas-phase1-foundation. Current branch: $branch"
+if ($branch -ne "feature/atlas-product-readiness") {
+  throw "Release verification runs on feature/atlas-product-readiness. Current branch: $branch"
 }
 
 $dirty = git status --porcelain
@@ -53,7 +53,7 @@ Invoke-ReleaseStep "lockfiles" {
   npm ci --ignore-scripts --dry-run --prefix apps/web-rebuild
 }
 
-$headOutput = @(uv run --directory apps/api alembic heads 2>&1)
+$headOutput = @(uv run --directory apps/api --frozen alembic heads 2>&1)
 if ($LASTEXITCODE -ne 0) { throw "alembic heads exited with $LASTEXITCODE" }
 $headLines = @($headOutput | Where-Object { "$_" -match '\(head\)' })
 if ($headLines.Count -ne 1) {
@@ -63,35 +63,18 @@ Write-Output "release_alembic_head=$($headLines[0])"
 
 Remove-Item Env:ATLAS_LIVE_PROVIDERS -ErrorAction SilentlyContinue
 Invoke-ReleaseStep "api" {
-  uv run --directory apps/api pytest --tb=line
+  uv run --directory apps/api --frozen pytest --tb=line
 }
 
 Invoke-ReleaseStep "web-unit" {
-  npm run test:unit --prefix apps/web
-}
-Invoke-ReleaseStep "web-rebuild-unit" {
   npm run test:unit --prefix apps/web-rebuild
 }
 Invoke-ReleaseStep "web-rebuild-lint" {
   npm run lint --prefix apps/web-rebuild
 }
-Invoke-ReleaseStep "web-typecheck" {
-  Push-Location apps/web
-  try { npx tsc --noEmit } finally { Pop-Location }
-}
 Invoke-ReleaseStep "web-rebuild-typecheck" {
   Push-Location apps/web-rebuild
   try { npx tsc --noEmit } finally { Pop-Location }
-}
-
-$env:NEXT_DIST_DIR = ".next-release-check"
-try {
-  Invoke-ReleaseStep "web-build" {
-    Push-Location apps/web
-    try { npx next build } finally { Pop-Location }
-  }
-} finally {
-  Remove-Item Env:NEXT_DIST_DIR -ErrorAction SilentlyContinue
 }
 
 $env:NEXT_DIST_DIR = ".next-release-check"

@@ -1,5 +1,10 @@
 # Release checklist
 
+> Historical product-regression record from 26 November 2026. The current
+> release-preparation gate is [release-candidate.md](release-candidate.md) and
+> the reproducible procedure is [release-verification.md](release-verification.md)
+> on `feature/atlas-product-readiness`. Counts below remain historical evidence.
+
 The public portfolio gate is [portfolio-release-checklist.md](portfolio-release-checklist.md). This file remains the product regression record.
 
 Prepared 26 November 2026 on `feature/atlas-product-completion`. The accepted regression predates the Harbor demo commits `3bc9684`, `e77d5a1`, and `bb7d10a`. This checklist does not create a tag. Deployment configuration may still be uncommitted and is not certified here.

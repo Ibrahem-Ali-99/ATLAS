@@ -6,7 +6,7 @@ A salesperson receives an inquiry. ATLAS keeps the company, the documents, and t
 
 The implementation is one Next.js app and one FastAPI process, with PostgreSQL and pgvector. It is a portfolio system with a local demo, not a hosted production service. Live model calls and Langfuse export stay off until keys are configured. See `docs/deployment.md` for hosting, `docs/architecture.md` for the data flow, and `docs/demo.md` for the walkthrough.
 
-[Engineering handoff](docs/ATLAS_ENGINEERING_HANDOFF.md) · [Product readiness](docs/product-readiness.md) · [Product backlog](docs/product-completion-backlog.md) · [Provider activation](docs/provider-activation.md)
+[Release candidate](docs/release-candidate.md) · [Release handoff](docs/release-handoff.md) · [Capability matrix](docs/capability-matrix.md) · [Engineering handoff](docs/ATLAS_ENGINEERING_HANDOFF.md) · [Product readiness](docs/product-readiness.md) · [Product backlog](docs/product-completion-backlog.md) · [Provider activation](docs/provider-activation.md)
 
 ## Stack
 
@@ -92,16 +92,17 @@ uv run mypy
 uv run pytest
 ```
 
-Frontend checks, from `apps\web`. `next build` must run before `tsc` on a clean checkout because Next generates `next-env.d.ts` and `.next/types`.
+Canonical frontend checks, from `apps\web-rebuild`. `next build` must run before `tsc` on a clean checkout because Next generates `next-env.d.ts` and `.next/types`.
 
 ```powershell
-npm run lint
-npm run build
-npm run typecheck
-npm run e2e
+npm run test:unit --prefix apps\web-rebuild
+npm run lint --prefix apps\web-rebuild
+npm run build --prefix apps\web-rebuild
+npm run typecheck --prefix apps\web-rebuild
+npm run e2e --prefix apps\web-rebuild
 ```
 
-`npm run e2e` starts an API on port 8010 against the `atlas_e2e` database and the web dev server on port 3010. It does not call a paid model.
+The canonical Playwright suite starts an isolated API/database and does not call a paid model. The retained `apps\web` package has its own historical unit, lint, typecheck, build, and browser commands; CI keeps that coverage in a non-blocking job, but it is not the deployment client or the canonical release gate.
 
 ## Demonstration
 

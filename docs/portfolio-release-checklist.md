@@ -1,5 +1,10 @@
 # Portfolio release checklist
 
+> Current local status: portfolio qualification is accepted for fictional,
+> restricted demonstration only. No host, domain, public inference, paid
+> service, or publication is authorized. See [release-candidate.md](release-candidate.md)
+> and [release-handoff.md](release-handoff.md) for the closure record.
+
 Prepared 27 November 2026. This is the gate for the public Upwork site. It does not purchase a host, a domain, or a paid model. It does not publish the site. Personal acceptance comes before either of those.
 
 The procedure is [portfolio-deployment.md](portfolio-deployment.md). The private provider demonstration stays on [harbor-demonstration.md](harbor-demonstration.md) and is not this stack.

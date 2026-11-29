@@ -101,3 +101,40 @@ The Windows working tree passed the full local acceptance run against a fresh Po
 Evidence is under `var/native-acceptance-9cff1e4c8f8d4585aa74ae7dee5c0e97/`. It contains the API and browser logs, 28 viewport captures, build output, populated database and upload restore evidence, and `candidate-source.sha256`. The manifest SHA-256 is `f0aa97e31f5af46974cccef2c4db177601a4e4991583af5bd2a43288c1836dc8`. The checkout base revision is `4cdffa824878488cb6fe6e3457ec72b42b9a6132`.
 
 The interface uses system fonts to avoid a runtime dependency on an external font host. The verification runner used deterministic provider implementations and a local SMTP sink.
+
+## Phase 6 closure backlog
+
+This is a finite owner backlog, not a new implementation phase.
+
+### Release-blocking for unrestricted intelligence
+
+1. Reconcile the Phase 2E.1 held-out factual and citation discrepancy with a
+   pre-registered, independently reviewed evaluation.
+2. Raise fresh retrieval Recall@5 from `0.75` to the registered `0.90` target
+   and requalify citation precision/coverage.
+3. Qualify model-driven intent, tool, entity, and approved-task reliability.
+4. Establish and complete the connected adversarial security slice.
+
+### Release-blocking for real external operations
+
+1. Obtain explicit provider authorization and current provider configuration.
+2. Qualify each connected integration against disposable or approved test
+   accounts, including delivery, callback, recovery, and disconnect behavior.
+3. Obtain independent review where the owner requires it; this repository does
+   not claim a penetration test or security certification.
+
+### Deployment prerequisites
+
+1. Owner approval for merge and deployment, host/domain decision, and production
+   secrets stored outside the repository.
+2. Off-host operational backup and a scheduled maintenance window.
+3. Controlled migration from operational revision `20261126_0055` through code
+   head `20261129_0059`, with TLS, network, readiness, and rollback validation.
+
+### Non-blocking technical debt
+
+- Broad auxiliary Ruff and mypy findings outside the configured CI scope.
+- Migration-style findings and future migration ergonomics.
+- Decision on retirement timing for the retained `apps/web` client.
+- GitHub Actions Node.js 20 deprecation annotations.
+- Larger-scale performance and capacity qualification.

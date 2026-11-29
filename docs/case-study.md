@@ -1,5 +1,16 @@
 # Case study
 
+## Current release qualification
+
+This case study describes the implemented modular monolith and its demonstrated
+local behavior. The canonical client is `apps/web-rebuild`; `apps/web` is a
+retained legacy client. The current code migration head is `20261129_0059`,
+while the operational database used during qualification remains at
+`20261126_0055`. Intelligence thresholds, unrestricted public inference, live
+external operations, and enterprise certification are not claimed. See the
+[capability matrix](capability-matrix.md) and [release candidate](release-candidate.md)
+for current evidence and limitations.
+
 Harbor & Co. is fictional. The operational problem is not. A team keeps inquiries in a mailbox, company facts in a shared drive, and follow-up in a CRM that people update differently. A draft is useful when it is tied to the right customer and when a person still chooses what gets written, booked, or changed.
 
 The public page for this write-up is `/case-study`.
