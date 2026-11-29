@@ -974,8 +974,14 @@ fixture in `infrastructure/portfolio/test_portfolio_preflight.py`. The
 environment has no `pip-audit` or `gitleaks` executable, so those checks are
 recorded as unavailable rather than represented as passes.
 
-The complete Playwright browser phase was attempted but blocked before tests:
+The complete local Playwright browser phase was attempted but blocked before tests:
 the harness encountered stale local Next server ownership and then timed out
 preparing its generated database; direct isolated E2E database preparation
 completed successfully through migration `20261129_0062`. No browser result is
-claimed. GitHub CI and push status are added after the final commit.
+claimed locally. GitHub Actions run [46320304523](https://github.com/Ibrahem-Ali-99/ATLAS/actions/runs/46320304523)
+for commit `20182d20edda4f55db99bfe5e23c65cedb50c916` completed successfully.
+All seven jobs passed: API `593 passed, 4 skipped`, the database-free
+evaluation contract `10 passed`, canonical browser `17 passed`, web,
+containers, dependency audit, secrets, and retained legacy-web. The legacy
+job remains non-blocking by its existing CI policy; it was not deleted or
+changed by Stage 2.2.
