@@ -112,7 +112,7 @@ class LeadOut(BaseModel):
     organization_id: uuid.UUID
     company_id: uuid.UUID | None
     contact_id: uuid.UUID | None
-    owner_user_id: uuid.UUID
+    owner_user_id: uuid.UUID | None
     title: str
     status: LeadStatus
     source: str | None

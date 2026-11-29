@@ -1,0 +1,172 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { AlertTriangle, Bot, Check, ClipboardCheck, FileSearch, Lightbulb, RefreshCw, X } from "lucide-react";
+import {
+  failureMessage,
+  investigateInsight,
+  loadInsights,
+  prepareInsightProposal,
+  refreshInsights,
+  transitionInsight,
+  type IntelligenceInsight,
+  type InsightProposal,
+} from "@/data/resources";
+import { Badge, Button } from "@/presentation/components";
+
+type Filter = "all" | "sales" | "customer" | "operations";
+
+function tone(severity: IntelligenceInsight["severity"]): "neutral" | "blue" | "green" | "amber" | "red" {
+  if (severity === "critical" || severity === "high") return "red";
+  if (severity === "medium") return "amber";
+  return "blue";
+}
+
+function readable(value: string): string {
+  return value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
+export function IntelligenceWorkspace({
+  onToast,
+  onOpenAssistant,
+}: {
+  onToast: (message: string) => void;
+  onOpenAssistant: (prompt: string) => void;
+}) {
+  const [items, setItems] = useState<IntelligenceInsight[]>([]);
+  const [filter, setFilter] = useState<Filter>("all");
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState("");
+  const [selected, setSelected] = useState<IntelligenceInsight | null>(null);
+  const [proposal, setProposal] = useState<InsightProposal | null>(null);
+  const [working, setWorking] = useState("");
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const result = await loadInsights({ state: "active", category: filter });
+      setItems(result.items);
+      setError("");
+    } catch (caught) {
+      setError(failureMessage(caught));
+    } finally {
+      setLoading(false);
+    }
+  }, [filter]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const highPriority = useMemo(() => items.filter((item) => item.severity === "high" || item.severity === "critical").length, [items]);
+
+  async function refresh() {
+    setRefreshing(true);
+    try {
+      const result = await refreshInsights();
+      onToast(`Detection completed: ${result.created_insights} new, ${result.updated_insights} refreshed`);
+      await load();
+    } catch (caught) {
+      setError(failureMessage(caught));
+    } finally {
+      setRefreshing(false);
+    }
+  }
+
+  async function transition(id: string, action: "acknowledge" | "dismiss") {
+    setWorking(id);
+    try {
+      await transitionInsight(id, action);
+      onToast(action === "acknowledge" ? "Insight acknowledged" : "Insight dismissed");
+      setSelected(null);
+      await load();
+    } catch (caught) {
+      setError(failureMessage(caught));
+    } finally {
+      setWorking("");
+    }
+  }
+
+  async function investigate(item: IntelligenceInsight) {
+    setWorking(item.id);
+    try {
+      const result = await investigateInsight(item.id);
+      onOpenAssistant(result.question);
+      onToast("Investigation context opened in Assistant");
+    } catch (caught) {
+      setError(failureMessage(caught));
+    } finally {
+      setWorking("");
+    }
+  }
+
+  async function prepare(item: IntelligenceInsight) {
+    setWorking(item.id);
+    try {
+      setProposal(await prepareInsightProposal(item.id));
+    } catch (caught) {
+      setError(failureMessage(caught));
+    } finally {
+      setWorking("");
+    }
+  }
+
+  return (
+    <main className="intelligence-main">
+      <div className="module-heading">
+        <div>
+          <div className="eyebrow"><span className="live-dot" /> Proactive business intelligence</div>
+          <h1>Intelligence Center</h1>
+          <p>Evidence-backed conditions that need a person’s attention. No external action runs from this screen.</p>
+        </div>
+        <div className="page-actions">
+          <Button variant="secondary" disabled={refreshing} onClick={() => void refresh()}><RefreshCw size={15} /> {refreshing ? "Scanning…" : "Refresh detection"}</Button>
+        </div>
+      </div>
+      <section className="metric-grid" aria-label="Intelligence summary">
+        <div className="metric-card"><span className="metric-icon"><Lightbulb size={16} /></span><span className="metric-copy"><span className="metric-label">Active insights</span><strong>{items.length}</strong><span className="metric-meta">Current workspace conditions</span></span></div>
+        <div className="metric-card"><span className="metric-icon"><AlertTriangle size={16} /></span><span className="metric-copy"><span className="metric-label">High priority</span><strong>{highPriority}</strong><span className="metric-meta">High or critical severity</span></span></div>
+        <div className="metric-card"><span className="metric-icon"><ClipboardCheck size={16} /></span><span className="metric-copy"><span className="metric-label">Detectors</span><strong>8</strong><span className="metric-meta">Deterministic registry</span></span></div>
+      </section>
+      <section className="panel intelligence-panel" aria-labelledby="insight-list-heading">
+        <div className="panel-header">
+          <div><h2 id="insight-list-heading">What needs attention</h2><p>Each item links to the stored records and detector that produced it.</p></div>
+          <div className="intelligence-filters" role="group" aria-label="Filter insights">
+            {(["all", "sales", "customer", "operations"] as Filter[]).map((value) => <button key={value} className={filter === value ? "active" : ""} onClick={() => setFilter(value)}>{readable(value)}</button>)}
+          </div>
+        </div>
+        {error ? <div className="state-banner error" role="alert"><AlertTriangle size={16} /> {error}</div> : null}
+        {loading ? <div className="module-loading" role="status"><RefreshCw size={18} /> Loading insights…</div> : null}
+        {!loading && !items.length ? <div className="module-empty"><Check size={26} /><strong>No active conditions</strong><p>Detection found no active insight in this category.</p></div> : null}
+        {!loading && items.length ? <div className="intelligence-list">{items.map((item) => (
+          <article className="intelligence-card" key={item.id}>
+            <div className="intelligence-card-top"><Badge tone={tone(item.severity)}>{item.severity}</Badge><Badge>{readable(item.category)}</Badge><span>{readable(item.detector_id)}</span></div>
+            <button className="intelligence-card-button" onClick={() => setSelected(item)}><strong>{item.title}</strong><p>{item.description}</p></button>
+            <div className="intelligence-card-footer"><span>{item.evidence.length} evidence record{item.evidence.length === 1 ? "" : "s"} · observed {new Date(item.last_observed_at).toLocaleString()}</span><div><Button size="sm" onClick={() => void investigate(item)} disabled={working === item.id}><Bot size={13} /> Investigate</Button>{item.proposal_type ? <Button size="sm" variant="primary" onClick={() => void prepare(item)} disabled={working === item.id}>Prepare draft</Button> : null}</div></div>
+          </article>
+        ))}</div> : null}
+      </section>
+      {selected ? <>
+        <button className="drawer-backdrop" aria-label="Close insight details" onClick={() => setSelected(null)} />
+        <aside className="drawer" aria-label="Insight details">
+          <div className="drawer-header"><div><h2>{selected.title}</h2><p>{readable(selected.detector_id)} · version {selected.detector_version}</p></div><Button variant="ghost" size="icon" aria-label="Close insight details" onClick={() => setSelected(null)}><X size={17} /></Button></div>
+          <div className="drawer-content"><div className="detail-status"><span><Badge tone={tone(selected.severity)}>{selected.severity}</Badge> <Badge>{selected.lifecycle_state}</Badge></span><span>{selected.currency || "No currency"}</span></div><p className="detail-copy">{selected.description}</p><section className="drawer-section"><h3>Evidence</h3>{selected.evidence.map((entry) => <div className="detail-card" key={`${entry.record_type}-${entry.record_id}`}><FileSearch size={15} /><span><strong>{readable(entry.record_type)}</strong><small>{entry.record_id}</small></span></div>)}</section><section className="drawer-section"><h3>Suggested investigation</h3><p className="detail-copy">{selected.suggested_investigation}</p></section><section className="drawer-section"><h3>Recorded metrics</h3><dl className="intelligence-metrics">{Object.entries(selected.metrics).map(([key, value]) => <div key={key}><dt>{readable(key)}</dt><dd>{String(value)}</dd></div>)}</dl></section></div>
+          <div className="drawer-footer"><Button onClick={() => void transition(selected.id, "dismiss")} disabled={working === selected.id}>Dismiss</Button><Button onClick={() => void transition(selected.id, "acknowledge")} disabled={working === selected.id}>Acknowledge</Button>{selected.proposal_type ? <Button variant="primary" onClick={() => void prepare(selected)} disabled={working === selected.id}>Prepare draft</Button> : null}</div>
+        </aside>
+      </> : null}
+      {proposal ? <>
+        <button className="drawer-backdrop" aria-label="Close proposal" onClick={() => setProposal(null)} />
+        <aside className="drawer" aria-label="Proposed action"><div className="drawer-header"><div><h2>Review action draft</h2><p>No workspace mutation has been performed.</p></div><Button variant="ghost" size="icon" aria-label="Close proposal" onClick={() => setProposal(null)}><X size={17} /></Button></div><div className="drawer-content"><div className="permission-state"><ClipboardCheck size={17} /><span><strong>Approval-controlled proposal</strong><small>Review the exact payload before any future execution.</small></span></div><h3>{proposal.title || "No supported action"}</h3><p className="detail-copy">{proposal.summary}</p><pre className="correlation-card">{JSON.stringify(proposal.payload, null, 2)}</pre></div><div className="drawer-footer"><Button variant="secondary" onClick={() => setProposal(null)}>Close</Button></div></aside>
+      </> : null}
+    </main>
+  );
+}
+
+export function IntelligenceSummary({ onOpen }: { onOpen: () => void }) {
+  const [items, setItems] = useState<IntelligenceInsight[]>([]);
+  useEffect(() => {
+    loadInsights({ state: "active" }).then((result) => setItems(result.items.slice(0, 3))).catch(() => setItems([]));
+  }, []);
+  return <section className="panel intelligence-summary" aria-labelledby="intelligence-summary-heading"><div className="panel-header"><div><h2 id="intelligence-summary-heading">Intelligence Center</h2><p>{items.length ? `${items.length} priority condition${items.length === 1 ? "" : "s"} found` : "No active conditions found"}</p></div><Button size="sm" onClick={onOpen}>Open center</Button></div>{items.length ? <div className="intelligence-summary-list">{items.map((item) => <button key={item.id} onClick={onOpen}><Badge tone={tone(item.severity)}>{item.severity}</Badge><span><strong>{item.title}</strong><small>{readable(item.detector_id)}</small></span></button>)}</div> : <div className="module-empty compact"><Check size={20} /><span>Detection is quiet for this workspace.</span></div>}</section>;
+}

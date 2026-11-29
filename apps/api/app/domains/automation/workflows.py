@@ -490,6 +490,8 @@ def _execute_local_actions(db: Session, run: WorkflowRun) -> bool:
             if simulated:
                 steps.append({"type": "prepare_follow_up", "status": "simulated"})
                 continue
+            if lead.owner_user_id is None:
+                return fail("workflow_lead_unassigned")
             if approval_id is None:
                 try:
                     draft = get_chat_client(db, run.organization_id).complete(

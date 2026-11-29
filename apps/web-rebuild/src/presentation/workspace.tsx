@@ -23,6 +23,7 @@ import {
   Filter,
   Inbox,
   LayoutDashboard,
+  Lightbulb,
   ListFilter,
   LoaderCircle,
   Megaphone,
@@ -55,6 +56,7 @@ import { CampaignsWorkspace } from "@/presentation/campaigns";
 import { CRMWorkspace, type CRMSection } from "@/presentation/crm";
 import { InboxWorkspace } from "@/presentation/inbox";
 import { IntegrationsWorkspace } from "@/presentation/integrations";
+import { IntelligenceSummary, IntelligenceWorkspace } from "@/presentation/intelligence";
 import { KnowledgeWorkspace } from "@/presentation/knowledge";
 import { MonitoringWorkspace } from "@/presentation/monitoring";
 import { SettingsWorkspace } from "@/presentation/settings";
@@ -62,6 +64,7 @@ import { WorkflowsWorkspace } from "@/presentation/workflows";
 
 const navigation = [
   { label: "Overview", icon: LayoutDashboard },
+  { label: "Intelligence", icon: Lightbulb },
   { label: "CRM", icon: Users },
   { label: "Inbox", icon: Inbox, count: "inbox" as const },
   { label: "Assistant", icon: Bot },
@@ -172,6 +175,7 @@ function Shell({
   const [inboxFocus, setInboxFocus] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [assistantPrompt, setAssistantPrompt] = useState("");
   const firstName = session.user.full_name.split(" ")[0] || session.user.full_name;
   const membership = session.memberships.find((item) => item.organization_id === organizationId);
   bindWorkspace({ organizationId, organizationName, userName: session.user.full_name, email: session.user.email, slug: membership?.organization_slug });
@@ -315,10 +319,11 @@ function Shell({
             </div>
           </div>
         </header>
-        {activeNav === "Overview" ? <Overview organizationId={organizationId} organizationName={organizationName} firstName={firstName} onApproved={() => void loadNavCounts(organizationId).then(setCounts)} onOpenSetup={(section, crm) => { if (crm) openCrm(crm, ""); else navigate(section); }} /> : null}
+        {activeNav === "Overview" ? <Overview organizationId={organizationId} organizationName={organizationName} firstName={firstName} onApproved={() => void loadNavCounts(organizationId).then(setCounts)} onOpenSetup={(section, crm) => { if (crm) openCrm(crm, ""); else navigate(section); }} onOpenIntelligence={() => navigate("Intelligence")} /> : null}
+        {activeNav === "Intelligence" ? <IntelligenceWorkspace onToast={setToast} onOpenAssistant={(prompt) => { setAssistantPrompt(prompt); navigate("Assistant"); }} /> : null}
         {activeNav === "CRM" ? <CRMWorkspace section={crmSection} onSectionChange={setCrmSection} onToast={setToast} focusQuery={crmFocus} onOpenInbox={() => navigate("Inbox")} /> : null}
         {activeNav === "Inbox" ? <InboxWorkspace onToast={setToast} onOpenCrm={openCrm} focusQuery={inboxFocus} /> : null}
-        {activeNav === "Assistant" ? <AssistantWorkspace onToast={setToast} /> : null}
+        {activeNav === "Assistant" ? <AssistantWorkspace onToast={setToast} initialPrompt={assistantPrompt} /> : null}
         {activeNav === "Knowledge" ? <KnowledgeWorkspace onToast={setToast} /> : null}
         {activeNav === "Approvals" ? <ApprovalsWorkspace onToast={setToast} onOpenCrm={(query) => openCrm("Companies", query)} /> : null}
         {activeNav === "Workflows" ? <WorkflowsWorkspace onToast={setToast} /> : null}
@@ -393,12 +398,14 @@ function Overview({
   firstName,
   onApproved,
   onOpenSetup,
+  onOpenIntelligence,
 }: {
   organizationId: string;
   organizationName: string;
   firstName: string;
   onApproved: () => void;
   onOpenSetup: (section: string, crm?: CRMSection) => void;
+  onOpenIntelligence: () => void;
 }) {
   const [period, setPeriod] = useState("30d");
   const [data, setData] = useState<OverviewSnapshot | null>(null);
@@ -521,6 +528,7 @@ function Overview({
           <MetricCard label="Pending approvals" value={String(data.pendingApprovals)} meta="Needs review" icon={BadgeCheck} onClick={() => setDrilldown("Pending approvals")} />
         </section>
         <SetupChecklist onOpen={onOpenSetup} />
+        <IntelligenceSummary onOpen={onOpenIntelligence} />
         <div className="overview-grid">
           <section className="panel pipeline-panel">
             <div className="panel-header">

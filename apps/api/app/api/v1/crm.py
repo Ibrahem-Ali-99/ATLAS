@@ -551,9 +551,10 @@ def list_leads(
 
 @router.post("/leads", response_model=LeadOut, status_code=201)
 def create_lead(body: LeadCreate, member: CsrfMember, db: DbSession) -> LeadOut:
-    lead = service.create_lead(
-        db, member.organization.id, member.user.id, body.model_dump(), commit=False
-    )
+    values = body.model_dump()
+    if "owner_user_id" not in body.model_fields_set:
+        values.pop("owner_user_id", None)
+    lead = service.create_lead(db, member.organization.id, member.user.id, values, commit=False)
     from app.domains.automation.workflows import dispatch_pending, stage_lead_created
 
     stage_lead_created(db, member.organization.id, lead.id, None)

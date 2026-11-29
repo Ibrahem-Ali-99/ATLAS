@@ -40,6 +40,9 @@ def clean_tables() -> None:
         connection.execute(
             text(
                 "TRUNCATE TABLE assistant_proposals, message_sources, messages, conversations, "
+                "intelligence_insight_events, intelligence_insights, "
+                "intelligence_detector_configs, "
+                "intelligence_detection_runs, "
                 "chunks, documents, worker_heartbeats, public_inference_spend, "
                 "public_inference_control, "
                 "ingestion_jobs, "

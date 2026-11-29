@@ -359,10 +359,12 @@ def create_lead(
     *,
     commit: bool = True,
 ) -> Lead:
-    owner_id = values.get("owner_user_id") or actor_user_id
-    if not isinstance(owner_id, uuid.UUID):
+    owner_provided = "owner_user_id" in values
+    owner_id = values.get("owner_user_id") if owner_provided else actor_user_id
+    if owner_id is not None and not isinstance(owner_id, uuid.UUID):
         raise AppError(422, "invalid_owner", "Owner must belong to this organization")
-    _owner(db, organization_id, owner_id)
+    if isinstance(owner_id, uuid.UUID):
+        _owner(db, organization_id, owner_id)
     company_id = values.get("company_id")
     contact_id = values.get("contact_id")
     if isinstance(company_id, uuid.UUID):
@@ -435,6 +437,8 @@ def convert_lead(
         .where(PipelineStage.organization_id == organization_id, PipelineStage.active.is_(True))
         .order_by(PipelineStage.position.asc())
     )
+    if lead.owner_user_id is None:
+        raise AppError(409, "lead_unassigned", "Assign the lead before converting it")
     row = Opportunity(
         organization_id=organization_id,
         title=lead.title,

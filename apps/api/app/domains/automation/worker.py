@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import threading
+import time
 
 import structlog
 from sqlalchemy import select
@@ -19,7 +20,7 @@ logger = structlog.get_logger(__name__)
 _stdlib_logger = logging.getLogger(__name__)
 
 
-def run_once() -> int:
+def run_once(*, evaluate_intelligence: bool = False) -> int:
     """Dispatch pending approval intents and workflow runs.
 
     Claiming remains in ``dispatch_intent`` so multiple worker processes are safe.
@@ -63,6 +64,14 @@ def run_once() -> int:
             session.rollback()
             logger.exception("campaign_dispatch_failed")
             raise
+        if evaluate_intelligence:
+            try:
+                from app.domains.intelligence.service import run_all_organizations
+
+                processed += run_all_organizations(session)
+            except Exception:
+                session.rollback()
+                logger.exception("intelligence_detection_failed")
         if processed:
             logger.info("automation_worker_processed", count=processed)
             touch(session, worker_id, "automation", status="idle", success=True)
@@ -86,9 +95,14 @@ def run_once() -> int:
 def start(stop_event: threading.Event, interval_seconds: float = 1.0) -> threading.Thread:
     def loop() -> None:
         logger.info("automation_worker_loop_started")
+        last_intelligence = 0.0
         while not stop_event.is_set():
             try:
-                run_once()
+                now = time.monotonic()
+                evaluate_intelligence = now - last_intelligence >= 300
+                if evaluate_intelligence:
+                    last_intelligence = now
+                run_once(evaluate_intelligence=evaluate_intelligence)
             except Exception:
                 logger.exception("automation_worker_poll_failed")
                 _stdlib_logger.exception("automation_worker_poll_failed")

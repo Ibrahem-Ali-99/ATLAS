@@ -216,6 +216,30 @@ main { min-width: 0; max-width: 1440px; margin: 0 auto; padding: 30px 32px 48px;
 .panel-header { min-height: 68px; display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 15px 18px; border-bottom: 1px solid var(--border); }
 .panel-header h2 { font-size: 12.5px; font-weight: 650; letter-spacing: -.01em; }
 .panel-header p { margin-top: 4px; color: var(--text-tertiary); font-size: 10.5px; }
+.intelligence-main { max-width: 1180px; }
+.intelligence-panel { overflow: hidden; }
+.intelligence-filters { display: flex; flex-wrap: wrap; gap: 4px; }
+.intelligence-filters button { border: 1px solid var(--border); border-radius: 999px; padding: 5px 8px; color: var(--text-tertiary); background: var(--surface-subtle); font-size: 10px; }
+.intelligence-filters button.active { color: var(--primary); border-color: var(--primary); background: var(--primary-surface); }
+.intelligence-list { display: grid; gap: 1px; background: var(--border); }
+.intelligence-card { display: grid; gap: 11px; padding: 16px 18px; background: var(--surface); }
+.intelligence-card-top, .intelligence-card-footer { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.intelligence-card-top > span, .intelligence-card-footer > span { color: var(--text-tertiary); font-size: 10px; }
+.intelligence-card-button { display: grid; gap: 5px; text-align: left; }
+.intelligence-card-button strong { color: var(--text); font-size: 12px; }
+.intelligence-card-button p { color: var(--text-secondary); font-size: 11px; line-height: 1.5; }
+.intelligence-card-footer { justify-content: space-between; }
+.intelligence-card-footer > div { display: flex; gap: 6px; }
+.intelligence-summary { margin-bottom: 16px; }
+.intelligence-summary-list { display: grid; gap: 1px; background: var(--border); }
+.intelligence-summary-list button { display: flex; align-items: center; gap: 10px; padding: 10px 18px; text-align: left; background: var(--surface); }
+.intelligence-summary-list button > span { display: grid; gap: 3px; }
+.intelligence-summary-list strong { font-size: 11px; }
+.intelligence-summary-list small { color: var(--text-tertiary); font-size: 10px; }
+.intelligence-metrics { display: grid; gap: 8px; }
+.intelligence-metrics div { display: flex; justify-content: space-between; gap: 12px; padding-bottom: 7px; border-bottom: 1px solid var(--border); }
+.intelligence-metrics dt { color: var(--text-tertiary); font-size: 10px; }
+.intelligence-metrics dd { max-width: 60%; color: var(--text-secondary); font-size: 10px; text-align: right; word-break: break-word; }
 .text-button { display: inline-flex; align-items: center; gap: 5px; color: var(--accent); font-size: 10.5px; font-weight: 600; }
 .text-button:hover { color: var(--accent-hover); }
 .pipeline-panel { min-height: 344px; }

@@ -791,3 +791,44 @@ within demonstrated scope. Restricted hosted deployment preparation is
 business operations and actual public deployment are **Not authorized**. An
 operational migration is **Conditional/owner-controlled** and has not been run.
 No further implementation phase was started.
+
+## Stage 1.5 — Proactive Business Intelligence Center
+
+Qualification date: 29 November 2026. Starting commit: `db6bf0251a85da0057d719b28c42ac05e38927a2`. Branch: `feature/atlas-2-intelligence`. This qualification covers the proactive Business Intelligence Center only; no Phase 2 work was started.
+
+### Delivered scope
+
+- Added eight deterministic detectors covering overdue follow-up, stalled opportunities, unassigned leads, unresolved inquiries, workflow failures, approval bottlenecks, pipeline concentration, and overdue operational tasks.
+- Added durable typed insights, detector configuration, detection-run accounting, evidence/entity/metric payloads, deduplication, recurrence, acknowledgement, dismissal, investigation, and proposal-preview lifecycle behavior.
+- Added member-facing API routes and the canonical frontend Intelligence workspace, dashboard summary, filters, evidence drawer, lifecycle actions, and Assistant handoff.
+- Kept Assistant/RAG algorithms, the legacy frontend, public inference, paid providers, live external operations, and operational data unchanged.
+
+### Qualification evidence
+
+| Gate | Actual result |
+| --- | --- |
+| Backend regression | `483 collected; 479 passed, 4 skipped, 0 failed`. The reset-demo test passed separately on disposable `atlas_test`; the other 478 tests passed on a fresh disposable rehearsal database. |
+| Stage 1.5 scenarios | `82 passed, 0 failed`, including 64 parameterized meaningful detector/lifecycle scenarios. |
+| Database migrations | `2 passed, 0 failed` on an isolated migration database. Code head is `20261129_0060`; configured operational database remained at `20261126_0055`. |
+| Backend static analysis | Ruff check passed; Ruff format check passed for 322 files; mypy passed for 232 source files. |
+| Canonical frontend | Unit `6 passed`; lint `0 errors, 0 warnings`; typecheck passed; production build passed with 9 static routes. |
+| Canonical browser suite | Playwright `16 passed, 0 failed, 0 skipped`; Intelligence screenshot captured at [intelligence-center.png](atlas-2-intelligence/intelligence-center.png). |
+| Configuration contracts | Development/staging/production/portfolio contracts passed: `3 + 10 + 12 = 25` tests. |
+| Isolated deployment proof | Production and portfolio proofs passed health, isolation, private-service, public-route, authentication, Harbor containment/restore, cleanup, and live-project invariants. |
+| Security | Canonical `npm audit --audit-level=high`: `0 vulnerabilities`; locked strict Python pip-audit: `No known vulnerabilities found`; pinned Gitleaks scan: `no leaks found` across 258 commits. |
+
+### Defects corrected
+
+- Corrected detector enablement so disabled detector configurations are excluded from runs.
+- Corrected severity ordering to use critical/high/medium/low priority rather than lexical ordering.
+- Added explicit unassigned-lead protection before customer follow-up approval creation; the focused workflow regression passed `4/4` afterward.
+- Added lead-level evidence for follow-up insights and an explicit period label for pipeline snapshot metrics.
+- Classified the existing legacy CI job: it remains present for coverage but has `continue-on-error: true`; it cannot block canonical product releases. The legacy frontend was not deleted.
+
+### Boundaries and warnings
+
+No Groq, Ollama generation, paid billing, public inference, or live external request was made for this Stage 1.5 qualification; all scenarios used deterministic fictional local data. All disposable rehearsal databases were removed after use. Existing operational, Harbor, portfolio media, backup, credential, and unrelated project data were preserved. The pre-existing `titan-kafka-exporter-1` restart loop was observed during the portfolio proof and was not changed by this work.
+
+### Stage 1.5 verdict
+
+**Accepted within the qualified deterministic product and engineering scope.** The proactive Intelligence Center, canonical UI, lifecycle behavior, isolated deployment proof, and security gates are green. The only remaining environmental warning is the unrelated pre-existing Kafka exporter restart loop; no Stage 1.5 application blocker remains. This work stops here and does not begin Phase 2.

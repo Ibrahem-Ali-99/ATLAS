@@ -936,3 +936,68 @@ export function loadOnboarding() {
 export function saveOnboarding(body: { business_description?: string; industry?: string; timezone?: string; completed?: boolean }) {
   return apiFetch(orgPath("/onboarding"), { method: "PATCH", body: JSON.stringify(body) });
 }
+
+export type IntelligenceInsight = {
+  id: string;
+  organization_id: string;
+  detector_id: string;
+  category: "sales" | "customer" | "operations";
+  severity: "low" | "medium" | "high" | "critical";
+  title: string;
+  description: string;
+  evidence: { record_type: string; record_id: string; fields: Record<string, unknown> }[];
+  affected_entities: { type: string; id: string | null; label: string }[];
+  metrics: Record<string, unknown>;
+  currency: string | null;
+  detector_version: string;
+  first_detected_at: string;
+  last_observed_at: string;
+  lifecycle_state: "active" | "acknowledged" | "dismissed" | "resolved";
+  deduplication_key: string;
+  suggested_investigation: string;
+  proposal_type: string | null;
+  acknowledged_by: string | null;
+  acknowledged_at: string | null;
+  dismissed_by: string | null;
+  dismissed_at: string | null;
+  resolution_reason: string | null;
+  resolved_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type IntelligenceDetail = IntelligenceInsight & {
+  lifecycle_events: { id: string; event_type: string; actor_user_id: string | null; detail: Record<string, unknown>; created_at: string }[];
+};
+
+export type IntelligencePage = { page: number; page_size: number; total: number; items: IntelligenceInsight[] };
+export type Investigation = { insight_id: string; question: string; current_state: Record<string, unknown>; evidence: IntelligenceInsight["evidence"] };
+export type InsightProposal = { insight_id: string; supported: boolean; kind?: string; title?: string; summary: string; payload: Record<string, unknown> };
+
+export function loadInsights(filters: { state?: IntelligenceInsight["lifecycle_state"] | "all"; category?: string; severity?: string } = {}) {
+  const params = new URLSearchParams({ page: "1", page_size: "100", sort: "priority" });
+  if (filters.state && filters.state !== "all") params.set("state", filters.state);
+  if (filters.category && filters.category !== "all") params.set("category", filters.category);
+  if (filters.severity && filters.severity !== "all") params.set("severity", filters.severity);
+  return apiFetch<IntelligencePage>(orgPath(`/insights?${params.toString()}`));
+}
+
+export function loadInsight(id: string) {
+  return apiFetch<IntelligenceDetail>(orgPath(`/insights/${id}`));
+}
+
+export function refreshInsights() {
+  return apiFetch<{ id: string; status: string; created_insights: number; updated_insights: number; resolved_insights: number }>(orgPath("/insights/refresh"), { method: "POST" });
+}
+
+export function transitionInsight(id: string, action: "acknowledge" | "dismiss") {
+  return apiFetch<IntelligenceInsight>(orgPath(`/insights/${id}/${action}`), { method: "POST" });
+}
+
+export function investigateInsight(id: string) {
+  return apiFetch<Investigation>(orgPath(`/insights/${id}/investigate`), { method: "POST" });
+}
+
+export function prepareInsightProposal(id: string) {
+  return apiFetch<InsightProposal>(orgPath(`/insights/${id}/proposal`), { method: "POST" });
+}

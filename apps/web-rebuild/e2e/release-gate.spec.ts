@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 const admin = { email: "admin@example.com", password: "change-me-admin" };
 const modules: Array<[string, string | RegExp]> = [
   ["Overview", /Good morning/],
+  ["Intelligence", "Intelligence Center"],
   ["CRM", "Companies"],
   ["Inbox", "Inbox"],
   ["Assistant", "New conversation"],

@@ -14,6 +14,19 @@ from app.domains.demo.access import organization_is_visitor
 from app.domains.evaluation.service import list_evaluations, start_evaluation
 from app.domains.identity.dependencies import CsrfAdmin, CsrfMember, DbSession, Member
 from app.domains.identity.models import Membership, MembershipRole
+from app.domains.intelligence import service as intelligence
+from app.domains.intelligence.models import InsightCategory, InsightSeverity, InsightState
+from app.domains.intelligence.schemas import (
+    DetectionRunOut,
+    InsightConfigIn,
+    InsightConfigOut,
+    InsightDetail,
+    InsightEventOut,
+    InsightOut,
+    InsightPage,
+    InvestigationOut,
+    ProposalOut,
+)
 from app.domains.ml.inference import latest_model, latest_prediction, score_lead, start_training
 from app.domains.ml.models import LeadPrediction, ModelVersion
 from app.domains.monitoring.service import diagnostics, trace_run
@@ -255,4 +268,115 @@ def _prediction_out(prediction: LeadPrediction, version: ModelVersion | None) ->
         model_version="" if version is None else version.version,
         notice=SYNTHETIC_NOTICE,
         explanation=explanation,
+    )
+
+
+@router.get("/insights", response_model=InsightPage)
+def list_insights(
+    member: Member,
+    db: DbSession,
+    category: InsightCategory | None = None,
+    severity: InsightSeverity | None = None,
+    state: InsightState | None = InsightState.active,
+    detector_id: str | None = None,
+    sort: str = "priority",
+    page: int = 1,
+    page_size: int = 20,
+) -> InsightPage:
+    if sort not in {"priority", "recent"}:
+        raise AppError(422, "invalid_insight_sort", "Unsupported insight sort")
+    rows, total = intelligence.list_insights(
+        db,
+        member.organization.id,
+        page=page,
+        page_size=page_size,
+        category=category,
+        severity=severity,
+        state=state,
+        detector_id=detector_id,
+        sort=sort,
+    )
+    safe_page = max(1, page)
+    safe_size = min(max(1, page_size), 100)
+    return InsightPage(
+        page=safe_page,
+        page_size=safe_size,
+        total=total,
+        items=[InsightOut.model_validate(row) for row in rows],
+    )
+
+
+@router.get("/insights/{insight_id}", response_model=InsightDetail)
+def get_insight(insight_id: uuid.UUID, member: Member, db: DbSession) -> InsightDetail:
+    row = intelligence.get_insight(db, member.organization.id, insight_id)
+    events = intelligence.insight_events(db, member.organization.id, insight_id)
+    return InsightDetail(
+        **InsightOut.model_validate(row).model_dump(),
+        lifecycle_events=[InsightEventOut.model_validate(event) for event in events],
+    )
+
+
+@router.post("/insights/refresh", response_model=DetectionRunOut, status_code=202)
+def refresh_insights(member: CsrfMember, db: DbSession) -> DetectionRunOut:
+    return DetectionRunOut.model_validate(
+        intelligence.run_detection(db, member.organization.id, trigger="manual")
+    )
+
+
+@router.post("/insights/{insight_id}/acknowledge", response_model=InsightOut)
+def acknowledge_insight(insight_id: uuid.UUID, member: CsrfMember, db: DbSession) -> InsightOut:
+    return InsightOut.model_validate(
+        intelligence.transition(
+            db, member.organization.id, insight_id, member.user.id, InsightState.acknowledged
+        )
+    )
+
+
+@router.post("/insights/{insight_id}/dismiss", response_model=InsightOut)
+def dismiss_insight(insight_id: uuid.UUID, member: CsrfMember, db: DbSession) -> InsightOut:
+    return InsightOut.model_validate(
+        intelligence.transition(
+            db, member.organization.id, insight_id, member.user.id, InsightState.dismissed
+        )
+    )
+
+
+@router.post("/insights/{insight_id}/investigate", response_model=InvestigationOut)
+def investigate_insight(
+    insight_id: uuid.UUID, member: CsrfMember, db: DbSession
+) -> InvestigationOut:
+    return InvestigationOut.model_validate(
+        intelligence.current_investigation(db, member.organization.id, insight_id, member.user.id)
+    )
+
+
+@router.post("/insights/{insight_id}/proposal", response_model=ProposalOut)
+def prepare_insight_proposal(
+    insight_id: uuid.UUID, member: CsrfMember, db: DbSession
+) -> ProposalOut:
+    return ProposalOut.model_validate(
+        intelligence.prepare_proposal(db, member.organization.id, insight_id, member.user.id)
+    )
+
+
+@router.get("/insight-detectors", response_model=list[dict[str, Any]])
+def list_insight_detectors(member: Member, db: DbSession) -> list[dict[str, Any]]:
+    del member
+    del db
+    return intelligence.detector_catalog()
+
+
+@router.get("/insight-config", response_model=InsightConfigOut)
+def get_insight_config(member: Member, db: DbSession) -> InsightConfigOut:
+    return InsightConfigOut.model_validate(intelligence.config(db, member.organization.id))
+
+
+@router.patch("/insight-config", response_model=InsightConfigOut)
+def update_insight_config(
+    body: InsightConfigIn, member: CsrfAdmin, db: DbSession
+) -> InsightConfigOut:
+    return InsightConfigOut.model_validate(
+        intelligence.save_config(
+            db, member.organization.id, member.user.id, body.model_dump(exclude_none=True)
+        )
     )

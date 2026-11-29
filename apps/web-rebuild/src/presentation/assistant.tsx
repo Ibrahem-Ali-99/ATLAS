@@ -57,7 +57,7 @@ const suggestions = [
   "Draft a follow-up for a qualified lead",
 ];
 
-export function AssistantWorkspace({ onToast }: { onToast: (message: string) => void }) {
+export function AssistantWorkspace({ onToast, initialPrompt = "" }: { onToast: (message: string) => void; initialPrompt?: string }) {
   const [history, setHistory] = useState<ConversationItem[]>([]);
   const [selectedId, setSelectedId] = useState("");
   const [search, setSearch] = useState("");
@@ -94,6 +94,10 @@ export function AssistantWorkspace({ onToast }: { onToast: (message: string) => 
   const renameLock = useRef("");
   const toastRef = useRef(onToast);
   toastRef.current = onToast;
+
+  useEffect(() => {
+    if (initialPrompt.trim()) setDraft(initialPrompt);
+  }, [initialPrompt]);
 
   const selected = history.find((item) => item.id === selectedId);
   const title = selected?.title || "New conversation";
