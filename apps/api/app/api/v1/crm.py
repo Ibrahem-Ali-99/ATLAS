@@ -112,12 +112,15 @@ def create_pipeline_stage(body: StageBody, member: CsrfAdmin, db: DbSession) -> 
     key = "-".join(body.label.lower().split())[:40]
     if not key:
         raise AppError(422, "invalid_stage_key", "Stage label must contain a usable key")
-    if db.scalar(
-        select(PipelineStage.id).where(
-            PipelineStage.organization_id == member.organization.id,
-            PipelineStage.key == key,
+    if (
+        db.scalar(
+            select(PipelineStage.id).where(
+                PipelineStage.organization_id == member.organization.id,
+                PipelineStage.key == key,
+            )
         )
-    ) is not None:
+        is not None
+    ):
         raise AppError(409, "stage_exists", "A pipeline stage with this label already exists")
     row = PipelineStage(
         organization_id=member.organization.id,
@@ -235,17 +238,13 @@ def create_opportunity(
         is None
     ):
         raise AppError(404, "owner_not_found", "Owner is not an active organization member")
-    if (
-        db.scalar(
-            select(PipelineStage.id).where(
-                PipelineStage.organization_id == member.organization.id,
-                PipelineStage.key == body.stage,
-                PipelineStage.active.is_(True),
-            )
+    if db.scalar(
+        select(PipelineStage.id).where(
+            PipelineStage.organization_id == member.organization.id,
+            PipelineStage.key == body.stage,
+            PipelineStage.active.is_(True),
         )
-        is None
-        and body.stage not in {item.value for item in LeadStatus}
-    ):
+    ) is None and body.stage not in {item.value for item in LeadStatus}:
         raise AppError(422, "invalid_pipeline_stage", "Pipeline stage is not configured")
     for model, value in (
         (Company, body.company_id),
