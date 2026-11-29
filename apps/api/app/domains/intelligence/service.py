@@ -36,6 +36,7 @@ from app.domains.intelligence.models import (
     InsightSeverity,
     InsightState,
 )
+from app.domains.provenance.origin import Origin
 
 DEFAULT_SETTINGS: dict[str, Any] = {
     "follow_up_inactivity_days": 1,
@@ -849,6 +850,7 @@ def run_detection(
     db.add(run)
     db.flush()
     try:
+        trigger_insights: list[Insight] = []
         ctx = _context(db, organization_id)
         configured = {
             row.detector_id: row.enabled
@@ -907,6 +909,7 @@ def run_detection(
                     )
                 )
                 run.created_insights += 1
+                trigger_insights.append(row)
                 continue
             was_inactive = row.lifecycle_state in {InsightState.dismissed, InsightState.resolved}
             if was_inactive:
@@ -943,6 +946,8 @@ def run_detection(
                 )
             )
             run.updated_insights += 1
+            if was_inactive:
+                trigger_insights.append(row)
         for row in current:
             if row.deduplication_key in by_key or row.lifecycle_state not in {
                 InsightState.active,
@@ -966,6 +971,23 @@ def run_detection(
         run.finished_at = datetime.now(UTC)
         db.commit()
         db.refresh(run)
+        if trigger_insights:
+            from app.domains.automation.runtime import dispatch_event
+
+            for insight in trigger_insights:
+                dispatch_event(
+                    db,
+                    organization_id,
+                    "intelligence_insight",
+                    {
+                        "event_id": f"insight:{insight.id}:{run.id}",
+                        "insight_id": str(insight.id),
+                        "category": insight.category.value,
+                        "severity": insight.severity.value,
+                        "origin": Origin.evaluation.value,
+                    },
+                    execute=False,
+                )
         return run
     except Exception as exc:
         db.rollback()

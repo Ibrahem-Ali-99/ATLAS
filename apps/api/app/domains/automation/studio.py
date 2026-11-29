@@ -75,21 +75,21 @@ NODE_REGISTRY: tuple[RegistryNode, ...] = (
         label="New inquiry",
         category="trigger",
         description="A new customer inquiry arrives.",
-        execution_support="draft_only",
+        execution_support="supported",
     ),
     _R(
         type="new_lead",
         label="New lead",
         category="trigger",
         description="A new lead is created.",
-        execution_support="draft_only",
+        execution_support="supported",
     ),
     _R(
         type="lead_state_change",
         label="Lead state change",
         category="trigger",
         description="A lead changes state.",
-        execution_support="draft_only",
+        execution_support="supported",
         config_fields=["from_state", "to_state"],
     ),
     _R(
@@ -97,7 +97,7 @@ NODE_REGISTRY: tuple[RegistryNode, ...] = (
         label="Scheduled",
         category="trigger",
         description="Run on a bounded recurring interval.",
-        execution_support="draft_only",
+        execution_support="supported",
         config_fields=["interval_seconds"],
     ),
     _R(
@@ -105,14 +105,14 @@ NODE_REGISTRY: tuple[RegistryNode, ...] = (
         label="Manual trigger",
         category="trigger",
         description="A user starts a run explicitly.",
-        execution_support="draft_only",
+        execution_support="supported",
     ),
     _R(
         type="intelligence_insight",
         label="Intelligence insight",
         category="trigger",
         description="A typed insight becomes available.",
-        execution_support="draft_only",
+        execution_support="supported",
         config_fields=["category"],
     ),
     _R(
@@ -131,7 +131,7 @@ NODE_REGISTRY: tuple[RegistryNode, ...] = (
         description="Choose one of named bounded paths.",
         execution_support="supported",
         source_handles=["yes", "no"],
-        config_fields=["expression"],
+        config_fields=["field", "operator", "value"],
     ),
     _R(
         type="failure_handler",
@@ -146,7 +146,7 @@ NODE_REGISTRY: tuple[RegistryNode, ...] = (
         label="Create task",
         category="crm",
         description="Create an internal CRM task.",
-        execution_support="draft_only",
+        execution_support="supported",
         consequential=True,
         config_fields=["title", "priority"],
     ),
@@ -155,7 +155,7 @@ NODE_REGISTRY: tuple[RegistryNode, ...] = (
         label="Update lead",
         category="crm",
         description="Update a bounded lead field.",
-        execution_support="draft_only",
+        execution_support="supported",
         consequential=True,
         approval_required=True,
         config_fields=["field", "value"],
@@ -165,7 +165,7 @@ NODE_REGISTRY: tuple[RegistryNode, ...] = (
         label="Assign owner",
         category="crm",
         description="Assign an existing owner.",
-        execution_support="draft_only",
+        execution_support="supported",
         consequential=True,
         approval_required=True,
         config_fields=["owner_id"],
@@ -175,7 +175,7 @@ NODE_REGISTRY: tuple[RegistryNode, ...] = (
         label="Classify inquiry",
         category="intelligence",
         description="Use the existing typed classification pathway.",
-        execution_support="draft_only",
+        execution_support="supported",
         config_fields=["taxonomy"],
     ),
     _R(
@@ -183,7 +183,7 @@ NODE_REGISTRY: tuple[RegistryNode, ...] = (
         label="Draft follow-up",
         category="intelligence",
         description="Prepare a reviewable follow-up draft.",
-        execution_support="draft_only",
+        execution_support="supported",
         config_fields=["tone"],
     ),
     _R(
@@ -191,7 +191,7 @@ NODE_REGISTRY: tuple[RegistryNode, ...] = (
         label="Score lead",
         category="intelligence",
         description="Calculate a typed lead score.",
-        execution_support="draft_only",
+        execution_support="supported",
         config_fields=["model"],
     ),
     _R(
@@ -207,7 +207,7 @@ NODE_REGISTRY: tuple[RegistryNode, ...] = (
         label="Draft email",
         category="communication",
         description="Create a non-sending email draft.",
-        execution_support="draft_only",
+        execution_support="supported",
         config_fields=["subject", "body"],
     ),
     _R(
@@ -225,7 +225,7 @@ NODE_REGISTRY: tuple[RegistryNode, ...] = (
         label="Draft notification",
         category="communication",
         description="Create an internal notification draft.",
-        execution_support="draft_only",
+        execution_support="supported",
         config_fields=["message"],
     ),
     _R(
@@ -382,6 +382,7 @@ def validate_graph(graph: GraphDefinition) -> list[GraphIssue]:
             )
         )
     seen_edges: set[tuple[str, str, str | None, str | None]] = set()
+    seen_edge_ids: set[str] = set()
     adjacency: dict[str, list[str]] = defaultdict(list)
     incoming: dict[str, int] = defaultdict(int)
     trigger_nodes: list[GraphNode] = []
@@ -436,7 +437,11 @@ def validate_graph(graph: GraphDefinition) -> list[GraphIssue]:
             "assign_owner": ["owner_id"],
         }.get(node.type, [])
         for field in required:
-            if not isinstance(node.config.get(field), str) or not node.config[field].strip():
+            value = node.config.get(field)
+            missing = (field == "value" and (field not in node.config or value is None)) or (
+                field != "value" and (not isinstance(value, str) or not value.strip())
+            )
+            if missing:
                 issues.append(
                     GraphIssue(
                         severity="error",
@@ -475,6 +480,16 @@ def validate_graph(graph: GraphDefinition) -> list[GraphIssue]:
             )
         )
     for edge in graph.edges:
+        if edge.id in seen_edge_ids:
+            issues.append(
+                GraphIssue(
+                    severity="error",
+                    code="duplicate_edge_id",
+                    message="Edge ids must be unique.",
+                    edge_id=edge.id,
+                )
+            )
+        seen_edge_ids.add(edge.id)
         key = (edge.source, edge.target, edge.source_handle, edge.target_handle)
         if key in seen_edges:
             issues.append(

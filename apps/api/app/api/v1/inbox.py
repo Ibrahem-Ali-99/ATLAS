@@ -1032,6 +1032,21 @@ def record_crm_intake(
             commit=False,
         )
     db.commit()
+    from app.domains.automation.runtime import dispatch_event
+
+    dispatch_event(
+        db,
+        org,
+        "new_inquiry",
+        {
+            "event_id": f"inquiry:{inquiry.id}",
+            "inquiry_id": str(inquiry.id),
+            "lead_id": str(inquiry.lead_id) if inquiry.lead_id else None,
+            "origin": inquiry.origin.value,
+        },
+        actor_user_id=member.user.id,
+        execute=True,
+    )
     return {"lead_id": lead.id, "inquiry_id": inquiry.id}
 
 

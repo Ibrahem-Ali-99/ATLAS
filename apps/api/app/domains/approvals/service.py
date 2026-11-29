@@ -141,6 +141,11 @@ def decide(
         agent_run_id=approval.run_id,
         approval_id=approval.id,
     )
+    if approval.automation_run_id is not None:
+        from app.domains.automation.runtime import resume_approval
+
+        resume_approval(db, approval.organization_id, approval.id)
+        db.refresh(approval)
     return approval
 
 
@@ -154,6 +159,13 @@ def execute_approved(
     """
 
     approval = _locked(db, organization_id, approval_id)
+    if approval.automation_run_id is not None:
+        db.commit()
+        from app.domains.automation.runtime import resume_approval
+
+        resume_approval(db, organization_id, approval.id)
+        db.refresh(approval)
+        return approval.execution_result or {"status": approval.status.value}
     if approval.status == ApprovalStatus.executed:
         raise AppError(409, "already_executed", "This action was already executed")
     if approval.status == ApprovalStatus.needs_attention:

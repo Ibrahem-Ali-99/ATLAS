@@ -12,6 +12,8 @@ from sqlalchemy import select
 from app.core.database import SessionLocal
 from app.domains.automation.intents import dispatch_intent
 from app.domains.automation.models import ExecutionIntent, IntentStatus, WorkflowRun, WorkflowStatus
+from app.domains.automation.runtime import recover_runs as recover_studio_runs
+from app.domains.automation.runtime import run_pending as run_studio_pending
 from app.domains.automation.workflows import dispatch_scheduled, dispatch_workflow
 from app.domains.campaigns.dispatch import dispatch_due
 from app.domains.observability.workers import touch
@@ -29,6 +31,8 @@ def run_once(*, evaluate_intelligence: bool = False) -> int:
     try:
         worker_id = "automation-process"
         touch(session, worker_id, "automation", status="idle")
+        recover_studio_runs(session)
+        processed = run_studio_pending(session, worker_id=worker_id)
         dispatch_scheduled(session)
         pending = list(
             session.execute(
@@ -37,7 +41,6 @@ def run_once(*, evaluate_intelligence: bool = False) -> int:
                 )
             ).all()
         )
-        processed = 0
         for intent_id, organization_id in pending:
             try:
                 dispatch_intent(session, organization_id, intent_id)

@@ -70,3 +70,39 @@ latency.
 
 The exact GitHub CI run remains a final qualification gate. Stage 2.2 runtime
 execution is not started by this stage.
+
+## ATLAS 2.0 Stage 2.2 — Durable Workflow Execution Engine
+
+Stage 2.2 extends the editor with a bounded, durable runtime. Activated runs
+pin an immutable executable version and persist the run plus every node step in
+`automation_studio_runs` and `automation_studio_steps`. The worker recovers
+leased work, resumes pending runs, and enforces a 100-step run limit, causal
+depth limit of 5, bounded retries, idempotency keys, tenant scope, and safe
+trigger-input limits. User-supplied code, arbitrary loops, live outbound
+delivery, and external provider calls remain unsupported.
+
+The executable validator is stricter than the design validator: it rejects
+unknown configuration, invalid field/reference targets, fan-in, ambiguous
+paths, missing conditional branches, terminal exits with outgoing edges,
+approval bypasses, unavailable nodes, and unsafe credential-shaped input.
+Consequential CRM mutations are approval-bound to the exact operation payload;
+approval resume verifies the stored payload hash before applying it. Rejection,
+cancellation, retry, and duplicate delivery are explicit persisted states.
+
+Supported Stage 2.2 nodes are bounded triggers, conditions/branches, task
+creation, lead updates/assignment behind approval, deterministic inquiry
+classification and lead scoring, draft-only communication artifacts, human
+approval, failure handling, and terminal controls. Email/calendar/webhook
+delivery, n8n, risk detection, and provider-backed inference remain
+design-only or unavailable.
+
+The canonical UI now exposes activation, manual run input, persisted run
+history, step state, approval binding, cancellation, retry, and bounded polling
+of server state. It does not simulate progress. CRM, inbox, and intelligence
+events dispatch into the runtime only for active workflows and retain their
+existing legacy paths.
+
+Stage 2.2 qualification results are recorded in `docs/product-readiness.md`
+after the final regression, isolated deployment, dependency, secret, and CI
+checks. The Stage 2.3 boundary remains explicit: no SaaS onboarding, public
+deployment, paid inference, or external live actions are enabled.

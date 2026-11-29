@@ -560,6 +560,16 @@ def create_lead(body: LeadCreate, member: CsrfMember, db: DbSession) -> LeadOut:
     stage_lead_created(db, member.organization.id, lead.id, None)
     db.commit()
     dispatch_pending(db, member.organization.id)
+    from app.domains.automation.runtime import dispatch_event
+
+    dispatch_event(
+        db,
+        member.organization.id,
+        "new_lead",
+        {"event_id": f"lead:{lead.id}", "lead_id": str(lead.id), "origin": lead.origin.value},
+        actor_user_id=member.user.id,
+        execute=True,
+    )
     return LeadOut.model_validate(lead)
 
 
@@ -583,6 +593,22 @@ def update_lead(lead_id: uuid.UUID, body: LeadUpdate, member: CsrfMember, db: Db
         )
         db.commit()
         dispatch_pending(db, member.organization.id)
+        from app.domains.automation.runtime import dispatch_event
+
+        dispatch_event(
+            db,
+            member.organization.id,
+            "lead_state_change",
+            {
+                "event_id": f"lead-state:{lead.id}:{lead.updated_at.isoformat()}",
+                "lead_id": str(lead.id),
+                "previous_status": previous_status,
+                "new_status": lead.status.value,
+                "origin": lead.origin.value,
+            },
+            actor_user_id=member.user.id,
+            execute=True,
+        )
     else:
         db.commit()
     return LeadOut.model_validate(lead)
@@ -682,6 +708,21 @@ def list_inquiries(
 @router.post("/inquiries", response_model=InquiryOut, status_code=201)
 def create_inquiry(body: InquiryCreate, member: CsrfMember, db: DbSession) -> InquiryOut:
     inquiry = service.create_inquiry(db, member.organization.id, body.model_dump())
+    from app.domains.automation.runtime import dispatch_event
+
+    dispatch_event(
+        db,
+        member.organization.id,
+        "new_inquiry",
+        {
+            "event_id": f"inquiry:{inquiry.id}",
+            "inquiry_id": str(inquiry.id),
+            "lead_id": str(inquiry.lead_id) if inquiry.lead_id else None,
+            "origin": inquiry.origin.value,
+        },
+        actor_user_id=member.user.id,
+        execute=True,
+    )
     return InquiryOut.model_validate(inquiry)
 
 

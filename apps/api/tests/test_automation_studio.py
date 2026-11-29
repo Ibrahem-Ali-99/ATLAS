@@ -1,3 +1,4 @@
+from app.domains.automation.runtime import compile_graph, validate_executable_graph
 from app.domains.automation.studio import (
     GraphDefinition,
     GraphEdge,
@@ -31,7 +32,7 @@ def test_registry_contains_requested_categories_and_templates() -> None:
     assert {item["id"] for item in payload["templates"]} == {"inquiry-review", "lead-approval"}
 
 
-def test_valid_review_graph_has_only_design_warning() -> None:
+def test_valid_review_graph_is_executable() -> None:
     issues = validate_graph(
         graph(
             GraphNode(id="trigger", type="new_inquiry"),
@@ -44,7 +45,32 @@ def test_valid_review_graph_has_only_design_warning() -> None:
         )
     )
     assert not [issue for issue in issues if issue.severity == "error"]
-    assert any(issue.code == "draft_only_node" for issue in issues)
+    assert not issues
+    assert not validate_executable_graph(
+        graph(
+            GraphNode(id="trigger", type="new_inquiry"),
+            GraphNode(id="task", type="create_task", config={"title": "Review inquiry"}),
+            GraphNode(id="end", type="end"),
+            edges=[
+                GraphEdge(id="a", source="trigger", target="task"),
+                GraphEdge(id="b", source="task", target="end"),
+            ],
+        )
+    )
+    assert (
+        compile_graph(
+            graph(
+                GraphNode(id="trigger", type="new_inquiry"),
+                GraphNode(id="task", type="create_task", config={"title": "Review inquiry"}),
+                GraphNode(id="end", type="end"),
+                edges=[
+                    GraphEdge(id="a", source="trigger", target="task"),
+                    GraphEdge(id="b", source="task", target="end"),
+                ],
+            )
+        ).entry_node_id
+        == "trigger"
+    )
 
 
 def test_validator_rejects_cycles_unknown_edges_and_exposed_credentials() -> None:

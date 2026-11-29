@@ -84,6 +84,23 @@ flowchart LR
   api --> mail
 ```
 
+## Stage 2.2 durable automation execution
+
+The canonical Automation Studio runtime is a separate bounded execution path
+from the legacy workflow compatibility layer. An activated workflow pins an
+immutable executable graph version; `automation_studio_runs` is the durable
+run state and `automation_studio_steps` is the durable per-node state. The
+worker leases, resumes, retries, and recovers these records before processing
+legacy scheduled work. CRM, inbox, and intelligence event adapters dispatch
+only to tenant-scoped active Studio workflows.
+
+The runtime is a sequential DAG interpreter with no user code evaluation,
+loops, live external delivery, or provider calls. Validation enforces bounded
+configuration, safe references, one trigger, explicit branch paths, terminal
+nodes, causal depth, step count, idempotency, and approval precedence.
+Approval records bind to the exact consequential operation payload and resume
+verifies the payload hash before mutation.
+
 ```mermaid
 flowchart TD
   inquiry[Inquiry]

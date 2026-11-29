@@ -53,3 +53,14 @@ investigation, approval proposals, visible execution, tenant isolation, and
 analytics boundaries in a fresh fictional workspace. The 67-case frozen pack
 and flagship journey passed; unrestricted intelligence quality and live
 external operations remain outside the acceptance boundary.
+
+## Stage 2.2 Automation Studio
+
+| Capability | Status | Boundary |
+| --- | --- | --- |
+| Visual workflow design | Available | Canonical `apps/web-rebuild` editor with immutable graph versions |
+| Durable workflow execution | Available for bounded nodes | Activated executable version, persisted runs/steps, worker recovery |
+| CRM mutation nodes | Approval-gated | Exact operation payload hash; tenant-scoped CRM service |
+| Event triggers | Available | New inquiry/lead, lead state change, scheduled, intelligence insight |
+| External delivery/provider inference | Not available | Draft-only or unavailable; no public or paid operations |
+| Arbitrary code/loops | Not available | Strict DAG validator and bounded step/causal limits |

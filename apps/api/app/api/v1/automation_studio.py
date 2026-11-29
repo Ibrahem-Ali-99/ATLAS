@@ -5,14 +5,17 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from app.core.errors import AppError
 from app.domains.audit.service import record_event
+from app.domains.automation import runtime
 from app.domains.automation.models import (
+    AutomationStudioRun,
+    AutomationStudioStep,
     AutomationStudioVersion,
     AutomationStudioWorkflow,
     WorkflowDefinition,
@@ -46,6 +49,11 @@ class StudioDraftBody(BaseModel):
 class DuplicateBody(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     slug: str = Field(min_length=3, max_length=80)
+
+
+class ManualRunBody(BaseModel):
+    input: dict[str, Any] = Field(default_factory=dict)
+    idempotency_key: str | None = Field(default=None, min_length=8, max_length=128)
 
 
 def _issues(graph: GraphDefinition) -> tuple[list[dict[str, Any]], dict[str, Any]]:
@@ -86,6 +94,51 @@ def _workflow_out(
         "created_at": row.created_at,
         "updated_at": row.updated_at,
         "draft": _version_out(version) if version else None,
+    }
+
+
+def _run_out(
+    run: AutomationStudioRun, steps: list[AutomationStudioStep] | None = None
+) -> dict[str, Any]:
+    return {
+        "id": run.id,
+        "workflow_id": run.workflow_id,
+        "version_id": run.version_id,
+        "trigger_type": run.trigger_type,
+        "state": run.state.value if hasattr(run.state, "value") else run.state,
+        "current_node_id": run.current_node_id,
+        "authorization_principal": run.authorization_principal,
+        "idempotency_key": run.idempotency_key,
+        "causal_chain_id": run.causal_chain_id,
+        "causal_depth": run.causal_depth,
+        "attempt_count": run.attempt_count,
+        "error_code": run.error_code,
+        "error_message": run.error_message,
+        "approval_id": run.approval_id,
+        "cancellation_requested_at": run.cancellation_requested_at,
+        "created_at": run.created_at,
+        "started_at": run.started_at,
+        "finished_at": run.finished_at,
+        "steps": [_step_out(step) for step in (steps or [])],
+    }
+
+
+def _step_out(step: AutomationStudioStep) -> dict[str, Any]:
+    return {
+        "id": step.id,
+        "run_id": step.run_id,
+        "node_id": step.node_id,
+        "node_type": step.node_type,
+        "ordinal": step.ordinal,
+        "state": step.state.value if hasattr(step.state, "value") else step.state,
+        "attempts": step.attempts,
+        "input": step.input,
+        "output": step.output,
+        "error_code": step.error_code,
+        "error_message": step.error_message,
+        "approval_id": step.approval_id,
+        "started_at": step.started_at,
+        "finished_at": step.finished_at,
     }
 
 
@@ -227,7 +280,18 @@ def save_studio_draft(
 def validate_studio_workflow(workflow_id: uuid.UUID, admin: Admin, db: DbSession) -> dict[str, Any]:
     row = _get_workflow(db, admin, workflow_id)
     draft = _draft(db, row)
-    return {"workflow_id": row.id, "version": draft.version, "validation": draft.validation_summary}
+    graph = GraphDefinition.model_validate(draft.definition)
+    executable_issues = runtime.validate_executable_graph(graph)
+    return {
+        "workflow_id": row.id,
+        "version": draft.version,
+        "validation": draft.validation_summary,
+        "executable": {
+            "errors": len(executable_issues),
+            "warnings": 0,
+            "issues": [issue.model_dump() for issue in executable_issues],
+        },
+    }
 
 
 @router.get("/workflows/{workflow_id}/versions")
@@ -265,9 +329,132 @@ def publish_studio_workflow(
     return _workflow_out(row, draft) | {
         "execution_mode": "design_only",
         "message": (
-            "Published for versioned design review; Stage 2.2 runtime execution is not enabled."
+            "Published as an immutable design version. Activate only after executable validation."
         ),
     }
+
+
+@router.post("/workflows/{workflow_id}/activate")
+def activate_studio_workflow(
+    workflow_id: uuid.UUID, admin: CsrfAdmin, db: DbSession
+) -> dict[str, Any]:
+    row = _get_workflow(db, admin, workflow_id)
+    if row.published_version is None:
+        raise AppError(409, "published_version_required", "Publish a version before activation")
+    version = db.scalar(
+        select(AutomationStudioVersion).where(
+            AutomationStudioVersion.workflow_id == row.id,
+            AutomationStudioVersion.version == row.published_version,
+            AutomationStudioVersion.organization_id == admin.organization.id,
+        )
+    )
+    if version is None:
+        raise AppError(409, "published_version_missing", "The published version is unavailable")
+    graph = GraphDefinition.model_validate(version.definition)
+    issues = runtime.validate_executable_graph(graph)
+    if issues:
+        raise AppError(
+            422,
+            "invalid_executable_graph",
+            "Resolve executable validation errors before activation",
+        )
+    version.state = "executable"
+    row.status = "active"
+    row.optimistic_version += 1
+    db.commit()
+    db.refresh(row)
+    return _workflow_out(row, version) | {"execution_mode": "active"}
+
+
+@router.post("/workflows/{workflow_id}/deactivate")
+def deactivate_studio_workflow(
+    workflow_id: uuid.UUID, admin: CsrfAdmin, db: DbSession
+) -> dict[str, Any]:
+    row = _get_workflow(db, admin, workflow_id)
+    row.status = "disabled"
+    row.optimistic_version += 1
+    db.commit()
+    db.refresh(row)
+    return _workflow_out(row, _draft(db, row)) | {"execution_mode": "disabled"}
+
+
+@router.post("/workflows/{workflow_id}/runs", status_code=201)
+def run_studio_workflow(
+    workflow_id: uuid.UUID, body: ManualRunBody, admin: CsrfAdmin, db: DbSession
+) -> dict[str, Any]:
+    key = (
+        body.idempotency_key
+        or __import__("hashlib")
+        .sha256(f"manual:{workflow_id}:{admin.user.id}:{body.input}".encode())
+        .hexdigest()
+    )
+    run = runtime.create_run(
+        db,
+        admin.organization.id,
+        workflow_id,
+        actor_user_id=admin.user.id,
+        trigger_type="manual_trigger",
+        trigger_input=body.input,
+        idempotency_key=key,
+        authorization_principal="manual_user",
+        execute=True,
+    )
+    return _run_out(run, runtime.step_rows(db, admin.organization.id, run.id))
+
+
+@router.get("/workflows/{workflow_id}/runs")
+def list_studio_runs(
+    workflow_id: uuid.UUID,
+    admin: Admin,
+    db: DbSession,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(20, ge=1, le=100),
+) -> dict[str, Any]:
+    _get_workflow(db, admin, workflow_id)
+    rows, total = runtime.list_runs(
+        db, admin.organization.id, workflow_id, page=page, page_size=page_size
+    )
+    return {
+        "page": page,
+        "page_size": page_size,
+        "total": total,
+        "items": [
+            _run_out(run, runtime.step_rows(db, admin.organization.id, run.id)) for run in rows
+        ],
+    }
+
+
+@router.get("/workflows/{workflow_id}/runs/{run_id}")
+def get_studio_run(
+    workflow_id: uuid.UUID, run_id: uuid.UUID, admin: Admin, db: DbSession
+) -> dict[str, Any]:
+    _get_workflow(db, admin, workflow_id)
+    run = runtime.get_run(db, admin.organization.id, run_id)
+    if run.workflow_id != workflow_id:
+        raise AppError(404, "not_found", "Automation run not found")
+    return _run_out(run, runtime.step_rows(db, admin.organization.id, run.id))
+
+
+@router.post("/workflows/{workflow_id}/runs/{run_id}/cancel")
+def cancel_studio_run(
+    workflow_id: uuid.UUID, run_id: uuid.UUID, admin: CsrfAdmin, db: DbSession
+) -> dict[str, Any]:
+    _get_workflow(db, admin, workflow_id)
+    run = runtime.cancel_run(db, admin.organization.id, run_id, admin.user.id)
+    if run.workflow_id != workflow_id:
+        raise AppError(404, "not_found", "Automation run not found")
+    return _run_out(run, runtime.step_rows(db, admin.organization.id, run.id))
+
+
+@router.post("/workflows/{workflow_id}/runs/{run_id}/retry")
+def retry_studio_run(
+    workflow_id: uuid.UUID, run_id: uuid.UUID, admin: CsrfAdmin, db: DbSession
+) -> dict[str, Any]:
+    _get_workflow(db, admin, workflow_id)
+    run = runtime.retry_run(db, admin.organization.id, run_id)
+    if run.workflow_id != workflow_id:
+        raise AppError(404, "not_found", "Automation run not found")
+    return _run_out(run, runtime.step_rows(db, admin.organization.id, run.id))
 
 
 @router.post("/workflows/{workflow_id}/duplicate", status_code=201)

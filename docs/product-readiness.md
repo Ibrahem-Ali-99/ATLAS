@@ -936,3 +936,46 @@ dependency audit, secrets, and retained legacy web. The legacy job remains
 Stage 2.1 is **accepted within the bounded foundation scope**. Runtime
 execution, Stage 2.2, live external delivery, paid services, public inference,
 and default-branch merge remain outside this qualification.
+
+## ATLAS 2.0 Stage 2.2 qualification
+
+Qualification date: 30 November 2026. Branch: `feature/atlas-2-automation-studio`.
+
+Stage 2.2 adds the bounded durable workflow runtime behind explicit activation.
+The runtime pins an immutable executable graph version, persists runs and steps,
+uses worker recovery and leases, and exposes real run state in the canonical
+Studio UI. The strict executable validator rejects unsafe references,
+unsupported nodes, ambiguous DAGs, approval bypasses, and unbounded input.
+Consequential CRM mutations remain exact-payload approval-gated. No arbitrary
+code, loops, live external delivery, paid inference, or public inference was
+enabled.
+
+Targeted runtime qualification: `39 passed, 0 failed`. Canonical frontend
+qualification after the monitoring UI addition: `6 passed, 0 failed`; lint,
+typecheck, and production build passed. Backend static analysis passed: Ruff
+check/format and mypy reported no findings across 235 source files.
+
+The complete backend collection was `597 tests`; on a fresh uniquely named
+rehearsal database, `596 passed, 1 failed`. The single failure is the existing
+`test_reset_demo` harness assertion that requires the database name literally
+`atlas_test`; the same test was not altered, and the rehearsal run did not
+touch operational data. The changed automation, runtime, migration, and
+approval group passed (`57 passed, 0 failed`).
+
+Repository Alembic head is `20261129_0062`; the operational database remained
+at `20261126_0055`. Docker/PostgreSQL connectivity and the already-running
+isolated staging proof containers were healthy; staging API readiness returned
+HTTP 200. Runtime compilation performance was measured at 10 nodes median/p95
+`0.071/0.127 ms`, 25 nodes `0.166/0.232 ms`, and 50 nodes `0.324/0.471 ms`.
+
+Frontend `npm audit --audit-level=high` found `0 vulnerabilities`. A manual
+credential-pattern scan found only the intentional fictional `gsk_public_`
+fixture in `infrastructure/portfolio/test_portfolio_preflight.py`. The
+environment has no `pip-audit` or `gitleaks` executable, so those checks are
+recorded as unavailable rather than represented as passes.
+
+The complete Playwright browser phase was attempted but blocked before tests:
+the harness encountered stale local Next server ownership and then timed out
+preparing its generated database; direct isolated E2E database preparation
+completed successfully through migration `20261129_0062`. No browser result is
+claimed. GitHub CI and push status are added after the final commit.

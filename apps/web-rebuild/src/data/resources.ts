@@ -201,6 +201,8 @@ export type StudioTemplate = { id: string; name: string; description: string; gr
 export type StudioRegistry = { schema_version: 1; node_types: StudioRegistryNode[]; templates: StudioTemplate[] };
 export type StudioVersion = { id: string; workflow_id: string; version: number; state: string; graph_schema_version: number; graph: StudioGraph; validation: { errors: number; warnings: number; issues: StudioIssue[] }; created_at: string; published_at: string | null };
 export type StudioWorkflow = { id: string; name: string; slug: string; description: string | null; status: string; draft_version: number; published_version: number | null; optimistic_version: number; draft: StudioVersion; issues?: StudioIssue[] };
+export type StudioStep = { id: string; run_id: string; node_id: string; node_type: string; ordinal: number; state: string; attempts: number; input: Record<string, unknown>; output: Record<string, unknown>; error_code: string | null; error_message: string | null; approval_id: string | null; started_at: string | null; finished_at: string | null };
+export type StudioRun = { id: string; workflow_id: string; version_id: string; trigger_type: string; state: string; current_node_id: string | null; authorization_principal: string; idempotency_key: string; causal_chain_id: string; causal_depth: number; attempt_count: number; error_code: string | null; error_message: string | null; approval_id: string | null; cancellation_requested_at: string | null; created_at: string; started_at: string | null; finished_at: string | null; steps: StudioStep[] };
 
 export function getAutomationStudioRegistry(): Promise<StudioRegistry> {
   return apiFetch<StudioRegistry>(orgPath("/automation-studio/registry"));
@@ -216,6 +218,27 @@ export function saveAutomationStudioDraft(workflowId: string, body: { graph: Stu
 }
 export function publishAutomationStudioWorkflow(workflowId: string): Promise<StudioWorkflow> {
   return apiFetch<StudioWorkflow>(orgPath(`/automation-studio/workflows/${workflowId}/publish`), { method: "POST", body: "{}" });
+}
+export function activateAutomationStudioWorkflow(workflowId: string): Promise<StudioWorkflow> {
+  return apiFetch<StudioWorkflow>(orgPath(`/automation-studio/workflows/${workflowId}/activate`), { method: "POST", body: "{}" });
+}
+export function deactivateAutomationStudioWorkflow(workflowId: string): Promise<StudioWorkflow> {
+  return apiFetch<StudioWorkflow>(orgPath(`/automation-studio/workflows/${workflowId}/deactivate`), { method: "POST", body: "{}" });
+}
+export function runAutomationStudioWorkflow(workflowId: string, input: Record<string, unknown>): Promise<StudioRun> {
+  return apiFetch<StudioRun>(orgPath(`/automation-studio/workflows/${workflowId}/runs`), { method: "POST", body: JSON.stringify({ input }) });
+}
+export function listAutomationStudioRuns(workflowId: string): Promise<{ items: StudioRun[]; total: number }> {
+  return apiFetch<{ items: StudioRun[]; total: number }>(orgPath(`/automation-studio/workflows/${workflowId}/runs?page=1&page_size=20`));
+}
+export function getAutomationStudioRun(workflowId: string, runId: string): Promise<StudioRun> {
+  return apiFetch<StudioRun>(orgPath(`/automation-studio/workflows/${workflowId}/runs/${runId}`));
+}
+export function cancelAutomationStudioRun(workflowId: string, runId: string): Promise<StudioRun> {
+  return apiFetch<StudioRun>(orgPath(`/automation-studio/workflows/${workflowId}/runs/${runId}/cancel`), { method: "POST", body: "{}" });
+}
+export function retryAutomationStudioRun(workflowId: string, runId: string): Promise<StudioRun> {
+  return apiFetch<StudioRun>(orgPath(`/automation-studio/workflows/${workflowId}/runs/${runId}/retry`), { method: "POST", body: "{}" });
 }
 
 export async function saveCrm(section: CrmSection, record: { id?: string; name: string; company?: string; status: string; stageKey?: string; ownerId?: string; value?: number | null; currency?: string; expectedCloseDate?: string | null; lossReason?: string | null }, companies: CrmRecord[], leads: CrmRecord[]): Promise<void> {
