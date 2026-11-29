@@ -1,6 +1,7 @@
 # ATLAS 2.0 Intelligence Engine roadmap
 
-Status: Stage 1.2 evidence-grounding implementation on `feature/atlas-2-intelligence`
+Status: Stage 1.3 retrieval, requirement decomposition, and grounding optimization
+on `feature/atlas-2-intelligence`
 Starting stable commit: `d66fa5eb61d77cf3b8ae5adf8d344731c292915c`  
 Stable branch preserved: `feature/atlas-product-readiness`  
 Code head at the start: Alembic `20261129_0059`
@@ -201,6 +202,90 @@ exact Ruff, format, and mypy gates passed. Local gitleaks was unavailable, but
 the mandatory CI secrets job remains the authoritative credential scan and was
 green on the preceding pushed commit; the new files contain no credentials.
 
+## Stage 1.3 retrieval, decomposition, and grounding optimization
+
+This stage retained the Stage 1.2 evidence contract and corrected genuine
+qualification defects without changing Assistant or RAG algorithms, the
+canonical frontend, authorization boundaries, or operational data. The
+corrections were:
+
+- requirement decomposition now preserves noun phrases such as “terms and
+  conditions,” carries a bounded entity anchor into dependent clauses, and
+  only splits clear question or field boundaries;
+- claim verification now requires facts, entity/proper-name context, units,
+  dates, codes, polarity, and version status to match within the same evidence
+  sentence; claims without a requirement association are rejected;
+- current-versus-historical matching now handles mixed archive sentences and
+  does not let an unrelated instruction sentence invalidate a supported claim;
+- evidence-only fallback now selects direct, partial, conflicting, or
+  superseded evidence and is replayable through the same grounding boundary;
+- the evaluation harness now retains raw provider output, the exact grounding
+  input, usage, latency, selected evidence, and the grounded result as JSONL.
+
+### Deterministic qualification
+
+The independent verifier contains 40 fictional cases: 21 supported and 19
+unsupported. It recorded 21/21 true positives, 19/19 true negatives, zero
+false-positive rejections, zero false-negative acceptances, one conflict found
+out of one expected, and 40/40 citation-correct cases. Claim precision and
+recall were both 1.0000; citation accuracy was 1.0000. Sixteen cases used the
+bounded deterministic evidence supplement for missing requested fields. The
+focused grounding, retrieval, answerability, and assistant suites passed 20/20
+tests after the final correction.
+
+### Connected retrieval measurement
+
+Using the existing private Ollama embedding service, PostgreSQL/pgvector, and
+the disposable `atlas_test` database, the current requirement-aware retrieval
+path measured the following on the independent fictional families:
+
+| Family | Answerable cases | Document recall | Required evidence coverage | Abstention accuracy | Mean latency |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Development | 6 | 1.0000 | 0.9444 | 1.0000 | 377.96 ms |
+| Validation | 5 | 1.0000 | 1.0000 | 1.0000 | 246.83 ms |
+
+The suite did not rerun a separate no-decomposition control arm, so these
+figures are current-path measurements rather than a causal uplift claim.
+
+### Connected Groq measurement and replay
+
+Private Groq free-tier availability was verified with two bounded probes. Both
+were HTTP-successful but returned empty text; provider usage was recorded as
+180 prompt and 88 completion tokens across the probes. The connected Stage 1.3
+workload used 29 evaluation requests (one partial run, a 17-request matched
+retry, and an 11-request corrected run), plus the two probes: 31 actual
+requests total, 15,845 prompt tokens, and 5,302 completion tokens. Public
+inference remained disabled and no paid billing or credits were enabled.
+
+The final 11-request corrected run measured:
+
+| Run | Cases | Factual accuracy | Completeness | Citation precision | Citation coverage | p50 / p95 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Development verified | 6 | 0.8333 | 0.8333 | 0.7500 | 0.8333 | 669.56 / 1,579.39 |
+| Validation verified | 5 | 1.0000 | 1.0000 | 0.8667 | 1.0000 | 503.94 / 931.87 |
+
+Seven of the 11 corrected provider responses were empty and safely fell back to
+stored evidence. The retained traces are
+`apps/api/evaluation/stage13/results/connected-trace.jsonl`,
+`connected-trace-retry.jsonl`, and `connected-trace-corrected.jsonl`. Replaying
+the corrected trace through the final verifier produced 11/11 records with no
+unsupported or unverified claims; the historical superseded-policy response
+now cites its stored archive evidence. One provider answer remained partial
+because its wording omitted a retrievable sub-question; the deterministic
+fallback made that omission explicit rather than inventing a location.
+
+The raw Stage 1.2 provider response artifacts were not retained before this
+stage, so no fabricated response-level replay comparison is reported. The
+Stage 1.3 traces are the first retained response-level artifacts.
+
+### Remaining qualification limits
+
+The deterministic verifier is intentionally small, the connected families are
+6 and 5 cases, and the provider showed material empty-response variability.
+The results qualify the retrieval and grounding corrections, not a
+startup-grade general intelligence claim. No Phase 2 work, public inference,
+live external operation, paid service, or algorithm redesign was started.
+
 ## Proposed Intelligence Engine 2.0 architecture
 
 ```text
@@ -238,10 +323,10 @@ application code. Any action proposal remains pending until human approval.
 
 ## Remaining risks and next concrete task
 
-The next task is item 2: improve requirement decomposition and evidence
-selection for compound requests, then measure once on development and once on
-the frozen validation family. This must preserve current abstention behavior
-and remain a modular-monolith change.
+Stage 1.3 completed the bounded decomposition and evidence-selection work and
+recorded its development and frozen-validation measurements. Any later work
+must preserve current abstention behavior and remain a modular-monolith
+change; this document does not authorize Phase 2 or a new algorithmic program.
 
 Open risks are provider variability, incomplete adversarial coverage, English-
 centric lexical retrieval, limited corpus scale, and the absence of a

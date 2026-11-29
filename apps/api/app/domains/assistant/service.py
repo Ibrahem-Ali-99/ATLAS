@@ -788,6 +788,12 @@ def _grounded_turn(
     if documents or crm_records:
         confidence = _evidence_confidence(documents, crm_records)
         threshold = _escalation_threshold(db, organization_id)
+        evidence_pack = build_evidence_pack(
+            organization_id,
+            documents,
+            crm_records,
+            db=db,
+        )
         if confidence < threshold:
             reason = "Evidence confidence is below the organization threshold"
             conversation.needs_human_review = True
@@ -814,12 +820,20 @@ def _grounded_turn(
                 summary=summary,
                 evidence_confidence=confidence,
                 escalation_reason=reason,
+                evidence_pack=evidence_pack,
             )
         return PreparedTurn(
             conversation=conversation,
             needs_model=True,
             system_prompt=_configured_system(db, organization_id, GROUNDED_SYSTEM),
-            user_prompt=grounded_prompt(content, documents, crm_records, history, summary),
+            user_prompt=grounded_prompt(
+                content,
+                documents,
+                crm_records,
+                history,
+                summary,
+                evidence_pack=evidence_pack,
+            ),
             documents=documents,
             crm_records=crm_records,
             document_search=document_search,
@@ -827,6 +841,7 @@ def _grounded_turn(
             question=content,
             summary=summary,
             evidence_confidence=confidence,
+            evidence_pack=evidence_pack,
         )
     if allows_ungrounded_chat(content) and not unsupported_without_evidence(content):
         return _general_turn(conversation, content, history, "skipped", phases)
@@ -1363,7 +1378,14 @@ def _cited_context(
         turn.crm_records,
         db=db,
     )
-    grounded = ground_response(turn.question, answer, pack)
+    grounded = ground_response(
+        turn.question,
+        answer,
+        pack,
+        fallback=answer.startswith(
+            "The language model is busy, so this answer uses the stored records only."
+        ),
+    )
     turn.grounding = grounded
     cited_ids = set(grounded.citation_evidence_ids)
     cited_sources = {item.source_id for item in pack.items if item.evidence_id in cited_ids}

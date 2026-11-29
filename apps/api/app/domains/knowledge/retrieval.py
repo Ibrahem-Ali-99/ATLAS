@@ -200,17 +200,73 @@ def search_chunks(
 
 
 def decompose_query(query_text: str) -> list[str]:
-    """Split only clearly compound questions; preserve ordinary phrasing."""
+    """Split clear information requests, not fixed noun phrases.
+
+    A shared subject is carried into dependent fragments so a field such as
+    ``its active code`` does not lose the entity that anchors the lookup.
+    """
 
     query = " ".join(query_text.split())
     if len(query) < 2:
         return []
-    fragments = re.split(r"\s*,\s*|\s+(?:and|also|as well as)\s+", query, flags=re.IGNORECASE)
+    if re.search(
+        r"\b(?:terms?\s+and\s+conditions?|terms?\s+and\s+service|salt\s+and\s+pepper|"
+        r"research\s+and\s+development)\b",
+        query,
+        re.IGNORECASE,
+    ):
+        return [query]
+    fragments = re.split(
+        r"\s*,\s*|\s+(?:and|also|as well as)\s+(?=(?:what|which|where|when|how|who|"
+        r"whether|does|is|are|can|will|the|its|their|this|that)\b)",
+        query,
+        flags=re.IGNORECASE,
+    )
+    if len(fragments) == 1:
+        parts = re.split(r"\s+and\s+", query, maxsplit=1, flags=re.IGNORECASE)
+        field_hint = re.compile(
+            r"\b(?:rate|fee|price|cost|amount|charge|code|identifier|reference|date|"
+            r"deadline|address|location|capacity|quantity|number|hours?|schedule|status|"
+            r"policy|condition|exception|insurance|email|website|temperature|salary|"
+            r"telephone|phone)\b",
+            re.IGNORECASE,
+        )
+        if len(parts) == 2 and field_hint.search(parts[0]) and field_hint.search(parts[1]):
+            fragments = parts
     cleaned = [fragment.strip(" ,;?") for fragment in fragments if len(fragment.strip()) >= 3]
     if len(cleaned) <= 1 or len(cleaned) > 4:
         return [query]
     if not any(len(_content_terms(fragment)) >= 2 for fragment in cleaned):
         return [query]
+    anchor = ""
+    for anchor_match in re.finditer(r"\b[A-Z][a-z]+(?:\s+[A-Z][a-z]+)*\b", query):
+        if anchor_match.group(0).casefold() not in {
+            "what",
+            "which",
+            "where",
+            "when",
+            "who",
+            "how",
+        }:
+            anchor = anchor_match.group(0)
+            break
+    if not anchor:
+        noun_match = re.search(
+            r"\b(?:the|a|an|our|this|that)\s+([a-z][a-z0-9-]*(?:\s+[a-z][a-z0-9-]*){0,2})",
+            cleaned[0],
+            re.IGNORECASE,
+        )
+        anchor = noun_match.group(1) if noun_match else ""
+    if anchor:
+        cleaned = [
+            fragment
+            if anchor.casefold() in fragment.casefold()
+            or re.match(
+                r"(?:what|which|where|when|how|who|whether|does|is|are|can|will)\b", fragment, re.I
+            )
+            else f"{anchor} {fragment}"
+            for fragment in cleaned
+        ]
     return list(dict.fromkeys(cleaned))
 
 

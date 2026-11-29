@@ -11,6 +11,7 @@ import os
 import subprocess
 import time
 import uuid
+from pathlib import Path
 from statistics import mean
 from typing import Any, cast
 
@@ -19,6 +20,7 @@ from sqlalchemy import select
 from app.core.config import get_settings
 from app.core.database import SessionLocal
 from app.domains.assistant.grounding import (
+    EVIDENCE_FALLBACK_HEADER,
     build_evidence_pack,
     evidence_only_response,
     ground_response,
@@ -77,6 +79,11 @@ def main() -> None:
     requested_modes = {
         item.strip() for item in os.environ.get("ATLAS20_MODES", "").split(",") if item.strip()
     }
+    trace_file = os.environ.get("ATLAS20_TRACE_FILE")
+    trace_path = Path(trace_file) if trace_file else None
+    if trace_path is not None:
+        trace_path.parent.mkdir(parents=True, exist_ok=True)
+        trace_path.unlink(missing_ok=True)
     with SessionLocal() as db:
         for label, prefix, questions, mode in (
             ("dev-baseline", "atlas20-dev-", DEV_QUESTIONS, "baseline"),
@@ -93,7 +100,7 @@ def main() -> None:
             )
             if organization is None:
                 raise SystemExit(f"benchmark workspace not found: {prefix}")
-            result = _score(db, organization.id, questions, embedder, mode)
+            result = _score(db, organization.id, questions, embedder, mode, trace_path)
             print(label, json.dumps(result, sort_keys=True))
 
 
@@ -103,6 +110,7 @@ def _score(
     questions: list[dict[str, Any]],
     embedder: DockerOllamaEmbeddingClient,
     mode: str,
+    trace_path: Path | None = None,
 ) -> dict[str, Any]:
     factual: list[float] = []
     complete: list[float] = []
@@ -139,7 +147,10 @@ def _score(
             else grounded_prompt(case["question"], rows, [], [], evidence_pack=pack)
         )
         answer = chat.complete(GROUNDED_SYSTEM, prompt).strip()
-        latencies.append((time.perf_counter() - started) * 1000)
+        provider_answer = answer
+        grounding_input = answer
+        latency_ms = (time.perf_counter() - started) * 1000
+        latencies.append(latency_ms)
         calls += 1
         usage = getattr(chat, "last_usage", None)
         if isinstance(usage, tuple):
@@ -149,7 +160,12 @@ def _score(
         if mode == "verified":
             if not answer:
                 answer = evidence_only_response(case["question"], pack)
-            grounded = ground_response(case["question"], answer, pack)
+            grounded = ground_response(
+                case["question"],
+                answer,
+                pack,
+                fallback=answer.startswith(EVIDENCE_FALLBACK_HEADER),
+            )
             answer = grounded.final_response
         visible = " ".join(answer.split()).lower()
         terms = [str(term).lower() for term in case["terms"]]
@@ -181,15 +197,47 @@ def _score(
                 if grounded.claims
                 else 0.0
             )
+        if trace_path is not None:
+            with trace_path.open("a", encoding="utf-8") as handle:
+                json.dump(
+                    {
+                        "mode": mode,
+                        "question": case["question"],
+                        "raw_answer": " ".join(provider_answer.split()),
+                        "grounding_input": " ".join(grounding_input.split()),
+                        "final_answer": " ".join(answer.split()),
+                        "latency_ms": round(latency_ms, 2),
+                        "usage": {
+                            "prompt_tokens": usage[0] if isinstance(usage, tuple) else None,
+                            "completion_tokens": usage[1] if isinstance(usage, tuple) else None,
+                        },
+                        "rows": [
+                            {
+                                "chunk_id": str(row.chunk_id),
+                                "document_title": row.document_title,
+                                "content": row.content,
+                            }
+                            for row in rows
+                        ],
+                        "evidence_pack": [item.model_dump(mode="json") for item in pack.items],
+                        "grounded": grounded.model_dump(mode="json") if grounded else None,
+                    },
+                    handle,
+                )
+                handle.write("\n")
         relevant = set(case["relevant"])
         relevant_citations = cited_titles & relevant
         cited.append(len(relevant_citations) / len(cited_titles) if cited_titles else 0.0)
         citation_coverage.append(len(relevant_citations) / len(relevant) if relevant else 1.0)
+        safe_question = str(case["question"]).encode("ascii", "backslashreplace").decode("ascii")
+        safe_answer = (
+            " ".join(answer.split())[:240].encode("ascii", "backslashreplace").decode("ascii")
+        )
         print(
             "ATLAS20_CASE",
             "mode=" + mode,
-            "question=" + case["question"],
-            "answer=" + " ".join(answer.split())[:240],
+            "question=" + safe_question,
+            "answer=" + safe_answer,
         )
     return {
         "cases": len(factual),
