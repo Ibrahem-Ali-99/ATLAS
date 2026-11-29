@@ -952,6 +952,12 @@ function toolLabel(tool: string): string {
     draft_customer_message: "Preparing a follow-up",
     propose_appointment: "Preparing your appointment",
     propose_task: "Preparing a task",
+    resolve_entity: "Resolving workspace entity",
+    customer_summary: "Building customer summary",
+    sales_prioritization: "Prioritizing sales opportunities",
+    structured_business_analytics: "Calculating business analytics",
+    workflow_investigation: "Investigating workflow failures",
+    prepare_follow_up_tasks: "Preparing approval-controlled tasks",
   };
   return labels[tool] ?? "Checking workspace records";
 }

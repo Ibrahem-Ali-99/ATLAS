@@ -121,6 +121,7 @@ class PreparedTurn:
     escalation_reason: str | None = None
     execution_id: uuid.UUID | None = None
     proposal_draft: operations.ProposalDraft | None = None
+    proposal_drafts: list[operations.ProposalDraft] = field(default_factory=list)
     brief: bool = False
     evidence_pack: EvidencePack | None = None
     grounding: GroundedAnswer | None = None
@@ -443,8 +444,9 @@ def _from_plan(
         conversation.needs_human_review = True
         conversation.escalation_reason = "No relevant organization evidence was found"
     saved = _save_answer(db, conversation, answer, [], records)
-    if plan.proposal is not None:
-        operations.attach_proposal(db, conversation, saved, plan.proposal)
+    drafts = plan.proposals or ([plan.proposal] if plan.proposal is not None else [])
+    for draft in drafts:
+        operations.attach_proposal(db, conversation, saved, draft)
     executions.finish_execution(db, plan.execution_id, assistant_message_id=saved.id)
     return PreparedTurn(
         conversation=conversation,
@@ -459,6 +461,7 @@ def _from_plan(
         question=question,
         summary=plan.summary,
         execution_id=plan.execution_id,
+        proposal_drafts=drafts,
     )
 
 

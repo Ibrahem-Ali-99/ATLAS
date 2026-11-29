@@ -492,6 +492,48 @@ def _names(payloads: list[dict[str, Any]]) -> list[str]:
 
 
 def _compose_one(payload: dict[str, Any]) -> str:
+    if "priorities" in payload:
+        rows = _rows(payload, "priorities")
+        if not rows:
+            return "No stored opportunities were available for prioritization."
+        lines = [
+            f"- {row.get('title')} — score {row.get('score', 0)} "
+            f"({'; '.join(row.get('reasons') or [])})"
+            for row in rows
+        ]
+        return "Sales priorities (deterministic signals):\n" + "\n".join(lines)
+    if "workflow_failures" in payload:
+        rows = _rows(payload, "workflow_failures")
+        lines = [f"- {row.get('kind')} — {row.get('failure_cause')}" for row in rows]
+        return str(payload.get("summary") or "No workflow failures were found.") + (
+            "\n" + "\n".join(lines) if lines else ""
+        )
+    if "proposals" in payload:
+        rows = _rows(payload, "proposals")
+        lines = [f"- {row.get('title')} (approval required)" for row in rows]
+        return str(payload.get("summary") or "No proposals were prepared.") + (
+            "\n" + "\n".join(lines) if lines else ""
+        )
+    if "analytics" in payload:
+        analytics = payload.get("analytics")
+        pipeline = analytics.get("pipeline_totals") if isinstance(analytics, dict) else None
+        lines = []
+        if isinstance(pipeline, dict):
+            for row in pipeline.get("by_stage", []):
+                if isinstance(row, dict):
+                    amounts = ", ".join(
+                        f"{currency} {amount:.2f}"
+                        for currency, amount in (row.get("amounts") or {}).items()
+                    )
+                    lines.append(
+                        f"- {row.get('stage')}: {row.get('count', 0)} opportunities"
+                        + (f" ({amounts})" if amounts else "")
+                    )
+        return str(payload.get("summary") or "Business analytics") + (
+            "\n" + "\n".join(lines) if lines else ""
+        )
+    if "customer_summary" in payload:
+        return str(payload.get("summary") or "Customer summary")
     if "companies" in payload:
         return _companies(payload)
     if "members" in payload:

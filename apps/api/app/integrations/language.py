@@ -66,6 +66,44 @@ class ModelToolResult:
     tool_calls: list[ModelToolCall]
     prompt_tokens: int | None
     completion_tokens: int | None
+    finish_reason: str | None = None
+    reasoning_tokens: int | None = None
+
+
+@dataclass(frozen=True)
+class ProviderCapabilities:
+    """Observed capability contract for the configured private model path."""
+
+    provider: str
+    model: str
+    text_generation: bool
+    function_calling: bool
+    structured_output: bool
+    streaming: bool
+    usage_reporting: bool
+    reasoning_controls: bool
+    private_endpoint: bool
+
+
+def provider_capabilities(settings: Settings) -> ProviderCapabilities:
+    """Return a conservative, model-aware capability report without making a call."""
+
+    provider = settings.llm_provider.casefold()
+    model = settings.llm_model
+    function_calling = provider in {"groq", "ollama", "openai"}
+    structured_output = provider in {"groq", "openai"}
+    reasoning_controls = "gpt-oss" in model.casefold()
+    return ProviderCapabilities(
+        provider=settings.llm_provider,
+        model=model,
+        text_generation=True,
+        function_calling=function_calling,
+        structured_output=structured_output,
+        streaming=True,
+        usage_reporting=True,
+        reasoning_controls=reasoning_controls,
+        private_endpoint=local_model_endpoint(settings.llm_base_url),
+    )
 
 
 class OpenAICompatibleEmbeddingClient:
@@ -352,11 +390,16 @@ def _tool_result(payload: dict[str, Any]) -> ModelToolResult:
     usage: dict[str, Any] = raw_usage if isinstance(raw_usage, dict) else {}
     prompt = usage.get("prompt_tokens")
     completion = usage.get("completion_tokens")
+    details = usage.get("completion_tokens_details")
+    reasoning = details.get("reasoning_tokens") if isinstance(details, dict) else None
+    finish_reason = choices[0].get("finish_reason")
     return ModelToolResult(
         content=text,
         tool_calls=calls,
         prompt_tokens=prompt if isinstance(prompt, int) else None,
         completion_tokens=completion if isinstance(completion, int) else None,
+        finish_reason=finish_reason if isinstance(finish_reason, str) else None,
+        reasoning_tokens=reasoning if isinstance(reasoning, int) else None,
     )
 
 

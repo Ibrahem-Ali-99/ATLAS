@@ -343,3 +343,101 @@ Open risks are provider variability, incomplete adversarial coverage, English-
 centric lexical retrieval, limited corpus scale, and the absence of a
 production-scale performance study. No live external operation or public
 inference is enabled.
+
+## Stage 1.4 structured multi-tool intelligence and business reasoning
+
+Stage 1.4 adds a typed, application-owned execution layer for bounded business
+journeys. It does not modify the Assistant or RAG algorithms, redesign the
+canonical frontend, start Phase 2, enable Automation Studio, or perform live
+external operations. The stable branch remains preserved at
+`feature/atlas-product-readiness`.
+
+The implementation is organized around the following contracts:
+
+- `app/domains/assistant/execution_plan.py` defines validated `ExecutionPlan`
+  and `PlanStep` models, dependency checks, cycle rejection, an eight-step
+  execution bound, and structured journey matching.
+- `app/domains/assistant/tools.py` exposes one typed registry with argument
+  models, read-only/approval metadata, timeout and record limits, output types,
+  and the existing tool runners. New journeys are `resolve_entity`,
+  `customer_summary`, `sales_prioritization`,
+  `structured_business_analytics`, `workflow_investigation`, and
+  `prepare_follow_up_tasks`.
+- `app/domains/assistant/entity_resolution.py` performs tenant-scoped exact and
+  normalized matching and returns ambiguity instead of guessing.
+- `app/domains/assistant/calculations.py` contains deterministic,
+  currency-separated pipeline totals, opportunity prioritization, overdue-task
+  age, and workflow-failure summaries.
+- `app/domains/assistant/business_intelligence.py` provides the five bounded
+  journeys. Follow-up tasks remain approval proposals; no task is persisted by
+  the proposal tool.
+- The canonical frontend now gives these tool steps human-readable progress
+  labels and retains the expandable execution trace.
+
+### Frozen validation and regression results
+
+The fictional Stage 1.4 validation pack contains 40 frozen scenarios: eight
+each for sales prioritization, customer summaries, workflow investigation,
+structured analytics, and approval-controlled follow-up proposals. The
+deterministic evaluator passed 40/40 with zero failures. Currency-safe
+calculation checks preserved separate USD and EUR totals, and the priority
+check ranked the fictional Acme renewal first.
+
+Qualification results recorded from the final runs:
+
+| Area | Result |
+| --- | --- |
+| Backend regression, isolated disposable rehearsal database | 396 passed, 4 skipped; the one legacy reset test was also run separately against its required disposable `atlas_test` database and passed |
+| Stage 1.4 unit/integration tests | 7 passed, including tenant isolation and no-persist proposal proof |
+| Backend Ruff | Passed |
+| Backend mypy | Passed, 24 source files checked |
+| Canonical frontend unit tests | 6 passed, 0 failed, 0 skipped |
+| Canonical frontend lint, typecheck, production build | Passed |
+| Canonical Playwright suite | 15 passed, 0 failed |
+| Staging/production/portfolio contracts | 3/3, 10/10, and 12/12 passed |
+| Development/staging/production/portfolio Compose validation | Passed |
+| API and canonical web container builds | Passed |
+| Isolated portfolio deployment proof | Passed; health, ownership, Harbor restoration, and live-project preservation checks passed |
+| Isolated production deployment proof | Passed; health, private-service exposure, restart/cleanup, and live-project preservation checks passed |
+| API dependency audit | `pip-audit`: no known vulnerabilities |
+| Canonical web dependency audit | `npm audit --audit-level=high`: 0 vulnerabilities |
+
+The full backend run required one explicit environment accommodation: the
+pre-existing `test_reset_demo` test uses the literal disposable database name
+`atlas_test`. It was excluded only from the rehearsal-database invocation and
+then passed independently against that exact disposable database. No product
+test, acceptance criterion, or security check was weakened.
+
+Local `gitleaks` was not installed, so no local credential-scan count is
+claimed. The mandatory CI credential-scan job remains authoritative and was
+green on the preceding qualification run; no credentials were added by this
+stage. The remaining legacy frontend is retained, and its CI job remains
+non-blocking for canonical releases as previously reviewed; it was not deleted.
+
+### Provider capability and data-safety record
+
+The new provider capability diagnostic is offline and conservative: it reports
+verified tool-calling, structured-output, streaming, usage, embedding, and
+private-endpoint capability flags without making a request. Stage 1.4 business
+journeys deliberately execute through the typed deterministic path, so this
+stage made 0 new connected provider requests. Cumulative private Groq evidence
+from the preceding authorized development evaluation remains 31 actual
+requests, 15,845 prompt tokens, and 5,302 completion tokens. Those requests
+used fictional evaluation data only; no paid billing, credits, public
+inference, or live external operation was enabled.
+
+All Stage 1.4 database work used explicitly named disposable databases,
+including `atlas_rehearsal_stage14*` and the generated Playwright database.
+Operational, Harbor, portfolio, and live-project data were preserved. The
+deployment proofs confirmed that only proof-owned resources were removed.
+
+### Stage 1.4 acceptance boundary
+
+Stage 1.4 is qualified for the implemented bounded multi-tool journeys and
+their safety contracts. Remaining blockers are provider-response variability,
+limited fictional scenario scale, incomplete adversarial multi-turn coverage,
+the unavailable local `gitleaks` binary, and the pre-existing literal-name
+reset-test harness constraint. These are recorded limitations, not reasons to
+claim startup-grade general intelligence. Phase 2, public deployment, paid
+services, live external operations, and algorithm redesign remain explicitly
+out of scope.

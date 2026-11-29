@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
 from app.domains.assistant import executions
+from app.domains.assistant.execution_plan import ExecutionPlan, plan_structured_request
 from app.domains.assistant.models import Conversation, Message
 from app.domains.assistant.operations import (
     ProposalDraft,
@@ -70,6 +71,8 @@ class TurnPlan:
     document_search: str = "skipped"
     phases: list[str] = field(default_factory=lambda: ["preparing", "selecting_tools"])
     proposal: ProposalDraft | None = None
+    proposals: list[ProposalDraft] = field(default_factory=list)
+    execution_plan: ExecutionPlan | None = None
     execution_id: uuid.UUID | None = None
     summary: str | None = None
 
@@ -94,6 +97,7 @@ def orchestrate_turn(
     )
     context = _context(db, conversation, embedder)
     decision = plan_request(question, history)
+    structured_request = plan_structured_request(question, history)
     try:
         needs_model_plan = False
         if chat is not None:
@@ -102,6 +106,7 @@ def orchestrate_turn(
                 and not decision.general
                 and not decision.direct
                 and not decision.tools
+                and structured_request is None
             )
         with embedding_cache_scope():
             if needs_model_plan and chat is not None:
@@ -148,6 +153,26 @@ def _run_local(
     linked = _linked_contact(db, execution, context, question, [])
     if linked is not None:
         return linked
+    structured = plan_structured_request(question, history)
+    if structured is not None:
+        if structured.clarification:
+            executions.add_step(
+                db,
+                execution,
+                tool_name="clarify",
+                arguments={},
+                status="succeeded",
+                duration_ms=0,
+                records=[],
+            )
+            return TurnPlan(
+                mode="direct",
+                answer=structured.clarification,
+                execution_plan=structured,
+                summary=summary,
+            )
+        outcomes = _run_execution_plan(db, execution, context, structured)
+        return _assemble(outcomes, summary, question=question, execution_plan=structured)
     decision = plan_request(question, history)
     if decision.general:
         executions.add_step(
@@ -179,6 +204,25 @@ def _run_local(
     if linked is not None:
         return linked
     return _assemble(_apply_count(question, outcomes), summary, question=question)
+
+
+def _run_execution_plan(
+    db: Session, execution: Any, context: ToolContext, plan: ExecutionPlan
+) -> list[ToolOutcome]:
+    """Run a validated DAG in dependency order with a strict step bound."""
+
+    outcomes: list[ToolOutcome] = []
+    completed: set[str] = set()
+    pending = list(plan.steps)
+    while pending:
+        ready = [step for step in pending if all(parent in completed for parent in step.depends_on)]
+        if not ready:
+            raise AppError(500, "plan_dependency_error", "The execution plan could not be ordered")
+        for step in ready:
+            outcomes.append(_run_one(db, execution, context, step.tool_name, step.arguments))
+            completed.add(step.step_id)
+            pending.remove(step)
+    return outcomes
 
 
 def _run_model(
@@ -490,10 +534,12 @@ def _assemble(
     summary: str | None,
     model_text: str | None = None,
     question: str = "",
+    execution_plan: ExecutionPlan | None = None,
 ) -> TurnPlan:
     documents: list[RetrievedChunk] = []
     records: list[dict[str, str]] = []
     proposal: ProposalDraft | None = None
+    proposals: list[ProposalDraft] = []
     payloads: list[dict[str, Any]] = []
     knowledge = False
     for outcome in outcomes:
@@ -502,6 +548,7 @@ def _assemble(
         payloads.append(outcome.payload)
         if outcome.proposal is not None and proposal is None:
             proposal = outcome.proposal
+        proposals.extend(outcome.proposals)
         if outcome.name == "search_knowledge":
             knowledge = True
     phases = ["preparing", "selecting_tools"]
@@ -517,6 +564,8 @@ def _assemble(
             document_search="ready",
             phases=phases,
             proposal=proposal,
+            proposals=proposals,
+            execution_plan=execution_plan,
             summary=summary,
         )
     if knowledge and not records:
@@ -544,6 +593,8 @@ def _assemble(
             document_search="skipped",
             phases=phases,
             proposal=proposal,
+            proposals=proposals,
+            execution_plan=execution_plan,
             summary=summary,
         )
     if model_text:

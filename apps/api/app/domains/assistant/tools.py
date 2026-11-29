@@ -13,6 +13,19 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
 from app.domains.analytics.service import snapshot
+from app.domains.assistant.business_intelligence import (
+    analytics as intelligence_analytics,
+)
+from app.domains.assistant.business_intelligence import (
+    customer_summary as intelligence_customer_summary,
+)
+from app.domains.assistant.business_intelligence import (
+    entity_result,
+    follow_up_proposals,
+    sales_priorities,
+    workflow_investigation,
+)
+from app.domains.assistant.entity_resolution import resolve_entity
 from app.domains.assistant.operations import ProposalDraft
 from app.domains.assistant.routing import Intent
 from app.domains.automation.models import WorkflowRun, WorkflowTask
@@ -85,6 +98,34 @@ class NamedArgs(BaseModel):
     lead_name: str = Field(default="", max_length=200)
 
 
+class EntityArgs(BaseModel):
+    kind: Literal["company", "contact", "lead", "opportunity"]
+    query: str = Field(min_length=1, max_length=200)
+
+
+class CustomerSummaryArgs(EntityArgs):
+    pass
+
+
+class PriorityArgs(BaseModel):
+    limit: int = Field(default=8, ge=1, le=8)
+
+
+class AnalyticsArgs(BaseModel):
+    days: int = Field(default=30, ge=1, le=365)
+
+
+class WorkflowInvestigationArgs(BaseModel):
+    query: str = Field(default="", max_length=120)
+    days: int = Field(default=7, ge=1, le=90)
+    limit: int = Field(default=8, ge=1, le=8)
+
+
+class FollowUpProposalArgs(BaseModel):
+    min_value: float = Field(default=25000, ge=0, le=1000000000)
+    limit: int = Field(default=8, ge=1, le=8)
+
+
 @dataclass
 class ToolContext:
     db: Session
@@ -107,21 +148,60 @@ class ToolOutcome:
     error_message: str | None = None
     recovery: str | None = None
     proposal: ProposalDraft | None = None
+    proposals: list[ProposalDraft] = field(default_factory=list)
     document_search: str | None = None
 
 
+@dataclass(frozen=True)
+class ToolSpec:
+    """One application-owned description of a callable Assistant capability."""
+
+    name: str
+    description: str
+    arguments_model: type[BaseModel]
+    runner: Any
+    read_only: bool = True
+    timeout_ms: int = 3000
+    max_records: int = 8
+    approval_required: bool = False
+    output_type: str = "records"
+
+
+def registry() -> dict[str, ToolSpec]:
+    """Return the consolidated typed registry used by schemas and execution."""
+
+    approval_tools = {
+        "draft_customer_message",
+        "propose_appointment",
+        "propose_task",
+        "prepare_follow_up_tasks",
+    }
+    return {
+        name: ToolSpec(
+            name=name,
+            description=description,
+            arguments_model=model,
+            runner=runner,
+            approval_required=name in approval_tools,
+            output_type="proposal" if name in approval_tools else "records",
+        )
+        for name, description, model, runner in _TOOLS
+    }
+
+
 def tool_schemas() -> list[dict[str, Any]]:
-    return [_schema(name, description, model) for name, description, model, _runner in _TOOLS]
+    return [
+        _schema(spec.name, spec.description, spec.arguments_model) for spec in registry().values()
+    ]
 
 
 def execute_tool(ctx: ToolContext, name: str, arguments: dict[str, Any]) -> ToolOutcome:
-    spec = next((item for item in _TOOLS if item[0] == name), None)
+    spec = registry().get(name)
     started = time.perf_counter()
     if spec is None:
         return _failed(name, arguments, started, "That action is not available.", None)
-    _name, _description, model, runner = spec
     try:
-        parsed = model.model_validate(arguments)
+        parsed = spec.arguments_model.model_validate(arguments)
     except ValidationError:
         return _failed(
             name,
@@ -131,7 +211,7 @@ def execute_tool(ctx: ToolContext, name: str, arguments: dict[str, Any]) -> Tool
             "Ask for the missing detail, such as a name or a time range.",
         )
     try:
-        outcome = runner(ctx, parsed)
+        outcome = spec.runner(ctx, parsed)
     except AppError as exc:
         if exc.code in _PROVIDER_CODES:
             raise
@@ -551,6 +631,63 @@ def _task(ctx: ToolContext, args: NamedArgs) -> ToolOutcome:
     return _proposal(ctx, Intent.task, args.lead_name, "propose_task")
 
 
+def _resolve_entity(ctx: ToolContext, args: EntityArgs) -> ToolOutcome:
+    match = resolve_entity(ctx.db, ctx.organization_id, args.kind, args.query)
+    payload, records = entity_result(match)
+    if match.id is None and match.candidates:
+        payload["summary"] = (
+            f"More than one {args.kind} matches {args.query!r}. Choose a candidate."
+        )
+    elif match.id is None:
+        payload["summary"] = f"No {args.kind} matches {args.query!r}."
+    else:
+        payload["summary"] = (
+            f"Resolved {args.kind} {match.label!r} using {match.confidence} matching."
+        )
+    return _ok("resolve_entity", payload, records)
+
+
+def _customer_summary(ctx: ToolContext, args: CustomerSummaryArgs) -> ToolOutcome:
+    payload, records, _ = intelligence_customer_summary(
+        ctx.db, ctx.organization_id, kind=args.kind, query=args.query
+    )
+    return _ok("customer_summary", payload, records)
+
+
+def _sales_prioritization(ctx: ToolContext, args: PriorityArgs) -> ToolOutcome:
+    payload, records = sales_priorities(ctx.db, ctx.organization_id, limit=args.limit)
+    return _ok("sales_prioritization", payload, records)
+
+
+def _structured_analytics(ctx: ToolContext, args: AnalyticsArgs) -> ToolOutcome:
+    payload, records = intelligence_analytics(ctx.db, ctx.organization_id, days=args.days)
+    return _ok("structured_business_analytics", payload, records)
+
+
+def _workflow_investigation(ctx: ToolContext, args: WorkflowInvestigationArgs) -> ToolOutcome:
+    payload, records = workflow_investigation(
+        ctx.db,
+        ctx.organization_id,
+        query=args.query,
+        days=args.days,
+        limit=args.limit,
+    )
+    return _ok("workflow_investigation", payload, records)
+
+
+def _follow_up_tasks(ctx: ToolContext, args: FollowUpProposalArgs) -> ToolOutcome:
+    payload, records, drafts = follow_up_proposals(
+        ctx.db,
+        ctx.organization_id,
+        limit=args.limit,
+        min_value=args.min_value,
+    )
+    outcome = _ok("prepare_follow_up_tasks", payload, records)
+    outcome.proposals = drafts
+    outcome.proposal = drafts[0] if drafts else None
+    return outcome
+
+
 def _proposal(ctx: ToolContext, intent: Intent, lead_name: str, tool_name: str) -> ToolOutcome:
     from app.domains.assistant.operations import prepare_operation, question_for_stored_lead
 
@@ -574,6 +711,30 @@ def _proposal(ctx: ToolContext, intent: Intent, lead_name: str, tool_name: str) 
 
 
 _TOOLS: list[tuple[str, str, type[BaseModel], Any]] = [
+    (
+        "resolve_entity",
+        (
+            "Resolve one company, contact, lead, or opportunity within this workspace. "
+            "Ambiguity is returned for clarification."
+        ),
+        EntityArgs,
+        _resolve_entity,
+    ),
+    (
+        "customer_summary",
+        "Summarize all stored customer-related records for one resolved company, contact, or lead.",
+        CustomerSummaryArgs,
+        _customer_summary,
+    ),
+    (
+        "sales_prioritization",
+        (
+            "Rank opportunities using deterministic value, probability, close-date, and "
+            "overdue-task signals."
+        ),
+        PriorityArgs,
+        _sales_prioritization,
+    ),
     (
         "list_companies",
         "List or search companies in this workspace. Set limit when the user asks for a count.",
@@ -608,6 +769,12 @@ _TOOLS: list[tuple[str, str, type[BaseModel], Any]] = [
         _analytics,
     ),
     (
+        "structured_business_analytics",
+        "Read structured analytics with deterministic pipeline totals by stage and currency.",
+        AnalyticsArgs,
+        _structured_analytics,
+    ),
+    (
         "search_knowledge",
         "Search company documents. Use only for document questions.",
         KnowledgeArgs,
@@ -631,6 +798,12 @@ _TOOLS: list[tuple[str, str, type[BaseModel], Any]] = [
         WorkflowArgs,
         _workflow_runs,
     ),
+    (
+        "workflow_investigation",
+        "Investigate stored failed workflow runs and distinguish recorded causes from unknowns.",
+        WorkflowInvestigationArgs,
+        _workflow_investigation,
+    ),
     ("draft_customer_message", "Draft a follow-up. It is not sent.", NamedArgs, _draft),
     ("propose_appointment", "Propose an appointment. It is not booked.", NamedArgs, _appointment),
     (
@@ -638,6 +811,15 @@ _TOOLS: list[tuple[str, str, type[BaseModel], Any]] = [
         "Propose a workspace task. It is not created until confirmed.",
         NamedArgs,
         _task,
+    ),
+    (
+        "prepare_follow_up_tasks",
+        (
+            "Prepare bounded follow-up task proposals for qualifying opportunities; "
+            "confirmation is required and no task is created here."
+        ),
+        FollowUpProposalArgs,
+        _follow_up_tasks,
     ),
 ]
 
