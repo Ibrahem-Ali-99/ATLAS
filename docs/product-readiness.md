@@ -389,6 +389,7 @@ Status date: 2026-11-29
 Phase: Business product completeness
 Branch: `feature/atlas-product-readiness`
 Starting commit: `dcd75445d2062804eb83128d8651170c8e22ff66`
+Qualification commits: `b21a8d3f56bef9fc16389c0c6e0a69fd28b4ff01` and formatter correction `4ed54d222e5517db832a3e6b8b6ab0d390b58a99`
 
 Phase 3 was limited to business-product surfaces and did not change the
 Assistant or RAG algorithms, redesign the frontend, enable paid/public
@@ -434,6 +435,7 @@ acceptance claim.
 | Deployment proof | Isolated API image startup proof passed (`health=healthy`). Full-stack and portfolio proofs were blocked before startup by Docker's `all predefined address pools have been fully subnetted`; proof resources were cleaned, and no existing project/network was removed or changed. |
 | Security | Canonical and legacy npm audit: `0 vulnerabilities`; locked strict pip-audit: `No known vulnerabilities found`; pinned Gitleaks v8.30.1: `241 commits scanned`, `no leaks found`. |
 | Provider boundary | No new Groq/Ollama evaluation was run in Phase 3; paid billing, public inference, and live external operations remained disabled. |
+| GitHub CI | Initial run `46255514102` failed only on the formatter check; after the formatter-only correction, run `46255666131` completed successfully with all 7 jobs passed: API, canonical web, browser, containers, dependency-audit, secrets, and retained legacy-web. |
 
 ### Remaining blockers and preservation
 
