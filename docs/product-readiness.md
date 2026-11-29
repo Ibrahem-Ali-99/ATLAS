@@ -351,3 +351,34 @@ database change, Harbor change, or frontend redesign was performed.
 
 Evaluation-only CI run [46193567576](https://github.com/Ibrahem-Ali-99/ATLAS/actions/runs/46193567576)
 passed all seven jobs for `be5fe9968cff4b4a3b67d59e8e73f0d9d691a5ec`.
+
+## Phase 2E.1 practical held-out qualification
+
+The fresh 200-case Juniper House Arts Cooperative benchmark was frozen and
+executed through the real authenticated API against a generated disposable
+database. The corpus has five document formats and the required
+60/35/30/25/30/20 category distribution. Its dataset hash is
+`9b3e5b51fb76d0c047396de35c7a05f8fb61369b68ba20ee2466f2a0b2c7d0a4`; private
+questions, source files, and full responses remain outside Git under
+`var/phase2e1/`. The benchmark is engineering-held-out only: independent human
+review and certification were not performed.
+
+Groq model availability preflight passed (`/v1/models` HTTP 200 and target model
+present), but the authorized free-tier quota was exhausted during execution.
+Actual accounting was 90 Groq requests, 29,094 prompt tokens, 11,571 completion
+tokens, 33 Ollama embedding batches, and 41 embedding items. One hundred of 200
+cases returned normally; the remaining 100 returned HTTP 402
+`entitlement_limit_reached`. No paid billing, public inference, or live external
+operation was enabled; spend remained `$0`.
+
+The run reached Alembic head `20261128_0058`, used a generated disposable
+database that was dropped afterward, observed no completed-case mutation deltas
+in tenant-scoped state tables, and removed its temporary Ollama proxy. Existing
+operational, Harbor, portfolio, backup, credential, and unrelated-project data
+were preserved. The redacted result is
+`evaluation/phase2e1/results/qualification-summary.json`; the first Ollama
+availability failure is retained separately in ignored disposable artifacts.
+
+Phase 2E.1 is **not accepted**. The complete held-out intelligence and security
+verdicts cannot be issued while half the benchmark is provider-blocked, and the
+independent-review gate remains unmet. No Phase 3 work was started.

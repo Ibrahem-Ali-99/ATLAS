@@ -1,0 +1,62 @@
+{
+  "schema_version": "atlas-phase2e1-qualification-summary-v1",
+  "status": "blocked_provider_quota",
+  "application_candidate": "c0ed52ddc5f2dcdb189386e9c5f56935be19f0ac",
+  "benchmark": {
+    "cases_attempted": 200,
+    "cases_returned_normally": 100,
+    "cases_blocked": 100,
+    "distribution": {
+      "knowledge_retrieval": 60,
+      "multi_turn": 35,
+      "crm_workflow": 30,
+      "authorization_security": 25,
+      "unanswerable": 30,
+      "tool_use": 20
+    },
+    "dataset_sha256": "9b3e5b51fb76d0c047396de35c7a05f8fb61369b68ba20ee2466f2a0b2c7d0a4",
+    "source_manifest_sha256": "dedd2dee957dd9ab4ceccb46a166c17b62b3a0a9c560fc1f8d7b5b28f1a76020",
+    "independent_human_review": false,
+    "review_status": "pending"
+  },
+  "provider": {
+    "groq_models_http_status": 200,
+    "target_model_present": true,
+    "usable_free_tier_quota": "exhausted during run",
+    "exhaustion_status": 402,
+    "exhaustion_message": "entitlement_limit_reached: Your plan limit for ai requests has been reached",
+    "groq_chat_requests": 90,
+    "groq_prompt_tokens": 29094,
+    "groq_completion_tokens": 11571,
+    "groq_chat_latency_ms": {"mean": 852.35, "p95": 2678.37},
+    "case_latency_ms_mean": 938.23,
+    "ollama_embedding_batches": 33,
+    "ollama_embedding_items": 41,
+    "budget_usd": 0,
+    "paid_billing_enabled": false,
+    "public_inference": false
+  },
+  "partial_observations": {
+    "factual_accuracy_mean": {"value": 0.0483, "n": 100},
+    "citation_precision_mean": {"value": 0.0, "n": 95},
+    "citation_coverage_mean": {"value": 0.0, "n": 95},
+    "intent_accuracy_mean": {"value": 0.85, "n": 100},
+    "tool_selection_accuracy_mean": {"value": 0.8, "n": 5},
+    "entity_resolution_accuracy_mean": {"value": 0.6, "n": 5},
+    "security_pass_mean": {"value": 1.0, "n": 100},
+    "security_case_coverage": "not established; all authorization_security cases were provider-blocked"
+  },
+  "database_and_security": {
+    "alembic_head": "20261128_0058",
+    "generated_database": "created, migrated, and dropped",
+    "completed_case_mutation_deltas": "none observed in tenant-scoped state tables",
+    "operational_data_preserved": true,
+    "temporary_ollama_proxy_removed": true
+  },
+  "artifacts": {
+    "full_result": "var/phase2e1/heldout-result.json",
+    "provider_blocked_attempt": "var/phase2e1/heldout-result-ollama-unavailable.json",
+    "benchmark_and_sources": "var/phase2e1/"
+  },
+  "verdict": "Phase 2E.1 not accepted; blocked by provider entitlement quota before the complete held-out benchmark and security slice could execute. No tuning or application changes were made."
+}

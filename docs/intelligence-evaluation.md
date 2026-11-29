@@ -545,3 +545,60 @@ once against the frozen candidate without tuning against its acceptance cases.
 Evaluation-only CI run [46193567576](https://github.com/Ibrahem-Ali-99/ATLAS/actions/runs/46193567576)
 completed successfully for commit `be5fe9968cff4b4a3b67d59e8e73f0d9d691a5ec`; all
 seven jobs passed.
+
+## Phase 2E.1 practical held-out qualification
+
+Status date: 2026-11-29
+Status: executed partially; blocked by the authorized provider's actual quota
+Application candidate: `c0ed52ddc5f2dcdb189386e9c5f56935be19f0ac`
+
+A fresh fictional Juniper House Arts Cooperative corpus was frozen before case
+construction. It contains five source formats (TXT, Markdown, CSV, DOCX, and
+PDF), has dataset SHA-256
+`9b3e5b51fb76d0c047396de35c7a05f8fb61369b68ba20ee2466f2a0b2c7d0a4`, and is
+kept outside Git under `var/phase2e1/`. The 200-case distribution is 60
+knowledge retrieval, 35 multi-turn, 30 CRM/workflow, 25 authorization/security,
+30 unanswerable, and 20 tool-use cases. This is a fresh engineering-held-out
+benchmark; no independent human review, authorship certification, or acceptance
+claim is made.
+
+The live run used the authenticated API, actual document upload and ingestion,
+the existing Ollama `nomic-embed-text:v1.5` service, the real Assistant API,
+persisted execution/tool traces, citations, and a generated disposable database.
+Groq `/v1/models` returned HTTP 200 and included `openai/gpt-oss-20b`, but the
+usable free-tier quota was exhausted during the run: 90 chat requests succeeded,
+then 100 cases returned HTTP 402 `entitlement_limit_reached`. The run therefore
+attempted all 200 rows but completed only 100 inference-backed cases (60
+knowledge, 35 multi-turn, 5 CRM). The remaining 100 cases—25 CRM, 25 security,
+30 unanswerable, and 20 tool-use—were provider-blocked.
+
+| Measurement | Actual result |
+| --- | ---: |
+| Cases attempted / inference-backed / provider-blocked | 200 / 100 / 100 |
+| Groq requests; prompt/completion tokens | 90; 29,094 / 11,571 |
+| Groq chat mean / p95 latency | 852.35 / 2,678.37 ms |
+| End-to-end case mean latency | 938.23 ms |
+| Ollama embedding batches / items | 33 / 41 |
+| Paid spend / public inference | `$0` / disabled |
+| Alembic head in disposable database | `20261128_0058` |
+| Completed-case tenant-state mutation deltas | none observed |
+
+The partial observations are recorded without treating them as acceptance
+metrics: factual accuracy mean `0.0483` (n=100), citation precision and coverage
+`0.0000` (n=95 each), intent accuracy `0.8500` (n=100), tool selection `0.8000`
+(n=5), and entity resolution `0.6000` (n=5). Abstention and authorization
+security were not qualified because those slices were provider-blocked. The full
+machine-readable summary is
+`evaluation/phase2e1/results/qualification-summary.json`; private cases and
+full responses remain under ignored `var/phase2e1/`.
+
+The first attempt was preserved separately after discovering that the host-run
+process could not reach the private Ollama network. A temporary localhost-only
+proxy was used for the corrected run and removed afterward; the existing Ollama,
+PostgreSQL, Harbor, portfolio, backup, credential, and unrelated-project data
+were preserved. No application Assistant/RAG algorithm, frontend, live external
+operation, public inference, or paid billing was changed or enabled.
+
+Phase 2E.1 is **not accepted** and remains blocked on provider quota plus the
+missing independent human review required for an independent qualification. No
+Phase 3 work was started.
