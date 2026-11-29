@@ -66,3 +66,13 @@ The acceptance command calls Groq through the visitor Assistant. It enables publ
 The measured Orry Beacon results, the remaining misses, and the conversations that stayed factual are in `docs/assistant-rag-evaluation.md`. Retrieval optimization stops at that set. The Assistant is ready for personal product acceptance with those limits recorded.
 
 The live commands send fictional text only. The final command writes Plover rows only inside a transaction on `atlas_test` and rolls them back. Both refuse to run without the environment flags.
+
+## Stage 1.6 integration boundary
+
+The Stage 1.6 qualification exercised this Assistant/RAG boundary as an
+integration consumer: typed routing selects the deterministic answerable
+pipeline, evidence remains tenant-scoped, investigation reads stored context,
+and business mutations become approval proposals before execution. The
+qualification added no new retrieval or Assistant algorithm. A bounded private
+Groq diagnostic used fictional rubric prompts only; public inference stayed
+disabled and Ollama remained available as the local fallback capability.

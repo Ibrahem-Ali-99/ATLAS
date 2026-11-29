@@ -441,3 +441,24 @@ reset-test harness constraint. These are recorded limitations, not reasons to
 claim startup-grade general intelligence. Phase 2, public deployment, paid
 services, live external operations, and algorithm redesign remain explicitly
 out of scope.
+## Stage 1.6 integrated qualification record
+
+The integrated Stage 1.6 qualification used a fresh fictional workspace and a
+frozen 67-case pack (`stage16-integrated-fictional-v1`, SHA-256
+`6c10c013b7ee600bf84cec75f2fbed7c38e48a798417bf57bf7e9886fa37fe4c`). The
+flagship journey crossed website inquiry, CRM association, lead/opportunity and
+task state, proactive detection, evidence, Assistant investigation, approval
+proposal, execution, duplicate protection, resolution, and analytics. The
+backend pack passed `70/70`, the canonical Playwright suite passed `16/16`, and
+four screenshots are stored under `docs/atlas-2-intelligence/`.
+
+The bounded private Groq check recorded 6 fictional chat requests after a
+successful preflight (7 provider requests including preflight), 676 prompt
+tokens, 344 completion tokens, 71 reasoning tokens, mean latency 461.05 ms,
+observed p95 563.05 ms, and rubric success `3/3`. Paid billing, public
+inference, live external operations, and public deployment remained disabled.
+
+**Stage 1.6 verdict:** accepted for the demonstrated integrated, deterministic,
+tenant-scoped product boundary. The registered unrestricted intelligence
+thresholds remain unmet; this record does not authorize Stage 2 or algorithm
+redesign.

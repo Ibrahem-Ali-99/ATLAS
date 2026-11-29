@@ -44,3 +44,11 @@ complete lifecycle.
 - Provider-dependent features are qualified only for the specific deterministic,
   sandbox, local Ollama, or bounded private-provider evidence named in the
   linked records.
+## Stage 1.6 integrated qualification
+
+The integrated Stage 1.6 pack qualified the existing request interpretation,
+retrieval/evidence, typed tools, calculations, proactive detectors, Assistant
+investigation, approval proposals, visible execution, tenant isolation, and
+analytics boundaries in a fresh fictional workspace. The 67-case frozen pack
+and flagship journey passed; unrestricted intelligence quality and live
+external operations remain outside the acceptance boundary.

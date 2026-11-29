@@ -832,3 +832,73 @@ No Groq, Ollama generation, paid billing, public inference, or live external req
 ### Stage 1.5 verdict
 
 **Accepted within the qualified deterministic product and engineering scope.** The proactive Intelligence Center, canonical UI, lifecycle behavior, isolated deployment proof, and security gates are green. The only remaining environmental warning is the unrelated pre-existing Kafka exporter restart loop; no Stage 1.5 application blocker remains. This work stops here and does not begin Phase 2.
+## ATLAS 2.0 Stage 1.6 — Integrated Intelligence Qualification
+
+Qualification date: 29 November 2026. Branch: `feature/atlas-2-intelligence`.
+This bounded integrated qualification covers the existing Stage 1.2–1.5
+capabilities without redesigning the frontend, altering Assistant/RAG
+algorithms, enabling public inference, or beginning Stage 2.
+
+### Fresh fictional workspace and measured results
+
+The frozen fictional scenario pack contains 67 cases across reactive knowledge,
+tools, calculations, detectors, lifecycle, investigation, proposal,
+multi-turn, and security categories. Version:
+`stage16-integrated-fictional-v1`; SHA-256:
+`6c10c013b7ee600bf84cec75f2fbed7c38e48a798417bf57bf7e9886fa37fe4c`.
+
+| Qualification gate | Actual result |
+| --- | --- |
+| Integrated backend pack | `70 passed, 0 failed` |
+| Full backend regression | `550 collected; 547 passed, 3 skipped, 0 failed`; literal-name reset-demo harness case remains conditional |
+| Database migrations | `2 passed`; code head `20261129_0060`; operational DB read-only at `20261126_0055` |
+| Backend static analysis | `ruff check app tests` and mypy passed; full-repository Ruff retains 58 legacy migration findings |
+| Canonical frontend | lint, 6 unit tests, typecheck, and production build passed |
+| Canonical browser suite | `16 passed, 0 failed, 0 skipped`; four evidence screenshots captured |
+| Configuration contracts | Compose validation passed; contract suites `3 + 10 + 12 = 25` passed |
+| Security | npm audit: 0 vulnerabilities; strict pip-audit: no known vulnerabilities; Gitleaks: no leaks across 259 commits |
+| Infrastructure | Docker `29.4.3`; PostgreSQL healthy on isolated ATLAS port 5434; pgvector 0.8.6; Ollama `qwen3:8b` available |
+
+The flagship path exercised website inquiry, CRM association, lead/opportunity
+and overdue-task state, detection, evidence, Assistant investigation,
+proposal, approval, execution, duplicate protection, resolution, and
+analytics. Cross-tenant denial, unsupported mutations, malformed tool
+arguments, missing evidence, and approval replay were also tested.
+
+### Connected provider record
+
+The private Groq endpoint passed preflight. Six bounded fictional rubric probes
+returned successfully: 6 chat requests, 676 prompt tokens, 344 completion
+tokens, 71 reasoning tokens, mean latency 461.05 ms, observed p95 563.05 ms,
+and rubric success `3/3`. Including preflight, total provider requests were 7
+of the 30-request cap. Paid credits, public inference, and live external
+operations remained disabled; Ollama availability was verified without a
+generation request.
+
+### Separate verdicts and remaining limits
+
+| Area | Verdict |
+| --- | --- |
+| Request interpretation and routing | Accepted for bounded tested intents |
+| Retrieval, evidence, and grounding | Accepted for deterministic contracts; general intelligence thresholds remain unmet |
+| Structured execution | Accepted for supported typed journeys and approval boundaries |
+| Tools, entity resolution, and calculations | Accepted for covered tools, tenant scope, and currency-safe calculations |
+| Proactive detection and lifecycle | Accepted for covered detector and resolution lifecycle |
+| Assistant investigation | Accepted for stored-context investigation and refusal boundaries; unrestricted quality not accepted |
+| Approval proposal and visible execution | Accepted for proposal, approval, execution, duplicate protection, and UI evidence |
+| Cross-component integration | Accepted for the fresh fictional flagship and cross-tenant pack |
+| Security and operational safety | Accepted for tested local/isolated boundaries; formal penetration testing not measured |
+
+Remaining warnings are the 58 legacy full-repository Ruff findings, the
+literal `atlas_test` reset-demo harness constraint, and the unrelated
+pre-existing `titan-kafka-exporter-1` restart loop. Operational, Harbor,
+portfolio, backup, credential, staging, and unrelated project data were
+preserved. No Phase 2 work was started.
+
+### Stage 1.6 acceptance verdict
+
+**Accepted within the bounded integrated qualification scope.** The fresh
+fictional flagship, cross-component regression, canonical browser evidence,
+security gates, and provider accounting are complete. Unrestricted
+intelligence, public deployment, paid services, live external business
+operations, and algorithm redesign remain outside acceptance.
