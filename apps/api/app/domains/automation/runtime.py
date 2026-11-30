@@ -1213,12 +1213,28 @@ def recover_runs(db: Session) -> int:
 
 
 def list_runs(
-    db: Session, organization_id: uuid.UUID, workflow_id: uuid.UUID, *, page: int, page_size: int
+    db: Session,
+    organization_id: uuid.UUID,
+    workflow_id: uuid.UUID,
+    *,
+    page: int,
+    page_size: int,
+    state: str | None = None,
+    trigger_type: str | None = None,
 ) -> tuple[list[AutomationStudioRun], int]:
     query = select(AutomationStudioRun).where(
         AutomationStudioRun.organization_id == organization_id,
         AutomationStudioRun.workflow_id == workflow_id,
     )
+    if state is not None:
+        try:
+            query = query.where(AutomationStudioRun.state == StudioRunStatus(state))
+        except ValueError as exc:
+            raise AppError(
+                422, "invalid_run_state", "The run state filter is not supported"
+            ) from exc
+    if trigger_type is not None:
+        query = query.where(AutomationStudioRun.trigger_type == trigger_type)
     total = db.scalar(select(func.count()).select_from(query.subquery())) or 0
     rows = list(
         db.scalars(

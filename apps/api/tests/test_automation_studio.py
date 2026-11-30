@@ -1,8 +1,11 @@
+import pytest
+
 from app.domains.automation.runtime import compile_graph, validate_executable_graph
 from app.domains.automation.studio import (
     GraphDefinition,
     GraphEdge,
     GraphNode,
+    instantiate_template,
     registry_payload,
     validate_graph,
 )
@@ -29,7 +32,34 @@ def test_registry_contains_requested_categories_and_templates() -> None:
         "integration",
         "control",
     } <= categories
-    assert {item["id"] for item in payload["templates"]} == {"inquiry-review", "lead-approval"}
+    assert {item["id"] for item in payload["templates"]} == {
+        "inquiry-review",
+        "lead-approval",
+        "overdue-opportunity-follow-up",
+        "workflow-failure-investigation",
+        "approval-escalation",
+        "scheduled-pipeline-review",
+    }
+    assert all(item["runtime_compatibility"] == "supported" for item in payload["templates"])
+    assert all(item["required_permissions"] for item in payload["templates"])
+
+
+def test_template_instantiation_is_deep_copied_and_allowlisted() -> None:
+    first = instantiate_template(
+        "scheduled-pipeline-review",
+        {"interval_seconds": 3600, "task_title": "Review enterprise pipeline", "priority": "high"},
+    )
+    second = instantiate_template("scheduled-pipeline-review")
+    first.nodes[0].config["interval_seconds"] = 120
+    assert second.nodes[0].config["interval_seconds"] == 86400
+    assert first.nodes[1].config["title"] == "Review enterprise pipeline"
+
+    with pytest.raises(ValueError, match="unsupported field"):
+        instantiate_template(
+            "scheduled-pipeline-review", {"webhook_url": "https://example.invalid"}
+        )
+    with pytest.raises(ValueError, match="Credentials"):
+        instantiate_template("scheduled-pipeline-review", {"task_title": "x", "api_token": "never"})
 
 
 def test_valid_review_graph_is_executable() -> None:
@@ -136,6 +166,17 @@ def test_studio_is_tenant_scoped_versioned_and_optimistic(client, db) -> None:
     assert created.status_code == 201, created.text
     workflow_id = created.json()["id"]
     assert created.json()["draft_version"] == 1
+    instantiated = client.post(
+        f"{path}/templates/scheduled-pipeline-review/instantiate",
+        json={
+            "name": "Hourly pipeline review",
+            "slug": "hourly-pipeline-review",
+            "configuration": {"interval_seconds": 3600, "task_title": "Review pipeline"},
+        },
+        headers=headers,
+    )
+    assert instantiated.status_code == 201, instantiated.text
+    assert instantiated.json()["draft"]["graph"]["nodes"][0]["config"]["interval_seconds"] == 3600
     assert client.get(f"{path}/workflows/{workflow_id}").status_code == 200
     changed = {**payload["graph"], "nodes": [*payload["graph"]["nodes"]]}
     changed["nodes"][1]["label"] = "Stop here"

@@ -5,6 +5,7 @@ from app.core.config import get_settings
 from app.domains.agents.models import AgentRun, RunStatus
 from app.domains.crm.models import Inquiry
 from app.scripts.reset_demo import assert_reset_allowed, database_name, reset_demo_activity
+from tests.bootstrap import TEST_DATABASE_NAME
 from tests.factories import make_organization, make_user
 
 
@@ -34,7 +35,7 @@ def test_reset_removes_failed_activity_and_keeps_the_password(
     )
     monkeypatch.setattr("app.scripts.reset_demo.get_settings", lambda: settings)
     monkeypatch.setenv("ATLAS_DEMO_RESET", "yes")
-    assert database_name(settings.database_url) == "atlas_test"
+    assert database_name(settings.database_url) == TEST_DATABASE_NAME
     assert_reset_allowed(settings.database_url)
     user = make_user(db, "reset-demo@example.com")
     password_hash = user.password_hash

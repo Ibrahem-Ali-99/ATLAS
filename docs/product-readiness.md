@@ -985,3 +985,43 @@ evaluation contract `10 passed`, canonical browser `17 passed`, web,
 containers, dependency audit, secrets, and retained legacy-web. The legacy
 job remains non-blocking by its existing CI policy; it was not deleted or
 changed by Stage 2.2.
+
+## ATLAS 2.0 Stage 2.3 qualification
+
+Qualification date: 30 November 2026. Branch: `feature/atlas-2-automation-studio`.
+Stage 2.3 completes the Automation Studio product surface on top of the
+Stage 2.2 durable runtime. The registry now contains six executable template
+families: inquiry review, lead assignment with approval, overdue opportunity
+follow-up, workflow failure investigation, approval escalation, and scheduled
+pipeline review. Template metadata declares intended outcome, business data,
+permissions, approval boundaries, supported trigger, setup fields, and
+limitations. Instantiation is allowlisted, deep-copied, tenant-scoped at
+execution, and rejects credential-shaped configuration.
+
+The canonical UI adds template search/category filtering, an explicit
+new-from-template lifecycle, immutable-version graph display for historical
+runs, server-side state/trigger filters, bounded polling, and a step inspector
+showing persisted input, output, error, attempts, and approval references.
+The React Flow renderer now honors server-owned conditional handles.
+
+Actual local qualification results:
+
+| Check | Result |
+| --- | --- |
+| Complete backend regression | `619 collected; 615 passed, 4 skipped, 0 failed` on `atlas_test`; live provider/Ollama cases remained opt-in and were not enabled |
+| Stage 2.3 automation/template/runtime group | `66 passed, 0 failed` across 39 durable-runtime scenarios and 27 template/configuration acceptance scenarios |
+| Alembic migration regression | `2 passed, 0 failed`; head `20261129_0062` |
+| Backend Ruff | Passed for `app` and `tests` excluding pre-existing migration-format findings; changed files also pass format check |
+| Backend mypy | Passed, 235 source files |
+| Canonical frontend lint/typecheck/unit/build | All passed; unit `6 passed, 0 failed` |
+| Canonical Automation Studio Playwright journeys | `2 passed, 0 failed`; draft/reload and template-to-run-inspector journeys |
+| Runtime compile performance | 50-node graph, 30 iterations: p50 `0.368 ms`, p95 `0.745 ms` |
+| Dependency/security checks | `npm audit --audit-level=high`: 0 vulnerabilities; local `pip-audit` and `gitleaks` executables unavailable; no credential findings in the manual scan |
+| Docker/infrastructure | PostgreSQL/pgvector healthy on isolated host port 5434; staging API/web/Postgres containers healthy; no operational or Harbor database was modified |
+
+The generated browser database was isolated and disposable. The host Caddy
+probe timed out during this run, but container health and the fresh generated
+database migration path were healthy; no live external action or paid/public
+inference was enabled. Browser screenshots are retained in Playwright
+`test-results` artifacts for the two journeys. Final GitHub Actions status is
+recorded below after the feature branch push.

@@ -64,3 +64,14 @@ external operations remain outside the acceptance boundary.
 | Event triggers | Available | New inquiry/lead, lead state change, scheduled, intelligence insight |
 | External delivery/provider inference | Not available | Draft-only or unavailable; no public or paid operations |
 | Arbitrary code/loops | Not available | Strict DAG validator and bounded step/causal limits |
+
+## Stage 2.3 Automation Studio product acceptance
+
+| Capability | Status | Boundary |
+| --- | --- | --- |
+| Governed template library | Available | Six executable families with explicit setup, permissions, approvals, and limitations |
+| Template configuration | Available | Allowlisted fields only; credential-shaped configuration rejected |
+| Execution debugging | Available | Immutable pinned graph, persisted step input/output/error, attempts, and approval references |
+| Run history filters | Available | Tenant-scoped server-side state and trigger filters with bounded polling |
+| External actions and provider inference | Not available | Internal tasks/drafts only; no paid/public inference or live delivery |
+| Stage 3 work | Not started | Stage 2.3 stops after qualification |

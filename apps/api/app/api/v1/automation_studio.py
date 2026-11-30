@@ -22,6 +22,7 @@ from app.domains.automation.models import (
 )
 from app.domains.automation.studio import (
     GraphDefinition,
+    instantiate_template,
     registry_payload,
     validate_graph,
     validation_summary,
@@ -54,6 +55,13 @@ class DuplicateBody(BaseModel):
 class ManualRunBody(BaseModel):
     input: dict[str, Any] = Field(default_factory=dict)
     idempotency_key: str | None = Field(default=None, min_length=8, max_length=128)
+
+
+class TemplateInstantiateBody(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    slug: str = Field(min_length=3, max_length=80)
+    description: str | None = Field(default=None, max_length=500)
+    configuration: dict[str, Any] = Field(default_factory=dict)
 
 
 def _issues(graph: GraphDefinition) -> tuple[list[dict[str, Any]], dict[str, Any]]:
@@ -98,7 +106,9 @@ def _workflow_out(
 
 
 def _run_out(
-    run: AutomationStudioRun, steps: list[AutomationStudioStep] | None = None
+    run: AutomationStudioRun,
+    steps: list[AutomationStudioStep] | None = None,
+    version: AutomationStudioVersion | None = None,
 ) -> dict[str, Any]:
     return {
         "id": run.id,
@@ -119,6 +129,8 @@ def _run_out(
         "created_at": run.created_at,
         "started_at": run.started_at,
         "finished_at": run.finished_at,
+        "version": version.version if version else None,
+        "graph": version.definition if version else None,
         "steps": [_step_out(step) for step in (steps or [])],
     }
 
@@ -170,6 +182,26 @@ def _draft(db: DbSession, row: AutomationStudioWorkflow) -> AutomationStudioVers
 @router.get("/registry")
 def get_registry(_admin: Admin) -> dict[str, Any]:
     return registry_payload()
+
+
+@router.post("/templates/{template_id}/instantiate", status_code=201)
+def instantiate_studio_template(
+    template_id: str, body: TemplateInstantiateBody, admin: CsrfAdmin, db: DbSession
+) -> dict[str, Any]:
+    try:
+        graph = instantiate_template(template_id, body.configuration)
+    except ValueError as exc:
+        raise AppError(422, "invalid_template_configuration", str(exc)) from exc
+    return create_studio_workflow(
+        StudioWorkflowBody(
+            name=body.name,
+            slug=body.slug,
+            description=body.description,
+            graph=graph,
+        ),
+        admin,
+        db,
+    )
 
 
 @router.get("/workflows")
@@ -399,7 +431,11 @@ def run_studio_workflow(
         authorization_principal="manual_user",
         execute=True,
     )
-    return _run_out(run, runtime.step_rows(db, admin.organization.id, run.id))
+    return _run_out(
+        run,
+        runtime.step_rows(db, admin.organization.id, run.id),
+        db.get(AutomationStudioVersion, run.version_id),
+    )
 
 
 @router.get("/workflows/{workflow_id}/runs")
@@ -409,17 +445,30 @@ def list_studio_runs(
     db: DbSession,
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
+    state: str | None = Query(default=None, max_length=24),
+    trigger_type: str | None = Query(default=None, max_length=40),
 ) -> dict[str, Any]:
     _get_workflow(db, admin, workflow_id)
     rows, total = runtime.list_runs(
-        db, admin.organization.id, workflow_id, page=page, page_size=page_size
+        db,
+        admin.organization.id,
+        workflow_id,
+        page=page,
+        page_size=page_size,
+        state=state,
+        trigger_type=trigger_type,
     )
     return {
         "page": page,
         "page_size": page_size,
         "total": total,
         "items": [
-            _run_out(run, runtime.step_rows(db, admin.organization.id, run.id)) for run in rows
+            _run_out(
+                run,
+                runtime.step_rows(db, admin.organization.id, run.id),
+                db.get(AutomationStudioVersion, run.version_id),
+            )
+            for run in rows
         ],
     }
 
@@ -432,7 +481,11 @@ def get_studio_run(
     run = runtime.get_run(db, admin.organization.id, run_id)
     if run.workflow_id != workflow_id:
         raise AppError(404, "not_found", "Automation run not found")
-    return _run_out(run, runtime.step_rows(db, admin.organization.id, run.id))
+    return _run_out(
+        run,
+        runtime.step_rows(db, admin.organization.id, run.id),
+        db.get(AutomationStudioVersion, run.version_id),
+    )
 
 
 @router.post("/workflows/{workflow_id}/runs/{run_id}/cancel")
@@ -443,7 +496,11 @@ def cancel_studio_run(
     run = runtime.cancel_run(db, admin.organization.id, run_id, admin.user.id)
     if run.workflow_id != workflow_id:
         raise AppError(404, "not_found", "Automation run not found")
-    return _run_out(run, runtime.step_rows(db, admin.organization.id, run.id))
+    return _run_out(
+        run,
+        runtime.step_rows(db, admin.organization.id, run.id),
+        db.get(AutomationStudioVersion, run.version_id),
+    )
 
 
 @router.post("/workflows/{workflow_id}/runs/{run_id}/retry")
@@ -454,7 +511,11 @@ def retry_studio_run(
     run = runtime.retry_run(db, admin.organization.id, run_id)
     if run.workflow_id != workflow_id:
         raise AppError(404, "not_found", "Automation run not found")
-    return _run_out(run, runtime.step_rows(db, admin.organization.id, run.id))
+    return _run_out(
+        run,
+        runtime.step_rows(db, admin.organization.id, run.id),
+        db.get(AutomationStudioVersion, run.version_id),
+    )
 
 
 @router.post("/workflows/{workflow_id}/duplicate", status_code=201)

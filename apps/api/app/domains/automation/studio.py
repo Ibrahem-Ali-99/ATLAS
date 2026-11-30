@@ -65,6 +65,16 @@ class RegistryTemplate(BaseModel):
     id: str
     name: str
     description: str
+    business_category: str
+    intended_outcome: str
+    required_node_types: list[str] = Field(default_factory=list)
+    required_business_data: list[str] = Field(default_factory=list)
+    required_user_configuration: list[str] = Field(default_factory=list)
+    required_permissions: list[str] = Field(default_factory=list)
+    approval_requirements: list[str] = Field(default_factory=list)
+    supported_trigger: str
+    runtime_compatibility: ExecutionSupport = "supported"
+    limitations: list[str] = Field(default_factory=list)
     graph: GraphDefinition
 
 
@@ -291,7 +301,20 @@ def starter_templates() -> list[RegistryTemplate]:
         RegistryTemplate(
             id="inquiry-review",
             name="Inquiry review",
-            description="Route a new inquiry to a reviewable task and stop safely.",
+            description="Qualify a customer inquiry and create the right internal review task.",
+            business_category="Customer experience",
+            intended_outcome="Every new inquiry is classified before a reviewable task is created.",
+            required_node_types=["new_inquiry", "classify_inquiry", "condition", "create_task"],
+            required_business_data=["inquiry_id"],
+            required_user_configuration=["sales_task_title", "support_task_title", "priority"],
+            required_permissions=["inquiry.read", "task.write"],
+            approval_requirements=[
+                "No external communication or irreversible action is performed."
+            ],
+            supported_trigger="new_inquiry",
+            limitations=[
+                "Classification is deterministic and uses the existing typed inquiry pathway."
+            ],
             graph=GraphDefinition(
                 nodes=[
                     GraphNode(
@@ -301,30 +324,79 @@ def starter_templates() -> list[RegistryTemplate]:
                         ui={"x": 80, "y": 140},
                     ),
                     GraphNode(
-                        id="task",
-                        type="create_task",
-                        label="Create review task",
-                        config={"title": "Review customer inquiry", "priority": "normal"},
+                        id="classify",
+                        type="classify_inquiry",
+                        label="Classify inquiry",
+                        config={"taxonomy": "sales-support"},
                         ui={"x": 360, "y": 140},
                     ),
-                    GraphNode(id="end", type="end", label="End", ui={"x": 650, "y": 140}),
+                    GraphNode(
+                        id="route",
+                        type="condition",
+                        label="Sales inquiry?",
+                        config={
+                            "field": "node.classify.output.category",
+                            "operator": "equals",
+                            "value": "sales",
+                        },
+                        ui={"x": 640, "y": 140},
+                    ),
+                    GraphNode(
+                        id="sales-task",
+                        type="create_task",
+                        label="Create review task",
+                        config={"title": "Review sales inquiry", "priority": "normal"},
+                        ui={"x": 920, "y": 70},
+                    ),
+                    GraphNode(
+                        id="support-task",
+                        type="create_task",
+                        label="Create support review task",
+                        config={"title": "Review support inquiry", "priority": "normal"},
+                        ui={"x": 920, "y": 220},
+                    ),
+                    GraphNode(id="end-sales", type="end", label="End", ui={"x": 1200, "y": 70}),
+                    GraphNode(id="end-support", type="end", label="End", ui={"x": 1200, "y": 220}),
                 ],
                 edges=[
-                    GraphEdge(id="e-trigger-task", source="trigger", target="task"),
-                    GraphEdge(id="e-task-end", source="task", target="end"),
+                    GraphEdge(id="e-trigger-classify", source="trigger", target="classify"),
+                    GraphEdge(id="e-classify-route", source="classify", target="route"),
+                    GraphEdge(
+                        id="e-route-sales",
+                        source="route",
+                        target="sales-task",
+                        source_handle="true",
+                    ),
+                    GraphEdge(
+                        id="e-route-support",
+                        source="route",
+                        target="support-task",
+                        source_handle="false",
+                    ),
+                    GraphEdge(id="e-sales-end", source="sales-task", target="end-sales"),
+                    GraphEdge(id="e-support-end", source="support-task", target="end-support"),
                 ],
             ),
         ),
         RegistryTemplate(
             id="lead-approval",
-            name="Lead update with approval",
-            description="Inspect a lead state, request approval, then update it.",
+            name="Lead assignment with approval",
+            description="Route a new lead to an approved organization owner.",
+            business_category="Sales operations",
+            intended_outcome="New leads are assigned only to an active member after approval.",
+            required_node_types=["new_lead", "human_approval", "assign_owner"],
+            required_business_data=["lead_id", "owner_id"],
+            required_user_configuration=["owner_id", "approval_note"],
+            required_permissions=["lead.read", "lead.write", "approval.decide"],
+            approval_requirements=["Owner assignment is tenant-scoped and approval-bound."],
+            supported_trigger="new_lead",
+            limitations=["owner_id must identify an active member of the same organization."],
             graph=GraphDefinition(
                 nodes=[
                     GraphNode(
                         id="trigger",
-                        type="manual_trigger",
-                        label="Manual trigger",
+                        type="new_lead",
+                        label="New lead",
                         ui={"x": 80, "y": 140},
                     ),
                     GraphNode(
@@ -336,9 +408,9 @@ def starter_templates() -> list[RegistryTemplate]:
                     ),
                     GraphNode(
                         id="update",
-                        type="update_lead",
-                        label="Update lead",
-                        config={"field": "status", "value": "qualified"},
+                        type="assign_owner",
+                        label="Assign owner",
+                        config={"owner_id": "$input.owner_id"},
                         ui={"x": 650, "y": 140},
                     ),
                     GraphNode(id="end", type="end", label="End", ui={"x": 940, "y": 140}),
@@ -350,7 +422,225 @@ def starter_templates() -> list[RegistryTemplate]:
                 ],
             ),
         ),
+        RegistryTemplate(
+            id="overdue-opportunity-follow-up",
+            name="Overdue opportunity follow-up",
+            description="Turn an overdue opportunity insight into an internal follow-up task.",
+            business_category="Revenue operations",
+            intended_outcome=(
+                "Overdue opportunities receive a traceable owner task without sending messages."
+            ),
+            required_node_types=["intelligence_insight", "create_task"],
+            required_business_data=["lead_id", "opportunity_id"],
+            required_user_configuration=["task_title", "priority"],
+            required_permissions=["insight.read", "task.write"],
+            approval_requirements=[
+                "Only an internal task is created; external delivery remains disabled."
+            ],
+            supported_trigger="intelligence_insight",
+            limitations=[
+                "The insight producer must provide the associated lead_id when available."
+            ],
+            graph=GraphDefinition(
+                nodes=[
+                    GraphNode(
+                        id="trigger",
+                        type="intelligence_insight",
+                        label="Overdue opportunity",
+                        config={"category": "overdue_opportunity"},
+                        ui={"x": 80, "y": 140},
+                    ),
+                    GraphNode(
+                        id="task",
+                        type="create_task",
+                        label="Create follow-up task",
+                        config={
+                            "title": "Follow up on overdue opportunity",
+                            "priority": "high",
+                            "lead_id": "$input.lead_id",
+                        },
+                        ui={"x": 380, "y": 140},
+                    ),
+                    GraphNode(id="end", type="end", label="End", ui={"x": 700, "y": 140}),
+                ],
+                edges=[
+                    GraphEdge(id="e-trigger-task", source="trigger", target="task"),
+                    GraphEdge(id="e-task-end", source="task", target="end"),
+                ],
+            ),
+        ),
+        RegistryTemplate(
+            id="workflow-failure-investigation",
+            name="Workflow failure investigation",
+            description=(
+                "Create a high-priority internal task when a typed workflow failure "
+                "insight arrives."
+            ),
+            business_category="Operations",
+            intended_outcome=(
+                "Failures become visible, assigned work instead of silent operational debt."
+            ),
+            required_node_types=["intelligence_insight", "create_task"],
+            required_business_data=["failure_id"],
+            required_user_configuration=["task_title", "priority"],
+            required_permissions=["insight.read", "task.write"],
+            approval_requirements=[
+                "No retry or external side effect is performed by this template."
+            ],
+            supported_trigger="intelligence_insight",
+            limitations=[
+                "Investigation is task creation; operators decide any remediation separately."
+            ],
+            graph=GraphDefinition(
+                nodes=[
+                    GraphNode(
+                        id="trigger",
+                        type="intelligence_insight",
+                        label="Workflow failure",
+                        config={"category": "workflow_failure"},
+                        ui={"x": 80, "y": 140},
+                    ),
+                    GraphNode(
+                        id="task",
+                        type="create_task",
+                        label="Create investigation task",
+                        config={"title": "Investigate workflow failure", "priority": "high"},
+                        ui={"x": 380, "y": 140},
+                    ),
+                    GraphNode(id="end", type="end", label="End", ui={"x": 700, "y": 140}),
+                ],
+                edges=[
+                    GraphEdge(id="e-trigger-task", source="trigger", target="task"),
+                    GraphEdge(id="e-task-end", source="task", target="end"),
+                ],
+            ),
+        ),
+        RegistryTemplate(
+            id="approval-escalation",
+            name="Approval escalation",
+            description="Create an internal escalation task for an approval that needs attention.",
+            business_category="Governance",
+            intended_outcome="Pending approval insights generate visible, bounded escalation work.",
+            required_node_types=["intelligence_insight", "create_task"],
+            required_business_data=["approval_id"],
+            required_user_configuration=["task_title", "priority"],
+            required_permissions=["insight.read", "task.write"],
+            approval_requirements=[
+                "Escalation is internal-only and does not approve the underlying action."
+            ],
+            supported_trigger="intelligence_insight",
+            limitations=["The template never executes or approves the consequential operation."],
+            graph=GraphDefinition(
+                nodes=[
+                    GraphNode(
+                        id="trigger",
+                        type="intelligence_insight",
+                        label="Approval pending",
+                        config={"category": "approval_pending"},
+                        ui={"x": 80, "y": 140},
+                    ),
+                    GraphNode(
+                        id="task",
+                        type="create_task",
+                        label="Create escalation task",
+                        config={"title": "Escalate pending approval", "priority": "high"},
+                        ui={"x": 380, "y": 140},
+                    ),
+                    GraphNode(id="end", type="end", label="End", ui={"x": 700, "y": 140}),
+                ],
+                edges=[
+                    GraphEdge(id="e-trigger-task", source="trigger", target="task"),
+                    GraphEdge(id="e-task-end", source="task", target="end"),
+                ],
+            ),
+        ),
+        RegistryTemplate(
+            id="scheduled-pipeline-review",
+            name="Scheduled pipeline review",
+            description="Create a recurring internal review task on a bounded schedule.",
+            business_category="Revenue operations",
+            intended_outcome=(
+                "Pipeline review work is created at a bounded interval with no external delivery."
+            ),
+            required_node_types=["scheduled", "create_task"],
+            required_business_data=[],
+            required_user_configuration=["interval_seconds", "task_title", "priority"],
+            required_permissions=["task.write"],
+            approval_requirements=[
+                "Only an internal task is created; no customer-facing action occurs."
+            ],
+            supported_trigger="scheduled",
+            limitations=[
+                "The scheduler creates review work; it does not iterate or mutate pipeline records."
+            ],
+            graph=GraphDefinition(
+                nodes=[
+                    GraphNode(
+                        id="trigger",
+                        type="scheduled",
+                        label="Every day",
+                        config={"interval_seconds": 86400},
+                        ui={"x": 80, "y": 140},
+                    ),
+                    GraphNode(
+                        id="task",
+                        type="create_task",
+                        label="Create pipeline review",
+                        config={"title": "Review sales pipeline", "priority": "normal"},
+                        ui={"x": 380, "y": 140},
+                    ),
+                    GraphNode(id="end", type="end", label="End", ui={"x": 700, "y": 140}),
+                ],
+                edges=[
+                    GraphEdge(id="e-trigger-task", source="trigger", target="task"),
+                    GraphEdge(id="e-task-end", source="task", target="end"),
+                ],
+            ),
+        ),
     ]
+
+
+_TEMPLATE_CONFIGURATION_FIELDS: dict[str, set[str]] = {
+    "inquiry-review": {"sales_task_title", "support_task_title", "priority"},
+    "lead-approval": {"owner_id", "approval_note"},
+    "overdue-opportunity-follow-up": {"task_title", "priority"},
+    "workflow-failure-investigation": {"task_title", "priority"},
+    "approval-escalation": {"task_title", "priority"},
+    "scheduled-pipeline-review": {"interval_seconds", "task_title", "priority"},
+}
+
+
+def instantiate_template(
+    template_id: str, configuration: dict[str, Any] | None = None
+) -> GraphDefinition:
+    template = next((item for item in starter_templates() if item.id == template_id), None)
+    if template is None:
+        raise ValueError("Unknown Automation Studio template")
+    values = configuration or {}
+    allowed = _TEMPLATE_CONFIGURATION_FIELDS[template_id]
+    if _contains_secret(values):
+        raise ValueError("Credentials cannot be supplied as template configuration")
+    if set(values) - allowed:
+        raise ValueError("Template configuration contains an unsupported field")
+    graph = template.graph.model_copy(deep=True)
+    for node in graph.nodes:
+        if node.type == "create_task":
+            if "task_title" in values:
+                node.config["title"] = values["task_title"]
+            if "priority" in values:
+                node.config["priority"] = values["priority"]
+            if template_id == "inquiry-review":
+                if "sales_task_title" in values and node.id == "sales-task":
+                    node.config["title"] = values["sales_task_title"]
+                if "support_task_title" in values and node.id == "support-task":
+                    node.config["title"] = values["support_task_title"]
+        elif node.type == "human_approval" and "approval_note" in values:
+            node.config["note"] = values["approval_note"]
+        elif node.type == "assign_owner" and "owner_id" in values:
+            node.config["owner_id"] = values["owner_id"]
+        elif node.type == "scheduled" and "interval_seconds" in values:
+            node.config["interval_seconds"] = values["interval_seconds"]
+    return graph
 
 
 def registry_payload() -> dict[str, Any]:

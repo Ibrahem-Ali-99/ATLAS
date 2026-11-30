@@ -106,3 +106,26 @@ Stage 2.2 qualification results are recorded in `docs/product-readiness.md`
 after the final regression, isolated deployment, dependency, secret, and CI
 checks. The Stage 2.3 boundary remains explicit: no SaaS onboarding, public
 deployment, paid inference, or external live actions are enabled.
+
+## ATLAS 2.0 Stage 2.3 — Templates, debugging, and product acceptance
+
+Stage 2.3 completes the bounded Automation Studio product surface without
+replacing the Stage 2.2 runtime. Six executable template families are
+available with explicit business outcome, required data, permissions,
+approval, trigger, configuration, compatibility, and limitation metadata.
+Instantiation uses an allowlisted server contract and never stores
+credentials in a graph.
+
+The canonical React Flow UI supports template search and categories, a
+new-from-template lifecycle, immutable historical run graphs, state and
+trigger filters, bounded polling, and persisted step inspection for input,
+output, errors, attempts, and approval references. The browser qualification
+covered draft save/reload and a template-to-publish/activate/run/inspect
+journey. No arbitrary code, loops, external delivery, paid inference, or
+public inference was enabled.
+
+Stage 2.3 local qualification: backend `619 collected / 615 passed / 4
+skipped / 0 failed`; automation group `66 passed`; migrations `2 passed`;
+frontend unit `6 passed`; canonical Studio browser journeys `2 passed`;
+Ruff, mypy, lint, typecheck, build, and high-severity npm audit passed. The
+repository Alembic head remains `20261129_0062`. Stage 3 is not started.

@@ -101,6 +101,15 @@ nodes, causal depth, step count, idempotency, and approval precedence.
 Approval records bind to the exact consequential operation payload and resume
 verifies the payload hash before mutation.
 
+Stage 2.3 adds a governed template catalog above this runtime. Each template
+declares its supported trigger, required business data, user configuration,
+permissions, approval boundary, and limitations. Server-side instantiation
+deep-copies only allowlisted configuration into a graph; credentials and
+arbitrary integration references are rejected. Run responses include the
+immutable version graph that produced the run, allowing the canonical UI to
+render historical execution accurately while step history exposes persisted
+inputs, outputs, failures, retries, and approval references.
+
 ```mermaid
 flowchart TD
   inquiry[Inquiry]
