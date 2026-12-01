@@ -11,6 +11,7 @@ from __future__ import annotations
 import os
 import sys
 import uuid
+from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -158,6 +159,7 @@ def _organization(db: Session, password: str) -> Organization:
             full_name="Harbor showcase",
             password_hash=hash_password(password or uuid.uuid4().hex),
             is_active=bool(password),
+            email_verified_at=datetime.now(UTC) if password else None,
         )
         db.add(user)
         db.flush()

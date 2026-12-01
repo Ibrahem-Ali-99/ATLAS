@@ -233,6 +233,7 @@ def _create_visitor(db: Session) -> tuple[User, Organization]:
         full_name="Harbor visitor",
         password_hash=hash_password(uuid.uuid4().hex),
         is_active=True,
+        email_verified_at=datetime.now(UTC),
     )
     organization = Organization(name="Harbor & Co.", slug=f"{VISITOR_PREFIX}{token[:12]}")
     db.add(user)

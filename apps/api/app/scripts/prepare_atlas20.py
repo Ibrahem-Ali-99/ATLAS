@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import uuid
+from datetime import UTC, datetime
 
 from app.core.config import get_settings
 from app.core.database import SessionLocal
@@ -34,6 +35,7 @@ def main() -> None:
                 email=f"atlas20-{label}-{suffix}@example.com",
                 full_name="ATLAS 2.0 Fictional Evaluator",
                 password_hash=hash_password("atlas20-disposable-password"),
+                email_verified_at=datetime.now(UTC),
             )
             organization = Organization(
                 name=f"ATLAS 2.0 {label.title()} Evaluation",

@@ -4,7 +4,7 @@ import { apiFetch } from "./client.ts";
 import { getSession, login, logout } from "./session.ts";
 
 const session = {
-  user: { id: "user-1", email: "person@example.com", full_name: "Person Example" },
+  user: { id: "user-1", email: "person@example.com", full_name: "Person Example", email_verified: true },
   memberships: [{ id: "membership-1", organization_id: "org-1", organization_name: "Example", organization_slug: "example", role: "admin" as const }],
   csrf_token: "csrf-session",
 };

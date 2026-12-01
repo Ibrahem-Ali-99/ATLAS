@@ -63,6 +63,8 @@ class Settings(BaseSettings):
     cookie_secure: bool = False
     session_cookie_name: str = "atlas_session"
     session_ttl_hours: int = Field(default=12, ge=1, le=168)
+    self_service_registration_enabled: bool = False
+    email_verification_ttl_hours: int = Field(default=24, ge=1, le=168)
     log_level: str = "INFO"
     llm_provider: Literal["openai", "groq", "double"] = "openai"
     llm_base_url: str = "https://api.openai.com/v1"

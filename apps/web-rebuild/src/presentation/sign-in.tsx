@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { AlertCircle, ArrowLeft, Check, KeyRound, LoaderCircle, LockKeyhole, Mail, Moon, Sun } from "lucide-react";
 
@@ -134,7 +135,7 @@ export function SignIn({
               {submitted && (!email.includes("@") || password.length < 8) && <div className="auth-error" role="alert"><AlertCircle size={15} /> Enter a valid email and a password of at least 8 characters.</div>}
               <Button variant="primary" disabled={loading}>{loading ? <LoaderCircle className="spinning" size={15} /> : null} Sign in</Button>
             </form>
-            <div className="auth-links"><button onClick={() => { setView("forgot"); setSubmitted(false); setBanner(""); }}>Forgot password?</button></div>
+            <div className="auth-links"><button onClick={() => { setView("forgot"); setSubmitted(false); setBanner(""); }}>Forgot password?</button><Link href="/register">Create an account</Link></div>
             <div className="auth-notice"><KeyRound size={15} /><span><strong>Organization account</strong><small>Sign in with the account for this workspace.</small></span></div>
           </>
         )}

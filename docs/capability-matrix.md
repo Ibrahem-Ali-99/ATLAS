@@ -31,6 +31,10 @@ complete lifecycle.
 | Workspace administration | Implemented with partial verification | Organization settings, members, onboarding, provider status, and administrative controls exist; the final browser gate verifies representative settings/member views rather than every administrative permutation. |
 | Public website | Implemented and locally verified | `/`, `/demo`, `/case-study`, and `/login` are served by `apps/web-rebuild`; isolated portfolio proof passed. No external publication occurred. |
 | Portfolio visitor experience | Implemented and locally verified under restrictions | Visitor launch, tenant isolation, public-route behavior, resource safeguards, and cleanup passed in the portfolio proof. Public inference, payments, email, campaigns, WhatsApp, Google Calendar, and n8n remain disabled. |
+| Self-service registration | Implemented and verified | Opt-in registration, generic duplicate handling, Argon2 passwords, persistent throttling, and sandbox verification email are covered by `test_saas_onboarding_stage31.py` and the canonical browser flow. Disabled by default for operational deployments. |
+| Email verification and recovery | Implemented and verified | Hashed, expiring, revocable one-time verification tokens; verified-login boundary; password-reset supersession; sandbox-only delivery. |
+| Workspace provisioning | Implemented and verified | Atomic idempotent organization, admin membership, onboarding, agent configuration, free sandbox plan, and audit initialization; server-authorized tenant isolation. |
+| SaaS onboarding | Implemented and verified | Canonical three-step registration-to-workspace flow with persisted company profile and bounded goals in `apps/web-rebuild`. |
 
 ## Not accepted or not measured
 

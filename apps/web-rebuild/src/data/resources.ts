@@ -1013,11 +1013,56 @@ export function leaveOrganization() {
 }
 
 export function loadOnboarding() {
-  return apiFetch<{ setup: { business_description: string | null; industry: string | null; timezone: string; completed: boolean }; organization: { name: string } }>(orgPath("/onboarding"));
+  return apiFetch<{
+    setup: {
+      business_description: string | null;
+      industry: string | null;
+      timezone: string;
+      language: string;
+      team_size_range: string | null;
+      locale: string;
+      default_currency: string;
+      goals: string[];
+      completed: boolean;
+    };
+    organization: { name: string };
+  }>(orgPath("/onboarding"));
 }
 
-export function saveOnboarding(body: { business_description?: string; industry?: string; timezone?: string; completed?: boolean }) {
+export function saveOnboarding(body: {
+  name?: string;
+  business_description?: string;
+  industry?: string;
+  timezone?: string;
+  team_size_range?: string;
+  locale?: string;
+  default_currency?: string;
+  goals?: string[];
+  completed?: boolean;
+}) {
   return apiFetch(orgPath("/onboarding"), { method: "PATCH", body: JSON.stringify(body) });
+}
+
+export type NewOrganizationRequest = {
+  name: string;
+  industry: string;
+  team_size_range: "1-5" | "6-20" | "21-50" | "51-200" | "201+";
+  timezone: string;
+  locale: string;
+  default_currency: string;
+  business_description?: string;
+  goals: string[];
+};
+
+export function createOrganization(body: NewOrganizationRequest, idempotencyKey: string) {
+  return apiFetch<{
+    organization: { id: string; name: string; slug: string; role: "admin" | "staff" };
+    onboarding: Record<string, unknown>;
+  }>("/api/v1/organizations", {
+    method: "POST",
+    headers: { "Idempotency-Key": idempotencyKey },
+    body: JSON.stringify(body),
+  });
 }
 
 export type IntelligenceInsight = {

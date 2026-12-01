@@ -1,4 +1,5 @@
 import uuid
+from typing import Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from fastapi import APIRouter
@@ -20,6 +21,14 @@ from app.domains.provenance.origin import Origin
 from app.integrations.language import get_chat_client, get_embedding_client
 
 router = APIRouter(prefix="/organizations/{organization_id}", tags=["onboarding"])
+_ALLOWED_GOALS = {
+    "customers_sales",
+    "customer_support",
+    "repetitive_operations",
+    "business_knowledge",
+    "operational_issues",
+    "business_performance",
+}
 
 
 class AgentBody(BaseModel):
@@ -36,6 +45,10 @@ class SetupBody(BaseModel):
     industry: str | None = Field(default=None, max_length=120)
     timezone: str = Field(default="UTC", max_length=80)
     language: str = Field(default="en", pattern=r"^[a-z]{2}(-[A-Z]{2})?$")
+    team_size_range: Literal["1-5", "6-20", "21-50", "51-200", "201+"] | None = None
+    locale: str | None = Field(default=None, pattern=r"^[a-z]{2}(?:-[A-Z]{2})?$")
+    default_currency: str | None = Field(default=None, pattern=r"^[A-Z]{3}$")
+    goals: list[str] | None = Field(default=None, max_length=6)
     completed: bool = False
     agent: AgentBody | None = None
 
@@ -131,6 +144,10 @@ def get_onboarding(admin: Admin, db: DbSession) -> dict[str, object]:
             "industry": setup.industry if setup else None,
             "timezone": setup.timezone if setup else "UTC",
             "language": setup.language if setup else "en",
+            "team_size_range": setup.team_size_range if setup else None,
+            "locale": setup.locale if setup else "en-US",
+            "default_currency": setup.default_currency if setup else "USD",
+            "goals": setup.goals if setup else [],
             "completed": setup.completed if setup else False,
         },
         "agent": {
@@ -154,10 +171,47 @@ def update_onboarding(body: SetupBody, admin: CsrfAdmin, db: DbSession) -> dict[
     name = body.name.strip()
     if not name:
         raise AppError(422, "invalid_organization_name", "Enter an organization name")
+    if body.goals is not None and (
+        not body.goals or any(goal not in _ALLOWED_GOALS for goal in body.goals)
+    ):
+        raise AppError(422, "invalid_business_goals", "Choose one or more supported business goals")
     setup = _setup(db, admin.organization.id)
     admin.organization.name = name
     setup.business_description, setup.industry = body.business_description, body.industry
-    setup.timezone, setup.language, setup.completed = body.timezone, body.language, body.completed
+    setup.timezone, setup.language = body.timezone, body.language
+    if body.team_size_range is not None:
+        setup.team_size_range = body.team_size_range
+    if body.locale is not None:
+        setup.locale = body.locale
+    if body.default_currency is not None:
+        setup.default_currency = body.default_currency
+    if body.goals is not None:
+        setup.goals = body.goals
+    if body.completed:
+        is_self_service_setup = bool(setup.industry or setup.team_size_range or setup.goals)
+        if is_self_service_setup and (
+            body.industry is None or body.team_size_range is None or body.goals is None
+        ):
+            raise AppError(
+                422,
+                "onboarding_prerequisites_required",
+                "Complete the company profile and choose at least one business goal",
+            )
+        if not is_self_service_setup and (
+            not setup.industry or not setup.team_size_range or not setup.goals
+        ):
+            # Keep legacy seeded workspaces resumable while requiring all new self-service
+            # fields for accounts created through the provisioning flow.
+            setup.completed = True
+        elif not setup.industry or not setup.team_size_range or not setup.goals:
+            raise AppError(
+                422,
+                "onboarding_prerequisites_required",
+                "Complete the company profile and choose at least one business goal",
+            )
+        setup.completed = True
+    elif body.completed is False:
+        setup.completed = False
     record_event(
         db,
         admin.organization.id,

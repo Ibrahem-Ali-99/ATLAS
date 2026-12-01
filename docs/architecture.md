@@ -110,6 +110,29 @@ immutable version graph that produced the run, allowing the canonical UI to
 render historical execution accurately while step history exposes persisted
 inputs, outputs, failures, retries, and approval references.
 
+## Stage 3.1 self-service identity and workspace lifecycle
+
+Self-service registration is an explicit configuration switch and is disabled
+by default. Registration creates an Argon2-hashed password and an unverified
+user, then delivers only a sandbox verification message. Verification tokens
+are stored as SHA-256 hashes with expiry, revocation, and one-use state. Login
+and workspace creation require `email_verified_at`; generic responses and a
+persistent database-backed flow limiter avoid account enumeration and restart
+reset loopholes.
+
+Workspace creation is a single transaction keyed by a required
+`Idempotency-Key`. It creates the organization, admin membership, onboarding
+setup, agent configuration, free sandbox subscription, provisioning record,
+and audit events together. The frontend never assigns a workspace id from
+client input: after verification and login, the API session determines whether
+the user needs the three-step onboarding screen. All organization routes still
+resolve membership server-side, including users with multiple workspaces.
+
+The onboarding UI persists company profile, team size, timezone, locale,
+currency, description, and bounded business goals before entering the canonical
+workspace shell. Invitation and password-recovery delivery use the existing
+sandbox transport; no live external delivery is enabled by Stage 3.1.
+
 ```mermaid
 flowchart TD
   inquiry[Inquiry]

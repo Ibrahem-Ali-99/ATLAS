@@ -6,9 +6,11 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.errors import AppError
 from app.core.security import hash_password, verify_password
 from app.domains.identity.models import (
+    EmailVerificationToken,
     Membership,
     MembershipRole,
     Organization,
@@ -22,6 +24,65 @@ _DUMMY_PASSWORD_HASH = hash_password("atlas-unused-dummy-password")
 
 def normalize_email(email: str) -> str:
     return email.strip().lower()
+
+
+def _hash_token(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def create_email_verification_token(db: Session, user: User) -> str:
+    """Supersede prior tokens and persist only a hash of the new token."""
+
+    now = datetime.now(UTC)
+    db.query(EmailVerificationToken).filter(
+        EmailVerificationToken.user_id == user.id,
+        EmailVerificationToken.used_at.is_(None),
+        EmailVerificationToken.revoked_at.is_(None),
+    ).update({EmailVerificationToken.revoked_at: now}, synchronize_session=False)
+    token = secrets.token_urlsafe(32)
+    db.add(
+        EmailVerificationToken(
+            user_id=user.id,
+            token_hash=_hash_token(token),
+            expires_at=now + timedelta(hours=get_settings().email_verification_ttl_hours),
+        )
+    )
+    db.commit()
+    return token
+
+
+def verify_email(db: Session, token: str) -> User:
+    digest = _hash_token(token)
+    row = db.scalar(
+        select(EmailVerificationToken)
+        .where(EmailVerificationToken.token_hash == digest)
+        .with_for_update()
+    )
+    now = datetime.now(UTC)
+    user = db.scalar(select(User).where(User.id == row.user_id).with_for_update()) if row else None
+    if (
+        row is None
+        or row.used_at is not None
+        or row.revoked_at is not None
+        or row.expires_at <= now
+        or user is None
+        or not user.is_active
+    ):
+        raise AppError(
+            400,
+            "invalid_verification_token",
+            "This verification link is invalid or expired",
+        )
+    user.email_verified_at = user.email_verified_at or now
+    row.used_at = now
+    db.query(EmailVerificationToken).filter(
+        EmailVerificationToken.user_id == user.id,
+        EmailVerificationToken.id != row.id,
+        EmailVerificationToken.used_at.is_(None),
+    ).update({EmailVerificationToken.revoked_at: now}, synchronize_session=False)
+    db.commit()
+    db.refresh(user)
+    return user
 
 
 def authenticate(db: Session, email: str, password: str) -> User | None:
@@ -215,6 +276,11 @@ def create_password_reset(db: Session, email: str) -> str | None:
     if recent is not None:
         return None
     token = secrets.token_urlsafe(32)
+    db.execute(
+        update(PasswordResetToken)
+        .where(PasswordResetToken.user_id == user.id, PasswordResetToken.used_at.is_(None))
+        .values(used_at=now)
+    )
     db.add(
         PasswordResetToken(
             user_id=user.id,
@@ -275,6 +341,7 @@ def upsert_user(db: Session, *, email: str, full_name: str, password: str) -> Us
             full_name=full_name,
             password_hash=password_hash,
             is_active=True,
+            email_verified_at=datetime.now(UTC),
         )
         db.add(user)
         db.flush()
@@ -282,6 +349,7 @@ def upsert_user(db: Session, *, email: str, full_name: str, password: str) -> Us
     user.full_name = full_name
     user.password_hash = password_hash
     user.is_active = True
+    user.email_verified_at = user.email_verified_at or datetime.now(UTC)
     return user
 
 

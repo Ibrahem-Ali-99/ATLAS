@@ -60,6 +60,7 @@ import { IntelligenceSummary, IntelligenceWorkspace } from "@/presentation/intel
 import { KnowledgeWorkspace } from "@/presentation/knowledge";
 import { MonitoringWorkspace } from "@/presentation/monitoring";
 import { SettingsWorkspace } from "@/presentation/settings";
+import { SelfServiceOnboarding } from "@/presentation/self-service-onboarding";
 import { WorkflowsWorkspace } from "@/presentation/workflows";
 
 const navigation = [
@@ -112,9 +113,22 @@ export function Workspace() {
   if (!ready) {
     return <main className="module-loading" role="status"><LoaderCircle size={20} /><span>Loading account…</span></main>;
   }
-  if (!session || !organizationId) {
+  if (!session) {
     return (
       <SignIn
+        theme={theme}
+        onThemeChange={() => setTheme(theme === "light" ? "dark" : "light")}
+        onComplete={(next) => {
+          setSession(next);
+          setOrganizationId(next.memberships[0]?.organization_id ?? null);
+        }}
+      />
+    );
+  }
+  if (!organizationId) {
+    return (
+      <SelfServiceOnboarding
+        session={session}
         theme={theme}
         onThemeChange={() => setTheme(theme === "light" ? "dark" : "light")}
         onComplete={(next) => {

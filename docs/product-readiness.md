@@ -1028,3 +1028,28 @@ inference was enabled. Browser screenshots are retained in Playwright
 for commit `10075b351da504f3349be70756312aeea2da1f0e` completed successfully
 with all seven jobs passing: API, browser, web, containers, dependency audit,
 secrets, and retained legacy-web.
+
+## ATLAS 2.0 Stage 3.1 qualification
+
+Status date: 2026-12-01. Branch: `feature/atlas-2-saas-platform`. Full evidence:
+[atlas-2-saas-platform.md](atlas-2-saas-platform.md).
+
+Stage 3.1 adds opt-in self-service registration, hashed one-time email
+verification, recovery/invitation lifecycle hardening, atomic idempotent
+workspace provisioning, persisted onboarding setup, and canonical frontend
+registration/verification/onboarding screens. Registration remains disabled by
+default in operational configuration; tests and disposable browser runs enable
+it explicitly. Paid billing, public inference, live external delivery, and
+public deployment remain disabled.
+
+The final isolated local results are `631 passed, 4 skipped, 0 failed` for the
+backend, `2 passed` migration tests, `6 passed` canonical frontend unit tests,
+`19 passed` canonical Playwright tests, and passing Ruff, formatting, mypy,
+lint, typecheck, production build, Compose contracts, npm audit, and locked
+strict pip-audit. The repository Alembic head is `20261130_0063`. GitHub CI
+status is added to the linked closeout after the feature branch push.
+
+One real compatibility defect was corrected: legacy seeded workspaces remain
+resumable while newly provisioned self-service workspaces require the new
+profile/team/goals fields. No Assistant/RAG algorithms were modified. Stage
+3.2 was not started.

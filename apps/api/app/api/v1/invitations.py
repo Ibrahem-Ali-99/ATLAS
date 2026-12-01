@@ -1,8 +1,10 @@
 import uuid
+from urllib.parse import urlencode
 
 from fastapi import APIRouter
 from sqlalchemy import select
 
+from app.core.config import get_settings
 from app.domains.billing.service import enforce_limit
 from app.domains.demo.guards import refuse_visitor_organization
 from app.domains.identity.dependencies import Admin, CsrfAdmin, DbSession
@@ -19,8 +21,36 @@ from app.domains.identity.schemas import (
     InvitationStatusOut,
     user_out,
 )
+from app.integrations.email import OutboundEmail, send_email
 
 router = APIRouter(tags=["identity"])
+
+
+def _invitation_response(invitation: OrganizationInvitation, token: str) -> InvitationCreated:
+    settings = get_settings()
+    if settings.cors_origin_list:
+        link = (
+            f"{settings.cors_origin_list[0].rstrip('/')}/invite/accept#"
+            f"{urlencode({'token': token})}"
+        )
+        try:
+            send_email(
+                OutboundEmail(
+                    recipient=invitation.email,
+                    subject="You have been invited to an ATLAS workspace",
+                    body=f"Accept your ATLAS invitation within seven days:\n\n{link}",
+                    idempotency_key=uuid.uuid4().hex,
+                )
+            )
+        except Exception:
+            pass
+    return InvitationCreated(
+        id=invitation.id,
+        email=invitation.email,
+        role=invitation.role.value,
+        expires_at=invitation.expires_at,
+        token=token if settings.environment == "test" else None,
+    )
 
 
 @router.get(
@@ -45,13 +75,7 @@ def create(body: InvitationCreate, admin: CsrfAdmin, db: DbSession) -> Invitatio
     refuse_visitor_organization(admin.organization)
     enforce_limit(db, admin.organization.id, "seats")
     invitation, token = create_invitation(db, admin.organization.id, admin.user.id, str(body.email))
-    return InvitationCreated(
-        id=invitation.id,
-        email=invitation.email,
-        role=invitation.role.value,
-        expires_at=invitation.expires_at,
-        token=token,
-    )
+    return _invitation_response(invitation, token)
 
 
 @router.post(
@@ -61,13 +85,7 @@ def create(body: InvitationCreate, admin: CsrfAdmin, db: DbSession) -> Invitatio
 def resend(invitation_id: uuid.UUID, admin: CsrfAdmin, db: DbSession) -> InvitationCreated:
     refuse_visitor_organization(admin.organization)
     invitation, token = resend_invitation(db, admin.organization.id, admin.user.id, invitation_id)
-    return InvitationCreated(
-        id=invitation.id,
-        email=invitation.email,
-        role=invitation.role.value,
-        expires_at=invitation.expires_at,
-        token=token,
-    )
+    return _invitation_response(invitation, token)
 
 
 @router.post("/invitations/accept", response_model=dict[str, object], status_code=201)

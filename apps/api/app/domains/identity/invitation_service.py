@@ -124,6 +124,7 @@ def accept_invitation(
             full_name=full_name.strip(),
             password_hash=hash_password(password),
             is_active=True,
+            email_verified_at=now,
         )
         db.add(user)
         db.flush()

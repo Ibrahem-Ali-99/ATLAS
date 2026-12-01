@@ -72,6 +72,7 @@ os.environ["ATLAS_SECRET_KEY"] = "test-secret-key-must-be-32-chars-min"
 os.environ["ATLAS_DATABASE_URL"] = TEST_DATABASE_URL
 os.environ["ATLAS_CORS_ORIGINS"] = "http://127.0.0.1:3000,http://localhost:3000"
 os.environ["ATLAS_COOKIE_SECURE"] = "false"
+os.environ["ATLAS_SELF_SERVICE_REGISTRATION_ENABLED"] = "true"
 os.environ["ATLAS_LOG_LEVEL"] = "WARNING"
 
 _smtp_sink = start_process_sink()

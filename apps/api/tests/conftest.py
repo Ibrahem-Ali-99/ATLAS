@@ -53,7 +53,8 @@ def clean_tables() -> None:
                 "workflow_runs, webhook_events, webhook_keys, integration_configs, "
                 "agent_events, approvals, agent_runs, audit_events, "
                 "interactions, inquiries, leads, contacts, companies, "
-                "organization_invitations, sessions, memberships, users, organizations, "
+                "organization_invitations, email_verification_tokens, "
+                "organization_provisioning_requests, sessions, memberships, users, organizations, "
                 "login_rate_limits RESTART IDENTITY CASCADE"
             )
         )
