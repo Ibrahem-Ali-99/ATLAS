@@ -22,5 +22,6 @@ regexes = [
   '''sk_(test|live)_disposable''',
   '''rk_test_disposable''',
   '''legacy-test-secret-key-with-32-chars''',
+  '''Correct-Horse-Stage31''',
   '''postgresql\+psycopg://atlas:atlas@''',
 ]
