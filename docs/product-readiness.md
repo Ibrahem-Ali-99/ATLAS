@@ -1113,8 +1113,9 @@ run [84](https://github.com/Ibrahem-Ali-99/ATLAS/actions/runs/46646785888)
 passed every job except browser: the browser job reported `11 passed, 1
 failed, 8 did not run` after one module-navigation assertion timed out on
 `New conversation`; its API job still passed. The failure did not reproduce in
-the prior full local suite, so a fresh push-based CI qualification is required
-before treating the remote gate as final.
+the prior full local suite. Fresh run [85](https://github.com/Ibrahem-Ali-99/ATLAS/actions/runs/46648045162)
+for commit `ed09ff647ba8a717ba8b6d0cf385123a44a9bffe` then completed
+successfully with all seven jobs passing, including the complete browser suite.
 
 ### Stage 3.2 acceptance verdict
 
