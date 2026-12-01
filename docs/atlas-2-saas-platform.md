@@ -37,15 +37,17 @@ Registration remains disabled by default in `.env.example` and operational `.env
 | PostgreSQL/pgvector | Pass | `atlas-postgres-1` healthy; PostgreSQL `17.11`; `pg_isready` and metadata query passed on host port `5434`. |
 | JavaScript dependency audit | Pass | `npm audit --audit-level=high`: `0 vulnerabilities`. |
 | Python dependency audit | Pass | Locked strict hash-verified `pip-audit`: `No known vulnerabilities found`. |
-| Credential scan | Deferred to CI | Local Gitleaks executable is not installed; repository CI `secrets` remains mandatory and uses pinned Gitleaks. |
+| Credential scan | Pass | GitHub CI run `81` used pinned Gitleaks `v8.30.1` and completed with no leaks after the disposable fixture allowlist correction. |
 | Isolated deployment proof | Pass | Disposable e2e database and API/web process completed migration, health, authentication, verification email, onboarding, workspace initialization, and teardown. |
-| GitHub CI | Pending final push | Record the final run URL and job matrix here after pushing this branch. |
+| GitHub CI | Pass | [Run 81](https://github.com/Ibrahem-Ali-99/ATLAS/actions/runs/46626682332) for commit `534b28869358f659ff4883115cb57184d7f00742` completed successfully; API, canonical web, browser, containers, dependency-audit, secrets, and retained legacy-web all passed. |
 
 ## Defect remediation
 
 One genuine regression was found during qualification: the new onboarding completion prerequisites rejected a legacy seeded-workspace workflow test. The boundary was corrected so self-service workspaces require the new profile/team/goals fields, while legacy seeded workspaces remain resumable. No test was weakened.
 
 The browser proof initially used `example.test`, which Pydantic correctly rejects as a reserved email domain; the fixture was changed to `example.com`. The verification-token parser was tightened to URL-safe token characters, and the proof then passed.
+
+CI then exposed two genuine qualification findings: `cross-spawn` was upgraded from vulnerable `7.0.6` to `7.1.2` in the canonical lockfile, and the exact fictional browser-test credential was documented in the existing narrow Gitleaks placeholder allowlist. The final dependency and credential scans passed; no scanner was disabled.
 
 Generated `.next-e2e-rebuild` TypeScript references and four pre-existing portfolio intelligence screenshots were restored after browser execution. No portfolio media, backups, credentials, Harbor data, operational database, or unrelated project was changed.
 

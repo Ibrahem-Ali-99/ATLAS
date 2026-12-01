@@ -1046,10 +1046,15 @@ The final isolated local results are `631 passed, 4 skipped, 0 failed` for the
 backend, `2 passed` migration tests, `6 passed` canonical frontend unit tests,
 `19 passed` canonical Playwright tests, and passing Ruff, formatting, mypy,
 lint, typecheck, production build, Compose contracts, npm audit, and locked
-strict pip-audit. The repository Alembic head is `20261130_0063`. GitHub CI
-status is added to the linked closeout after the feature branch push.
+strict pip-audit. The repository Alembic head is `20261130_0063`. Pinned
+Gitleaks and both dependency-audit jobs also passed in [GitHub Actions run
+81](https://github.com/Ibrahem-Ali-99/ATLAS/actions/runs/46626682332) for final
+commit `534b28869358f659ff4883115cb57184d7f00742`; all seven jobs passed.
 
 One real compatibility defect was corrected: legacy seeded workspaces remain
 resumable while newly provisioned self-service workspaces require the new
 profile/team/goals fields. No Assistant/RAG algorithms were modified. Stage
-3.2 was not started.
+3.2 was not started. CI also prompted the safe `cross-spawn` lockfile upgrade
+and a narrowly scoped allowlist entry for the exact fictional browser-test
+credential; no test or security scanner was weakened. Stage 3.1 is accepted
+within this bounded self-service SaaS qualification scope.
