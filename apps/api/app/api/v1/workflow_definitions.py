@@ -17,7 +17,10 @@ from app.domains.automation.models import (
     WorkflowRun,
     WorkflowStatus,
 )
-from app.domains.billing.service import enforce_limit, enforce_workflow_definition_limit
+from app.domains.billing.service import (
+    enforce_workflow_definition_limit,
+    enforce_workflow_execution_safeguard,
+)
 from app.domains.crm.models import Lead, LeadStatus, Opportunity, PipelineStage
 from app.domains.identity.dependencies import Admin, CsrfAdmin, DbSession
 from app.domains.provenance.origin import Origin
@@ -598,7 +601,7 @@ def manual_run(
         if opportunity is None:
             raise AppError(404, "opportunity_not_found", "Opportunity not found")
         payload.update(opportunity_id=str(opportunity.id), new_stage=opportunity.stage)
-    enforce_limit(db, row.organization_id, "active_workflows")
+    enforce_workflow_execution_safeguard(db, row.organization_id)
     run = WorkflowRun(
         organization_id=row.organization_id,
         kind=WorkflowKind.follow_up,

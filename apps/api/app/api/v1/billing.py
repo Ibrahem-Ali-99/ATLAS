@@ -1,4 +1,5 @@
 import hashlib
+from datetime import UTC, datetime
 
 from fastapi import APIRouter, Request
 from fastapi.concurrency import run_in_threadpool
@@ -16,16 +17,21 @@ from app.domains.billing.provider import (
     verified_event,
 )
 from app.domains.billing.service import (
+    PLAN_ORDER,
     billing_attention,
+    cancel_subscription,
     change_subscription,
     checkout_available,
     ensure_plans,
     entitlement_plan_code,
+    feature_matrix,
     get_subscription,
     plan_for,
     reconcile_provider_event,
+    resume_subscription,
     scheduled_cancellation,
     usage,
+    usage_breakdown,
 )
 from app.domains.demo.guards import refuse_visitor_organization
 from app.domains.identity.dependencies import CsrfAdmin, DbSession, Member
@@ -42,9 +48,16 @@ class CheckoutBody(BaseModel):
 def plans(member: Member, db: DbSession) -> list[dict[str, object]]:
     ensure_plans(db)
     db.commit()
+    rows = list(db.scalars(select(SubscriptionPlan).where(SubscriptionPlan.active.is_(True))).all())
+    rows.sort(key=lambda item: PLAN_ORDER.get(item.code, 999))
     return [
-        {"code": p.code, "name": p.name, "entitlements": p.entitlements}
-        for p in db.scalars(select(SubscriptionPlan).where(SubscriptionPlan.active.is_(True))).all()
+        {
+            "code": p.code,
+            "name": p.name,
+            "entitlements": p.entitlements,
+            "features": feature_matrix(p.code),
+        }
+        for p in rows
     ]
 
 
@@ -58,8 +71,10 @@ def status(member: Member, db: DbSession) -> dict[str, object]:
         SubscriptionStatus.trialing,
     } and scheduled_cancellation(db, row.organization_id)
     db.commit()
+    breakdown = usage_breakdown(db, member.organization.id)
     return {
         "mode": get_settings().billing_provider,
+        "pending_checkout": row.pending_plan_code is not None,
         "portal_available": row.provider == "stripe" and bool(row.provider_customer_id),
         "checkout_available": checkout_available(row),
         "attention": billing_attention(row, cancels),
@@ -70,11 +85,29 @@ def status(member: Member, db: DbSession) -> dict[str, object]:
             "status": row.status.value,
             "provider": row.provider,
             "cancels_at_period_end": cancels,
+            "scheduled_plan_code": row.scheduled_plan_code,
+            "scheduled_billing_interval": row.scheduled_billing_interval,
+            "scheduled_change_at": row.scheduled_change_at,
             "current_period_start": row.current_period_start,
             "current_period_end": row.current_period_end,
+            "usage_period_start": row.usage_period_start,
+            "usage_period_end": row.usage_period_end,
         },
         "plan": plan.entitlements,
         "usage": usage(db, member.organization.id),
+        "usage_breakdown": breakdown,
+        "features": feature_matrix(entitled),
+        "metering": {
+            "period_policy": "UTC calendar month, independent of monthly or yearly billing",
+            "resources": {
+                "seats": "active memberships; invitation acceptance is the seat boundary",
+                "ai_requests": (
+                    "one logical Assistant or agent request; provider traces are operational only"
+                ),
+                "knowledge_storage_bytes": "non-archived pending, processing, and ready documents",
+                "active_workflows": "active legacy and Automation Studio definitions",
+            },
+        },
     }
 
 
@@ -99,6 +132,9 @@ def checkout(body: CheckoutBody, admin: CsrfAdmin, db: DbSession) -> dict[str, o
             str(admin.organization.id),
             customer_id,
         )
+        row.pending_plan_code = body.plan_code
+        row.pending_billing_interval = body.billing_interval
+        row.pending_checkout_at = datetime.now(UTC)
         db.commit()
         return {"mode": "stripe", "checkout_url": provider_url, "status": "pending"}
     row = change_subscription(
@@ -107,7 +143,33 @@ def checkout(body: CheckoutBody, admin: CsrfAdmin, db: DbSession) -> dict[str, o
     return {
         "mode": "sandbox",
         "checkout_url": f"/settings?billing=updated&plan={row.plan_code}",
+        "status": "scheduled" if row.scheduled_plan_code else row.status.value,
+        "scheduled_plan_code": row.scheduled_plan_code,
+        "scheduled_change_at": row.scheduled_change_at,
+    }
+
+
+@router.post("/organizations/{organization_id}/billing/cancel")
+def cancel(admin: CsrfAdmin, db: DbSession) -> dict[str, object]:
+    refuse_visitor_organization(admin.organization)
+    row = cancel_subscription(db, admin.organization.id, admin.user.id)
+    return {
+        "mode": "sandbox",
         "status": row.status.value,
+        "cancels_at_period_end": row.cancel_at_period_end,
+        "scheduled_change_at": row.scheduled_change_at,
+    }
+
+
+@router.post("/organizations/{organization_id}/billing/resume")
+def resume(admin: CsrfAdmin, db: DbSession) -> dict[str, object]:
+    refuse_visitor_organization(admin.organization)
+    row = resume_subscription(db, admin.organization.id, admin.user.id)
+    return {
+        "mode": "sandbox",
+        "status": row.status.value,
+        "cancels_at_period_end": row.cancel_at_period_end,
+        "scheduled_change_at": row.scheduled_change_at,
     }
 
 

@@ -896,14 +896,42 @@ export function revokeWebhookKey() {
   return apiFetch<void>(orgPath("/integrations/webhook-keys/revoke"), { method: "POST" });
 }
 
-export type BillingSnapshot = { mode: "sandbox" | "stripe"; checkout_available: boolean; portal_available: boolean; subscription: { plan_code: string; status: string; provider: string }; usage: Record<string, number>; plan: Record<string, number | string> };
+export type BillingUsage = { consumed: number; reserved: number; limit: number; remaining: number };
+export type BillingPlan = { code: string; name: string; entitlements: Record<string, number | string> };
+export type BillingSnapshot = {
+  mode: "sandbox" | "stripe";
+  pending_checkout: boolean;
+  checkout_available: boolean;
+  portal_available: boolean;
+  attention: string | null;
+  subscription: {
+    plan_code: string;
+    entitled_plan_code: string;
+    status: string;
+    provider: string;
+    billing_interval: string;
+    cancels_at_period_end: boolean;
+    scheduled_plan_code: string | null;
+    scheduled_billing_interval: string | null;
+    scheduled_change_at: string | null;
+    current_period_start: string | null;
+    current_period_end: string | null;
+    usage_period_start: string | null;
+    usage_period_end: string | null;
+  };
+  usage: Record<string, number>;
+  usage_breakdown: Record<string, BillingUsage>;
+  plan: Record<string, number | string>;
+  features: Record<string, boolean>;
+  metering: { period_policy: string; resources: Record<string, string> };
+};
 
 export function loadBilling() {
   return apiFetch<BillingSnapshot>(orgPath("/billing"));
 }
 
 export function loadBillingPlans() {
-  return apiFetch<{ code: string; name: string }[]>(orgPath("/billing/plans"));
+  return apiFetch<BillingPlan[]>(orgPath("/billing/plans"));
 }
 
 export function checkoutBilling(planCode: string, billingInterval: "monthly" | "yearly" = "monthly") {
@@ -915,6 +943,14 @@ export function checkoutBilling(planCode: string, billingInterval: "monthly" | "
 
 export function openBillingPortal() {
   return apiFetch<{ portal_url: string }>(orgPath("/billing/portal"), { method: "POST" });
+}
+
+export function cancelBilling() {
+  return apiFetch<{ mode: string; status: string; cancels_at_period_end: boolean; scheduled_change_at: string | null }>(orgPath("/billing/cancel"), { method: "POST" });
+}
+
+export function resumeBilling() {
+  return apiFetch<{ mode: string; status: string; cancels_at_period_end: boolean; scheduled_change_at: string | null }>(orgPath("/billing/resume"), { method: "POST" });
 }
 
 export function loadDiagnostics() {

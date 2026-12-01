@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import AppError
 from app.core.security import hash_password, verify_password
 from app.domains.audit.service import record_event
+from app.domains.billing.service import enforce_limit
 from app.domains.identity.invitation_models import InvitationRole, OrganizationInvitation
 from app.domains.identity.models import Membership, MembershipRole, Organization, User
 from app.domains.identity.service import normalize_email
@@ -152,6 +153,9 @@ def accept_invitation(
     organization = db.get(Organization, invitation.organization_id)
     if organization is None:
         raise AppError(400, "invalid_invitation", "This invitation is invalid or expired")
+    # Invitations do not reserve seats. Acceptance is the atomic seat boundary;
+    # the subscription row lock serializes competing acceptances.
+    enforce_limit(db, organization.id, "seats")
     record_event(db, organization.id, "organization_invitation_accepted", {"user_id": str(user.id)})
     db.commit()
     db.refresh(user)

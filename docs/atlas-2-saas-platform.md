@@ -1,8 +1,8 @@
-# ATLAS 2.0 Stage 3.1 — Self-Service SaaS Onboarding and Workspace Lifecycle
+# ATLAS 2.0 Stage 3 — Self-Service SaaS and Subscription Lifecycle
 
 Status date: 2026-12-01
 Branch: `feature/atlas-2-saas-platform`
-Base: `1f7e7724d76141b04813ab3ea05b52c1918ec5c8`
+Base: `8ea545e2c97fc8a9d3a67b3204ef6e1bd9fa70cc`
 
 ## Delivered
 
@@ -55,4 +55,57 @@ Generated `.next-e2e-rebuild` TypeScript references and four pre-existing portfo
 
 The API remains the authorization boundary: a path organization id is never trusted without a membership lookup, idempotency keys are required for provisioning, CSRF is required for cookie-authenticated writes, verification/reset tokens are stored as hashes, and sensitive flow responses avoid account enumeration. Verification email links use the first configured local/private frontend origin and sandbox delivery in qualification.
 
-Stage 3.2 is not started. Subscription checkout, paid plans, public inference, live email/WhatsApp/Google/n8n delivery, public deployment, and Assistant/RAG algorithm changes remain outside this stage.
+## Stage 3.2 — Subscription Lifecycle, Entitlements and Usage Metering
+
+Stage 3.2 is implemented on top of the Stage 3.1 workspace lifecycle. The
+server is authoritative for persisted plan state, effective entitlements,
+period boundaries, usage reservations, and provider-event ordering:
+
+- `OrganizationSubscription` now persists cancellation, scheduled plan and
+  interval changes, pending checkout state, usage periods, and the latest
+  provider event marker.
+- `billing_usage_ledger` records idempotent reserved/completed/released usage
+  events with logical operation identifiers, period bounds, provenance, and
+  positive-quantity constraints.
+- Seats are consumed on invitation acceptance, storage excludes archived and
+  failed documents, workflow-definition allowances are separate from the
+  bounded concurrent-execution safeguard, and Assistant/agent logical
+  requests cannot double-count operational traces.
+- Sandbox upgrades apply immediately; downgrades and interval changes are
+  scheduled at period end. Cancellation/resume is persisted and provider
+  webhook reconciliation ignores stale events.
+- The canonical Billing workspace now renders plan comparison, usage and
+  remaining allowances, feature restrictions, pending/scheduled state, and
+  sandbox lifecycle controls. The browser harness pins billing to sandbox
+  mode, so no paid billing or live provider call is part of qualification.
+
+### Stage 3.2 qualification evidence
+
+| Gate | Result | Actual result |
+| --- | --- | --- |
+| Complete backend regression | Pass | `639 passed, 4 skipped, 0 failed` from `643` collected tests on disposable `atlas_test`; skips are explicit connected ATLAS 2.0/Ollama/final-evaluation/live-provider opt-ins. |
+| Stage 3.2 billing scenarios | Pass | `8 passed`; idempotent logical metering, reservation release/replay, quota enforcement, feature matrix, unified workflow allowance, storage accounting, seat acceptance, and sandbox lifecycle. |
+| Alembic migration | Pass | `2 passed`; isolated migration database upgraded/downgraded/re-upgraded. Head: `20261201_0064`. |
+| Backend static analysis | Pass | Ruff check passed; `331 files already formatted`; mypy reported no issues across `235` source files. |
+| Canonical frontend | Pass | Lint, typecheck, and production build passed; unit suite `6 passed, 0 failed`. |
+| Canonical Playwright | Pass | `20 passed, 0 failed`; includes Stage 3.2 plan/usage/sandbox upgrade-downgrade-cancel-resume reload proof and the existing release/onboarding/visitor gates. |
+| Environment contracts | Pass | Development/staging/production/portfolio Compose config passed; isolated contract suites passed staging `3`, production `10`, portfolio `12`. |
+| Dependency/security checks | Pass | npm audit found `0 vulnerabilities`; Python pip-audit found no known vulnerabilities. Manual tracked-source scan found only the fictional `sk_live_disposable` test fixture; pinned Gitleaks remains a GitHub CI gate. |
+| Isolated container deployment | Pass | `atlas-prod-stack-proof` used disposable volumes and an explicit private network; compose, migrations, health, HTTPS/public route smoke, anonymous isolation, private-service publication, API/web restart recovery, and teardown passed. Live project markers were unchanged and only proof volumes were removed. |
+
+### Stage 3.2 defects corrected
+
+Qualification corrected the persisted subscription/usage model and its call
+sites rather than weakening acceptance criteria. It also corrected the
+one-time verification effect replay found by the browser suite, restored the
+explicit live-customer-messaging safeguard in Billing, pinned E2E billing to
+the sandbox provider, and hardened the isolated deployment proof against the
+host's exhausted default Docker address pool. No Assistant or RAG algorithm
+was modified, no live external operation was enabled, and no portfolio,
+Harbor, operational, backup, credential, or unrelated project data was
+changed.
+
+Stage 3.2 is **accepted within the bounded private sandbox qualification
+scope**. Real payment collection, paid billing, public inference, live
+external delivery, public deployment, and Stage 3.3 remain outside this
+qualification.

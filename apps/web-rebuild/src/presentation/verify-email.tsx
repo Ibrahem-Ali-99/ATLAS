@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AlertCircle, Check, LoaderCircle, Mail, Moon, Sun } from "lucide-react";
 
 import { ApiError } from "@/data/client";
@@ -17,7 +17,10 @@ export function VerifyEmail({
 }) {
   const [status, setStatus] = useState<"loading" | "success" | "error">("loading");
   const [message, setMessage] = useState("");
+  const verificationStarted = useRef(false);
   useEffect(() => {
+    if (verificationStarted.current) return;
+    verificationStarted.current = true;
     const token = new URLSearchParams(window.location.hash.slice(1)).get("token") || new URLSearchParams(window.location.search).get("token") || "";
     if (!token) {
       setStatus("error");

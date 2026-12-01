@@ -25,7 +25,7 @@ complete lifecycle.
 | Analytics | Implemented and verified for stored metrics | Date ranges, comparisons, pipeline totals, campaign metrics, and opportunity CSV export are covered by `test_analytics_reports.py` and the browser gate. Currency totals are not combined. |
 | Reporting | Implemented with partial verification | Analytics export is implemented; there is no claim of a separate enterprise reporting product or production-scale reporting benchmark. |
 | Appointments | Implemented and verified for the ATLAS calendar path | Availability, approval, execution, cancellation, and export are covered by calendar/automation tests and the Phase 5 acceptance record. Google Calendar remains provider-dependent and was not requalified in this closure pass. |
-| Payments | Sandbox/test-mode only; provider-dependent | Billing plans, limits, sandbox behavior, and Stripe test-mode contracts exist. No live charge or production billing qualification was performed. |
+| Payments and subscriptions | Implemented and verified in sandbox/test mode | Canonical plan comparison, persisted lifecycle state, scheduled downgrade/cancellation, feature matrix, usage ledger, idempotency, quota enforcement, and Stripe test-mode contracts are covered by `test_billing_stage32.py` and `stage32-billing.spec.ts`. No live charge or paid billing was enabled. |
 | Integrations | Implemented with partial/provider-dependent verification | Credential encryption, enable/disable/revoke, email, WhatsApp, Google, n8n, chat, and embedding adapters exist. Connected provider evidence is historical and configuration-specific; live external operations remain disabled. |
 | Memberships | Implemented and verified for core roles | Tenant membership lookup, admin/staff permissions, invitations, and object authorization are covered by identity, authorization, invitation, and browser tests. |
 | Workspace administration | Implemented with partial verification | Organization settings, members, onboarding, provider status, and administrative controls exist; the final browser gate verifies representative settings/member views rather than every administrative permutation. |
@@ -78,4 +78,4 @@ external operations remain outside the acceptance boundary.
 | Execution debugging | Available | Immutable pinned graph, persisted step input/output/error, attempts, and approval references |
 | Run history filters | Available | Tenant-scoped server-side state and trigger filters with bounded polling |
 | External actions and provider inference | Not available | Internal tasks/drafts only; no paid/public inference or live delivery |
-| Stage 3 work | Not started | Stage 2.3 stops after qualification |
+| Stage 3.3 work | Not started | Stage 3.2 stops after bounded subscription and usage qualification |

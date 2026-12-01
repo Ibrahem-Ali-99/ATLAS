@@ -97,7 +97,8 @@ def create_checkout_url(
                 "metadata": {"atlas_price": price},
                 "payment_method_collection": "always",
                 "subscription_data": {"metadata": {"atlas_organization": organization_id}},
-            }
+            },
+            options={"idempotency_key": f"atlas-checkout-{organization_id}-{selection}"},
         )
     except stripe.StripeError as exc:
         raise AppError(

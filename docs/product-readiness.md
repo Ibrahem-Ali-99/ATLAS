@@ -1058,3 +1058,54 @@ profile/team/goals fields. No Assistant/RAG algorithms were modified. Stage
 and a narrowly scoped allowlist entry for the exact fictional browser-test
 credential; no test or security scanner was weakened. Stage 3.1 is accepted
 within this bounded self-service SaaS qualification scope.
+
+## ATLAS 2.0 Stage 3.2 qualification
+
+Qualification date: 1 December 2026. Branch: `feature/atlas-2-saas-platform`.
+Base commit: `8ea545e2c97fc8a9d3a67b3204ef6e1bd9fa70cc`.
+
+Stage 3.2 makes subscription lifecycle, entitlements, and usage metering
+server-authoritative. Persisted subscription state distinguishes effective
+access from pending checkout and period-end changes. A unique usage ledger
+supports reservation, completion, release, idempotent logical operations,
+period bounds, and provenance. Seats are consumed on acceptance, storage
+excludes archived/failed documents, workflow-definition allowances are
+separate from execution safeguards, and operational traces cannot double-count
+logical Assistant/agent requests. Sandbox upgrades, scheduled downgrades,
+cancellation/resume, stale provider-event rejection, and the canonical Billing
+workspace are covered without enabling paid billing or live providers.
+
+| Check | Result |
+| --- | --- |
+| Backend regression | `639 passed, 4 skipped, 0 failed` from `643` collected on disposable `atlas_test`; skipped cases remained explicit opt-in provider/evaluation gates. |
+| Stage 3.2 billing scenarios | `8 passed, 0 failed`. |
+| Migration regression | `2 passed, 0 failed`; repository head `20261201_0064`. |
+| Ruff / formatting / mypy | Ruff passed; `331 files already formatted`; mypy passed across `235` source files. |
+| Canonical frontend | Unit `6 passed`; lint, typecheck, and production build passed. |
+| Canonical Playwright | `20 passed, 0 failed` in isolated per-run databases with E2E billing pinned to sandbox mode. |
+| Configuration contracts | Development/staging/production/portfolio Compose config passed; contract suites staging `3`, production `10`, portfolio `12` passed. |
+| Dependency/security | npm audit `0 vulnerabilities`; pip-audit `No known vulnerabilities found`; manual scan found only the fictional `sk_live_disposable` fixture. Pinned Gitleaks is retained as a GitHub CI gate. |
+| Isolated container proof | Pass: disposable production stack built and migrated through `20261201_0064`, required health checks passed, private services had no published ports, public smoke/auth/anonymous-isolation checks passed, API/web restart recovery passed, and teardown removed only proof volumes. |
+
+Two genuine defects found during this qualification were corrected: the
+canonical Billing surface restored the explicit disabled live-customer-
+messaging safeguard, and React development-mode effect replay no longer
+submits one-time email verification twice. The deployment proof was hardened
+for a Docker host whose default bridge pools are exhausted. Existing frontend
+lint output is clean; the remaining non-blocking console warning is React
+Flow's initial parent-size diagnostic during Automation Studio render, with no
+corresponding lint finding or failed browser assertion. The Node test runner
+still emits the existing `MODULE_TYPELESS_PACKAGE_JSON` warning.
+
+The legacy frontend remains present. Its CI job is explicitly
+`continue-on-error: true`, so it cannot block canonical product release jobs;
+it was not deleted or made canonical. Operational, Harbor, portfolio, backup,
+credential, staging, and unrelated project data were preserved. No Assistant
+or RAG algorithm was changed, no live external operation or public inference
+was enabled, and no Phase 3.3 work was started.
+
+### Stage 3.2 acceptance verdict
+
+**Accepted within the bounded private sandbox qualification scope.** Real
+payment collection, paid services, public inference, live external delivery,
+public deployment, and Stage 3.3 remain outside acceptance.

@@ -454,6 +454,9 @@ def archive_document(document_id: uuid.UUID, member: CsrfMember, db: DbSession) 
 
 @router.post("/documents/{document_id}/restore", response_model=DocumentOut)
 def restore_document(document_id: uuid.UUID, member: CsrfMember, db: DbSession) -> DocumentOut:
+    document = service.get_document(db, member.organization.id, document_id)
+    if document.archived_at is not None:
+        enforce_limit(db, member.organization.id, "knowledge_storage_bytes", document.byte_size)
     return DocumentOut.model_validate(
         service.restore_document(db, member.organization.id, document_id)
     )

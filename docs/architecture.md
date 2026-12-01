@@ -133,6 +133,21 @@ currency, description, and bounded business goals before entering the canonical
 workspace shell. Invitation and password-recovery delivery use the existing
 sandbox transport; no live external delivery is enabled by Stage 3.1.
 
+## Stage 3.2 subscription and usage authority
+
+Subscription state is persisted per organization in `OrganizationSubscription`.
+The API resolves the effective plan from active subscription state, keeps
+pending checkout and period-end changes distinct from entitlements, and
+reconciles provider events by monotonic creation time plus event id. Product
+allowance accounting is recorded in `billing_usage_ledger` with a unique
+event key, logical operation id, reservation state, period bounds, and
+provenance. Row locking serializes concurrent reservations for the same
+organization; released reservations are not replayable under the same event
+key. Seats, non-archived document bytes, logical AI requests, and active
+workflow definitions are measured separately from the internal concurrent
+workflow execution safeguard. Sandbox transitions are deterministic and
+never grant live external operations or public inference.
+
 ```mermaid
 flowchart TD
   inquiry[Inquiry]

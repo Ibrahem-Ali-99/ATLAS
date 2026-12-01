@@ -27,6 +27,7 @@ from app.domains.automation.studio import (
     validate_graph,
     validation_summary,
 )
+from app.domains.billing.service import enforce_workflow_definition_limit
 from app.domains.identity.dependencies import Admin, CsrfAdmin, DbSession
 
 router = APIRouter(
@@ -390,6 +391,7 @@ def activate_studio_workflow(
             "invalid_executable_graph",
             "Resolve executable validation errors before activation",
         )
+    enforce_workflow_definition_limit(db, admin.organization.id)
     version.state = "executable"
     row.status = "active"
     row.optimistic_version += 1

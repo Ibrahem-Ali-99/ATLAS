@@ -23,7 +23,7 @@ from app.domains.automation.models import (
     WorkflowTask,
 )
 from app.domains.automation.signatures import open_webhook_secret, sign_webhook
-from app.domains.billing.service import enforce_limit
+from app.domains.billing.service import enforce_workflow_execution_safeguard
 from app.domains.crm.models import Contact, Inquiry, Lead, LeadStatus, Opportunity
 from app.domains.demo.access import organization_is_visitor
 from app.domains.provenance.origin import Origin
@@ -41,7 +41,7 @@ def stage_lead_created(
     lead_id: uuid.UUID,
     agent_run_id: uuid.UUID | None,
 ) -> None:
-    enforce_limit(db, organization_id, "active_workflows")
+    enforce_workflow_execution_safeguard(db, organization_id)
     key = hashlib.sha256(f"lead:{lead_id}".encode()).hexdigest()
     existing = db.scalar(select(WorkflowRun).where(WorkflowRun.idempotency_key == key))
     if existing is not None:

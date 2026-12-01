@@ -42,6 +42,7 @@ export default async function globalSetup(): Promise<void> {
   const databaseName = `atlas_e2e_${randomUUID().replaceAll("-", "")}`;
   process.env.ATLAS_E2E_DATABASE_NAME = databaseName;
   process.env.ATLAS_E2E_SKIP_MAILPIT = "1";
+  process.env.ATLAS_BILLING_PROVIDER = "sandbox";
   process.env.ATLAS_STORAGE_DIR = path.join(repoRoot, "var", databaseName, "uploads");
   process.env.ATLAS_MODEL_DIR = path.join(repoRoot, "var", databaseName, "models");
   const host = process.env.ATLAS_E2E_POSTGRES_HOST ?? process.env.POSTGRES_HOST ?? "127.0.0.1";

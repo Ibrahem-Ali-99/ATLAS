@@ -44,7 +44,9 @@ class _CheckoutApi:
     def list_sessions(self, _params: dict[str, object]) -> _Record:
         return _Record(data=self.open_sessions)
 
-    def create_session(self, params: dict[str, object]) -> _Record:
+    def create_session(
+        self, params: dict[str, object], options: dict[str, object] | None = None
+    ) -> _Record:
         self.created.append(params)
         return _Record(url="https://checkout.stripe.test/c/session")
 

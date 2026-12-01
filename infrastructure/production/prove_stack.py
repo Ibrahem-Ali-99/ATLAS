@@ -19,6 +19,7 @@ sys.path.insert(0, str(ROOT / "infrastructure" / "portfolio"))
 from smoke import problems as smoke_problems  # noqa: E402
 
 PROJECT = "atlas-prod-stack-proof"
+NETWORK = f"{PROJECT}-private"
 COMPOSE = ROOT / "infrastructure" / "compose.production.yaml"
 REPORT = ROOT / "var" / "production-stack-proof" / "result.json"
 VOLUME_KEYS = (
@@ -75,10 +76,10 @@ def volumes() -> set[str]:
     return {line for line in listed.stdout.splitlines() if line}
 
 
-def wait_healthy(timeout: int) -> bool:
+def wait_healthy(service: str, timeout: int) -> bool:
     import time
 
-    name = f"{PROJECT}-caddy-1"
+    name = f"{PROJECT}-{service}-1"
     deadline = time.time() + timeout
     while time.time() < deadline:
         inspected = subprocess.run(
@@ -90,6 +91,21 @@ def wait_healthy(timeout: int) -> bool:
         if inspected.stdout.strip() == "healthy":
             return True
         time.sleep(5)
+    return False
+
+
+def create_private_network() -> bool:
+    """Create the proof network outside Docker's exhausted default pools."""
+
+    for subnet in ("10.254.250.0/24", "10.253.250.0/24", "10.252.250.0/24"):
+        created = subprocess.run(
+            ["docker", "network", "create", "--subnet", subnet, NETWORK],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        if created.returncode == 0:
+            return True
     return False
 
 
@@ -150,6 +166,10 @@ def main() -> int:
         encoding="utf-8",
     )
     override.write_text(
+        "networks:\n"
+        "  private:\n"
+        "    external: true\n"
+        f"    name: {NETWORK}\n\n"
         "volumes:\n"
         + "".join(
             f"  {logical}:\n    name: {PROJECT}-{logical.removeprefix('atlas_production_')}\n"
@@ -181,11 +201,16 @@ def main() -> int:
         "preflight": preflight.returncode == 0,
     }
     started = False
+    network_created = False
     try:
         if preflight.returncode != 0:
             result["preflight_output"] = [
                 line for line in preflight.stdout.splitlines() if line.startswith("Blocked:")
             ]
+            return 1
+        network_created = create_private_network()
+        if not network_created:
+            result["network_error"] = "Could not create an isolated proof network"
             return 1
         up = subprocess.run([*compose, "up", "-d", "--build"], cwd=ROOT, check=False)
         started = True
@@ -202,7 +227,7 @@ def main() -> int:
         result["owned_names_ok"] = bool(owned) and all(name.startswith(PROJECT) for name in owned)
         if not result["owned_names_ok"]:
             return 1
-        result["caddy_healthy"] = wait_healthy(1200)
+        result["caddy_healthy"] = wait_healthy("caddy", 1200)
         if not result["caddy_healthy"]:
             logs = subprocess.run(
                 ["docker", "logs", "--tail", "40", f"{PROJECT}-embedding-model-1"],
@@ -213,6 +238,13 @@ def main() -> int:
             result["embedding_log_tail"] = [
                 line for line in (logs.stdout + logs.stderr).splitlines() if "KEY" not in line.upper()
             ][-15:]
+            return 1
+        restart = subprocess.run([*compose, "restart", "api", "web"], cwd=ROOT, check=False)
+        result["restart_command"] = restart.returncode == 0
+        result["restart_healthy"] = all(
+            wait_healthy(service, 180) for service in ("api", "web", "caddy")
+        )
+        if not result["restart_command"] or not result["restart_healthy"]:
             return 1
         private = []
         for service in ("postgres", "mailpit", "api", "web", "n8n", "ollama"):
@@ -242,10 +274,14 @@ def main() -> int:
             (set(before) ^ set(after))
             | {name for name in before.keys() & after.keys() if before[name] != after[name]}
         )
-        result["changed_containers"] = [name for name in changed if name.startswith("atlas-")]
+        result["changed_containers"] = [
+            name for name in changed if name.startswith("atlas-") and not name.startswith(PROJECT)
+        ]
         result["live_projects_unchanged"] = result["changed_containers"] == []
         if started:
             subprocess.run([*compose, "down", "-v", "--remove-orphans"], cwd=ROOT, check=False)
+        if network_created:
+            subprocess.run(["docker", "network", "rm", NETWORK], check=False, capture_output=True)
         removed = before_volumes - volumes()
         result["removed_only_proof_volumes"] = all(name.startswith(PROJECT) for name in removed)
         env_file.unlink(missing_ok=True)

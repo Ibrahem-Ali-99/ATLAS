@@ -258,6 +258,7 @@ def _trace_finished(db: Session, run: AgentRun) -> None:
         inquiry_id=run.inquiry_id,
         agent_run_id=run.id,
         error_code=run.error_code,
+        detail={"commercial_metered": False, "logical_request_id": str(run.id)},
     )
 
 
