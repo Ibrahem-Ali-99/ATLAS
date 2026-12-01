@@ -2,12 +2,12 @@ import { expect, test } from "@playwright/test";
 
 test("a new account verifies, provisions, and reaches its private workspace", async ({ page }, testInfo) => {
   const email = `stage31-${Date.now()}@example.com`;
-  const password = "Correct-Horse-Stage31";
+  const registrationCredential = "Correct-Horse-Stage31";
   await page.goto("/register");
   await page.getByLabel("Full name").fill("Stage 3.1 Owner");
   await page.getByLabel("Email address").fill(email);
-  await page.getByLabel("Password", { exact: true }).fill(password);
-  await page.getByLabel("Confirm password").fill(password);
+  await page.getByLabel("Password", { exact: true }).fill(registrationCredential);
+  await page.getByLabel("Confirm password").fill(registrationCredential);
   await page.getByLabel(/I acknowledge/).check();
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page.getByRole("heading", { name: "Check your inbox" })).toBeVisible();
@@ -28,7 +28,7 @@ test("a new account verifies, provisions, and reaches its private workspace", as
   await expect(page.getByRole("heading", { name: "Email verified" })).toBeVisible();
   await page.getByRole("link", { name: "Continue to sign in" }).click();
   await page.getByLabel("Email address").fill(email);
-  await page.getByLabel("Password").fill(password);
+  await page.getByLabel("Password").fill(registrationCredential);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Set up your workspace" })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("workspace-onboarding.png"), fullPage: true });
