@@ -1108,7 +1108,13 @@ GitHub Actions run [83](https://github.com/Ibrahem-Ali-99/ATLAS/actions/runs/466
 for commit `83c266e32826df1d1285051b606aa46420aa38a1` completed successfully.
 The API, browser, web, containers, dependency-audit, secrets, and retained
 legacy-web jobs all passed; the legacy-web job remained non-blocking under its
-existing `continue-on-error: true` policy.
+existing `continue-on-error: true` policy. A subsequent documentation-only
+run [84](https://github.com/Ibrahem-Ali-99/ATLAS/actions/runs/46646785888)
+passed every job except browser: the browser job reported `11 passed, 1
+failed, 8 did not run` after one module-navigation assertion timed out on
+`New conversation`; its API job still passed. The failure did not reproduce in
+the prior full local suite, so a fresh push-based CI qualification is required
+before treating the remote gate as final.
 
 ### Stage 3.2 acceptance verdict
 
