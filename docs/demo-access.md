@@ -2,6 +2,8 @@
 
 The public site can open the real ATLAS workspace without a published password. `POST /api/v1/demo/sessions` creates one organization, one user, and one HttpOnly session. The organization slug starts with `harbor-visitor-`. The user belongs only to that organization. A second visitor receives a different organization and cannot read the first.
 
+The live visitor path is one Harbor & Co. general-business workspace. Professional Services, Real Estate, and Digital Agency are shown on `/demo` from stored qualification screenshots so the visitor path does not provision extra industry workspaces.
+
 The session lasts 45 minutes. The browser cookie uses the same lifetime. `POST /api/v1/demo/sessions/restart` deletes that visitor organization and starts another. Expired visitor organizations are removed when a new session starts. Cleanup refuses every slug that does not use the visitor prefix, so Atlas Demo, Northwind, and any other workspace stay in place.
 
 Harbor & Co. rows are written with the existing CRM, inbox, knowledge, workflow, campaign, and assistant models. The library is stored ready, with deterministic embeddings, so the ingestion worker does not send it to a paid provider. Chat and embedding calls for a visitor organization use the deterministic stand-in even when the process has a live model key. That stand-in returns the first line of the first retrieved passage. The bonded note starts with the north-pier sentence, so the prepared question returns that sentence. The assistant screen says demonstration mode, and the provider status for that organization reports the stand-in rather than a paid model configured on the process.

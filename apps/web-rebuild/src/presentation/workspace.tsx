@@ -183,6 +183,7 @@ function Shell({
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [activeNav, setActiveNav] = useState("Overview");
+  const [settingsSection, setSettingsSection] = useState<"Organization" | "Account">("Organization");
   const [profileOpen, setProfileOpen] = useState(false);
   const [orgOpen, setOrgOpen] = useState(false);
   const [counts, setCounts] = useState<NavCounts>({});
@@ -332,8 +333,8 @@ function Shell({
                 <div className="menu profile-menu">
                   <div className="profile-summary"><Avatar initials={initials(session.user.full_name)} tone="blue" /><span><strong>{session.user.full_name}</strong><small>{session.user.email}</small></span></div>
                   <div className="menu-separator" />
-                  <button onClick={() => navigate("Settings")}><Users size={16} /><span>Profile & preferences</span></button>
-                  <button onClick={() => navigate("Settings")}><Settings size={16} /><span>Workspace settings</span></button>
+                  <button onClick={() => { setSettingsSection("Account"); navigate("Settings"); }}><Users size={16} /><span>Profile & preferences</span></button>
+                  <button onClick={() => { setSettingsSection("Organization"); navigate("Settings"); }}><Settings size={16} /><span>Workspace settings</span></button>
                   <div className="menu-separator" />
                   <button onClick={() => void signOut()}><span>Sign out</span></button>
                 </div>
@@ -356,7 +357,7 @@ function Shell({
         {activeNav === "Integrations" ? <IntegrationsWorkspace onToast={setToast} /> : null}
         {activeNav === "Billing" ? <BillingWorkspace onToast={setToast} /> : null}
         {activeNav === "Platform" ? <PlatformWorkspace onToast={setToast} /> : null}
-        {activeNav === "Settings" ? <SettingsWorkspace onToast={setToast} onSessionExpired={() => void signOut()} /> : null}
+        {activeNav === "Settings" ? <SettingsWorkspace initialSection={settingsSection} onToast={setToast} onSessionExpired={() => void signOut()} /> : null}
         {toast ? <div className="toast" role="status"><CheckCircle2 size={16} />{toast}</div> : null}
         <WorkspaceSearch open={searchOpen} onClose={() => setSearchOpen(false)} onNavigate={navigate} onRecord={openCrm} />
       </div>
@@ -383,7 +384,8 @@ function SetupChecklist({ onOpen }: { onOpen: (section: string, crm?: CRMSection
     { key: "assistant", title: providersReady ? "Verify an answer with citations" : "Configure chat and embeddings", section: providersReady ? "Assistant" : "Integrations" },
   ];
   const completed = items.filter((item) => progress[item.key]).length;
-  return <section className="panel" aria-labelledby="setup-checklist"><div className="panel-header"><div><h2 id="setup-checklist">Setup checklist</h2><p role="status">{completed} of {items.length} steps completed</p></div></div><div className="pipeline-list">{items.map((item) => <button className="pipeline-row" key={item.key} onClick={() => onOpen(item.section, item.crm)}><span className={`status-dot ${progress[item.key] ? "dot-green" : "dot-amber"}`} /><span className="pipeline-label">{item.title}</span><strong>{progress[item.key] ? "Done" : "Open"}</strong><ChevronRight size={14} /></button>)}</div></section>;
+  if (completed === items.length) return null;
+  return <section className="panel" aria-labelledby="setup-checklist"><div className="panel-header"><div><h2 id="setup-checklist">Getting started</h2><p role="status">{completed} of {items.length} steps completed</p></div></div><div className="pipeline-list">{items.map((item) => <button className="pipeline-row" key={item.key} onClick={() => onOpen(item.section, item.crm)}><span className={`status-dot ${progress[item.key] ? "dot-green" : "dot-amber"}`} /><span className="pipeline-label">{item.title}</span><strong>{progress[item.key] ? "Done" : "Open"}</strong><ChevronRight size={14} /></button>)}</div></section>;
 }
 
 function WorkspaceSearch({ open, onClose, onNavigate, onRecord }: { open: boolean; onClose: () => void; onNavigate: (label: string) => void; onRecord: (section: CRMSection, query: string) => void }) {
@@ -537,9 +539,9 @@ function Overview({
       <main>
         <div className="page-heading">
           <div>
-            <div className="eyebrow"><span className="live-dot" /> Live workspace</div>
+            <div className="eyebrow"><span className="live-dot" /> {industry?.pack.name ?? "Workspace"}</div>
             <h1>Good morning, {firstName}</h1>
-            <p>Here’s what needs your attention across {organizationName}.</p>
+            <p>Priorities and stored counts for {organizationName}. Pipeline amounts are not revenue.</p>
           </div>
           <div className="page-actions">
             <Button variant="secondary" onClick={() => setFilterOpen(true)}><Filter size={15} /> Filters</Button>
@@ -551,20 +553,24 @@ function Overview({
           <MetricCard label="Active leads" value={String(data.activeLeads)} meta={`${data.leadsTotal} total leads`} icon={BriefcaseBusiness} onClick={() => setDrilldown("Active leads")} />
           <MetricCard label="Open inquiries" value={String(data.openInquiries)} meta="Awaiting response" icon={MessageSquareText} onClick={() => setDrilldown("Open inquiries")} />
           <MetricCard label="Pending approvals" value={String(data.pendingApprovals)} meta="Needs review" icon={BadgeCheck} onClick={() => setDrilldown("Pending approvals")} />
-          {(industry?.metrics.definitions ?? []).slice(0, 4).map((definition) => {
-            const raw = industry?.metrics.values[definition.key];
-            const display = raw == null ? "—" : Array.isArray(raw) ? raw.map((item) => typeof item === "object" && item && "currency" in item ? `${(item as { currency: string }).currency} ${(item as { amount: number }).amount}` : String(item)).join(" · ") || "—" : String(raw);
-            return <MetricCard key={definition.key} label={definition.label} value={display} meta={definition.window} icon={BriefcaseBusiness} onClick={() => setDrilldown(definition.label)} />;
-          })}
         </section>
+        {(industry?.metrics.definitions ?? []).filter((item) => item.key !== "open_inquiries").length ? (
+          <section className="metric-grid" aria-label={`${industry?.pack.name ?? "Industry"} metrics`}>
+            {(industry?.metrics.definitions ?? []).filter((item) => item.key !== "open_inquiries").slice(0, 4).map((definition) => {
+              const raw = industry?.metrics.values[definition.key];
+              const display = raw == null ? "—" : Array.isArray(raw) ? raw.map((item) => typeof item === "object" && item && "currency" in item ? `${(item as { currency: string }).currency} ${(item as { amount: number }).amount}` : String(item)).join(" · ") || "—" : String(raw);
+              return <MetricCard key={definition.key} label={definition.label} value={display} meta={industry?.metrics.note || definition.window} icon={BriefcaseBusiness} onClick={() => setDrilldown(definition.label)} />;
+            })}
+          </section>
+        ) : null}
         <SetupChecklist onOpen={onOpenSetup} />
         <IntelligenceSummary onOpen={onOpenIntelligence} />
         <div className="overview-grid">
           <section className="panel pipeline-panel">
             <div className="panel-header">
               <div>
-                <h2>Lead pipeline</h2>
-                <p>{data.leadsTotal} leads across five stages</p>
+                <h2>Opportunity pipeline</h2>
+                <p>{data.leadsTotal} leads · {data.pipeline.length} stages in this workspace</p>
               </div>
               <button className="text-button" onClick={() => setDrilldown("Active leads")}>View pipeline <ArrowRight size={14} /></button>
             </div>

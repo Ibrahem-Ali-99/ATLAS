@@ -5,6 +5,7 @@ import "./site.css";
 
 const links = [
   { href: "/site#product", label: "Product" },
+  { href: "/site#industries", label: "Industries" },
   { href: "/demo", label: "Demo" },
   { href: "/case-study", label: "Case study" },
 ];
@@ -25,7 +26,7 @@ export function SiteFrame({ children }: { children: ReactNode }) {
       </header>
       {children}
       <footer className="site-footer">
-        <p>Harbor & Co. is fictional. The screens show stored workspace records.</p>
+        <p>ATLAS is an independently developed product. Showcase workspaces are fictional. Live customer messaging and paid billing stay disabled on this site.</p>
         <nav aria-label="Footer">
           <a href="/demo">Demo</a>
           <a href="/case-study">Case study</a>
@@ -41,11 +42,13 @@ export function ProductShot({
   alt,
   label,
   caption,
+  priority = false,
 }: {
   src: string;
   alt: string;
   label: string;
   caption: string;
+  priority?: boolean;
 }) {
   return (
     <figure className="site-shot">
@@ -54,7 +57,7 @@ export function ProductShot({
           <span>ATLAS</span>
           <span>{label}</span>
         </header>
-        <Image src={src} alt={alt} width={1440} height={900} />
+        <Image src={src} alt={alt} width={1440} height={900} priority={priority} />
       </div>
       <figcaption className="site-caption">{caption}</figcaption>
     </figure>

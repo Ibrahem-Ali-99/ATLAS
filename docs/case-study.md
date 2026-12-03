@@ -4,9 +4,10 @@
 
 This case study describes the implemented modular monolith and its demonstrated
 local behavior. The canonical client is `apps/web-rebuild`; `apps/web` is a
-retained legacy client. The current code migration head is `20261129_0059`,
+retained legacy client. The current code migration head is `20261203_0066`,
 while the operational database used during qualification remains at
-`20261126_0055`. Intelligence thresholds, unrestricted public inference, live
+`20261126_0055`. Stage 5 product-experience polish is documented in
+`docs/atlas-2-product-experience.md`. Intelligence thresholds, unrestricted public inference, live
 external operations, and enterprise certification are not claimed. See the
 [capability matrix](capability-matrix.md) and [release candidate](release-candidate.md)
 for current evidence and limitations.

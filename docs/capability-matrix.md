@@ -20,7 +20,7 @@ complete lifecycle.
 | Assistant | Deterministically verified; provider-dependent | Routing, grounding, citations, refusal, CRM context, and approval boundaries are covered by assistant tests and canonical browser tests. The bounded Groq smoke call proves connectivity only; registered intelligence thresholds remain unmet. |
 | Agent runs | Implemented with partial verification | Agent run persistence, events, proposals, pause/resume, and scoped tools exist in `app/api/v1/agents.py`; approval and security tests cover representative runs. Unrestricted autonomous execution is not supported. |
 | Workflows | Implemented and verified for the supported two-path model | Draft, validate, activate/pause, matching/otherwise branches, preview, approval, task execution, and duplicate-action protection are covered by workflow tests and the canonical browser gate. |
-| Automation Studio | Stage 2.1 design foundation implemented; runtime not accepted | Canonical React Flow editor, registry-driven palette, typed graph contract, server validation, versioned tenant persistence, templates, optimistic saves, and legacy read-only compatibility are implemented in `app/domains/automation/studio.py`, `app/api/v1/automation_studio.py`, and `apps/web-rebuild/src/presentation/automationStudio.tsx`. Unrestricted graph execution is explicitly deferred to Stage 2.2. |
+| Automation Studio | Implemented for bounded executable nodes | Canonical React Flow editor, registry-driven palette, nine governed templates, durable runs, approval-gated CRM mutations, and design-only external nodes. Unrestricted graph execution remains unavailable. |
 | Approvals | Implemented and verified | Admin approval/rejection, payload invalidation, execution boundaries, and staff restrictions are covered by `test_approvals.py`, business-integrity tests, and browser acceptance. |
 | Analytics | Implemented and verified for stored metrics | Date ranges, comparisons, pipeline totals, campaign metrics, and opportunity CSV export are covered by `test_analytics_reports.py` and the browser gate. Currency totals are not combined. |
 | Reporting | Implemented with partial verification | Analytics export is implemented; there is no claim of a separate enterprise reporting product or production-scale reporting benchmark. |
@@ -29,8 +29,8 @@ complete lifecycle.
 | Integrations | Implemented with partial/provider-dependent verification | Credential encryption, enable/disable/revoke, email, WhatsApp, Google, n8n, chat, and embedding adapters exist. Connected provider evidence is historical and configuration-specific; live external operations remain disabled. |
 | Memberships | Implemented and verified for core roles | Tenant membership lookup, admin/staff permissions, invitations, and object authorization are covered by identity, authorization, invitation, and browser tests. |
 | Workspace administration | Implemented with partial verification | Organization settings, members, onboarding, provider status, and administrative controls exist; the final browser gate verifies representative settings/member views rather than every administrative permutation. |
-| Public website | Implemented and locally verified | `/`, `/demo`, `/case-study`, and `/login` are served by `apps/web-rebuild`; isolated portfolio proof passed. No external publication occurred. |
-| Portfolio visitor experience | Implemented and locally verified under restrictions | Visitor launch, tenant isolation, public-route behavior, resource safeguards, and cleanup passed in the portfolio proof. Public inference, payments, email, campaigns, WhatsApp, Google Calendar, and n8n remain disabled. |
+| Public website | Implemented and locally verified | `/`, `/demo`, `/case-study`, and `/login` are served by `apps/web-rebuild` with independently developed positioning, four industry packs, and stored application screenshots. Isolated portfolio Docker proof remains Stage 6. No external publication occurred. |
+| Portfolio visitor experience | Implemented and locally verified under restrictions | One interactive Harbor visitor (`harbor-visitor-*`) plus screenshot walkthroughs for Professional Services, Real Estate, and Digital Agency. Public inference, payments, email, campaigns, WhatsApp, Google Calendar, and n8n remain disabled. |
 | Self-service registration | Implemented and verified | Opt-in registration, generic duplicate handling, Argon2 passwords, persistent throttling, and sandbox verification email are covered by `test_saas_onboarding_stage31.py` and the canonical browser flow. Disabled by default for operational deployments. |
 | Email verification and recovery | Implemented and verified | Hashed, expiring, revocable one-time verification tokens; verified-login boundary; password-reset supersession; sandbox-only delivery. |
 | Workspace provisioning | Implemented and verified | Atomic idempotent organization, admin membership, onboarding, agent configuration, free sandbox plan, and audit initialization; server-authorized tenant isolation. |
@@ -80,3 +80,11 @@ external operations remain outside the acceptance boundary.
 | External actions and provider inference | Not available | Internal tasks/drafts only; no paid/public inference or live delivery |
 | Stage 3.3 work | Implemented in sandbox qualification | Workspace administration, invitation revoke, workspace suspend/restore, restricted platform operators, parallel quota tests, and integrated resource-limit-to-upgrade coverage. Commercial billing remains sandbox-only. |
 | Industry configuration | Implemented for Stage 4 | Versioned packs, preview/apply lifecycle, tenant-scoped typed CRM fields, bounded dashboard calculations, and four built-in packs: General Business, Professional Services, Real Estate, and Digital Agency. |
+
+## Stage 5 product experience
+
+| Capability | Status | Boundary |
+| --- | --- | --- |
+| Visual consistency | Improved in canonical client | Shared tokens, dashboard pack eyebrow, Intelligence lifecycle presentation, Studio template loading, site heading widths |
+| Interactive visitor | One live Harbor workspace | Industry packs are documented on `/demo` with stored screenshots; extra visitor workspaces are not provisioned |
+| Accessibility | Partial improvements | Focus names, wrapped public nav, documented Studio viewport limit; no WCAG certification |

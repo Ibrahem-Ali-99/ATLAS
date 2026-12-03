@@ -7,8 +7,9 @@ import { Avatar, Badge, Button, Modal } from "./components";
 type Section = "Organization" | "Account" | "Members" | "Sessions" | "Activity";
 type Member = { id: string; name: string; email: string; initials: string; role: "Admin" | "Staff"; status: "Active" | "Pending"; self?: boolean; pending?: boolean };
 
-export function SettingsWorkspace({ onToast, onSessionExpired }: { onToast: (message: string) => void; onSessionExpired: () => void }) {
-  const [section, setSection] = useState<Section>("Organization");
+export function SettingsWorkspace({ onToast, onSessionExpired, initialSection = "Organization" }: { onToast: (message: string) => void; onSessionExpired: () => void; initialSection?: Section }) {
+  const [section, setSection] = useState<Section>(initialSection);
+  useEffect(() => { setSection(initialSection); }, [initialSection]);
   const [members, setMembers] = useState<Member[]>([]);
   const [organizationName, setOrganizationName] = useState(appConfig.organization.name);
   const [timezone, setTimezone] = useState("UTC");

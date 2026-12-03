@@ -5,9 +5,9 @@ import { LaunchDemo } from "@/presentation/launch-demo";
 import { ProductShot, SiteFrame } from "@/presentation/site-frame";
 
 export const metadata: Metadata = {
-  title: "ATLAS — the operations workspace",
+  title: "ATLAS — intelligent operations workspace",
   description:
-    "ATLAS keeps one organization's customers, documents, and follow-up in one workspace. The assistant answers from those records. A person approves anything that would leave the building.",
+    "ATLAS is an independently developed operations workspace: CRM, knowledge, AI-assisted investigation, visual workflows, and human approval across configurable industry packs.",
 };
 
 const capabilities = [
@@ -24,22 +24,23 @@ export default function SitePage() {
     <SiteFrame>
       <div className="site-wrap site-hero">
         <div>
-          <p className="site-kicker">Operations workspace</p>
-          <h1>Know the customer. Cite the record. Approve the next step.</h1>
+          <p className="site-kicker">Independently developed product</p>
+          <h1>Intelligent operations for one organization at a time.</h1>
           <p className="site-lede">
-            ATLAS is the workspace for one organization&apos;s customers, inbox, documents, and follow-up. The assistant answers from those records. A message, a booking, or a change to the CRM waits until a person approves it.
+            ATLAS keeps customers, knowledge, and follow-up in a private workspace. The assistant answers from those records. Visual workflows create internal tasks. A person still approves anything that would leave the building.
           </p>
           <div className="site-actions">
             <LaunchDemo label="Launch interactive demo" />
             <a className="site-button-secondary" href="/demo">How the demo works</a>
           </div>
-          <p className="site-note">Harbor & Co. is fictional. The pictures are the replacement workspace reading stored rows.</p>
+          <p className="site-note">The interactive demo is a short-lived fictional Harbor & Co. workspace. It is not a live customer account and cannot send mail or take payment.</p>
         </div>
         <ProductShot
           src="/portfolio/01-overview.png"
           alt="ATLAS overview for Harbor & Co., with counts taken from stored companies, leads, inquiries, and approvals."
           label="Harbor & Co. · Overview"
           caption="Overview reads the signed-in organization. The figures are stored records, not a designed total."
+          priority
         />
       </div>
 
@@ -235,12 +236,56 @@ export default function SitePage() {
         </div>
       </section>
 
+      <section className="site-band" id="industries">
+        <div className="site-wrap site-section">
+          <p className="site-kicker">Industry configuration</p>
+          <h2>One product, four packs. Not four applications.</h2>
+          <p className="site-copy">
+            A workspace selects a versioned industry pack: General Business, Professional Services, Real Estate, or Digital Agency. Packs configure pipeline stages, typed fields, recommended automations, and dashboard metrics. They do not auto-activate workflows or invent revenue.
+          </p>
+          <div className="site-grid">
+            <article className="site-card">
+              <strong>Professional Services</strong>
+              <p>Inquiry through proposal and internal onboarding. Winning an opportunity is a signed engagement, not project delivery.</p>
+            </article>
+            <article className="site-card">
+              <strong>Real Estate</strong>
+              <p>Property inquiry, qualification, and viewing-coordination tasks. A requested viewing is not a calendar booking.</p>
+            </article>
+            <article className="site-card">
+              <strong>Digital Agency</strong>
+              <p>Project inquiry, proposal pipeline, and approved onboarding. This is not timesheets or accounting.</p>
+            </article>
+          </div>
+          <div className="site-grid" style={{ marginTop: 28 }}>
+            <ProductShot
+              src="/portfolio/industry-catalog.png"
+              alt="Industry pack selection during ATLAS workspace setup."
+              label="Pack catalog"
+              caption="Packs are selected from the server catalog. Ordinary onboarding does not insert fictional customer records."
+            />
+            <ProductShot
+              src="/portfolio/industry-real-estate.png"
+              alt="Real Estate industry dashboard with stored workspace metrics."
+              label="Real Estate"
+              caption="Metrics come from persisted inquiries, leads, opportunities, and tasks."
+            />
+            <ProductShot
+              src="/portfolio/industry-digital-agency.png"
+              alt="Digital Agency industry dashboard with stored workspace metrics."
+              label="Digital Agency"
+              caption="Pipeline amounts are open opportunity value, not billed revenue."
+            />
+          </div>
+        </div>
+      </section>
+
       <section className="site-wrap" style={{ paddingBottom: 72 }}>
         <div className="site-close">
           <div>
             <p className="site-kicker">Interactive demo</p>
-            <h2>Open a short-lived Harbor & Co. workspace.</h2>
-            <p className="site-copy">No password is published. The session expires, and it is not the private Harbor review or the development workspace.</p>
+            <h2>Open a short-lived fictional workspace.</h2>
+            <p className="site-copy">The visitor session is Harbor & Co. Industry packs for Real Estate and Digital Agency are shown as screenshot walkthroughs on the demo page. No password is published.</p>
           </div>
           <LaunchDemo label="Launch interactive demo" />
         </div>

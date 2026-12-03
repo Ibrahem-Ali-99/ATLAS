@@ -121,7 +121,7 @@ export function KnowledgeWorkspace({ onToast }: { onToast: (message: string) => 
                 <span className="document-owner"><Avatar initials={document.owner.split(" ").map((word) => word[0]).join("").slice(0, 2)} size="sm" />{document.owner}</span>
                 <span>{document.updated}</span>
                 <MoreHorizontal size={16} />
-              </button>) : <div className="module-empty"><BookOpen size={25} /><strong>No documents found</strong><p>Change your search or filters, or upload a new document.</p><Button size="sm" onClick={() => { model.setSearch(""); model.setStatus("All statuses"); model.setType("All file types"); }}>Clear filters</Button></div>}
+              </button>) : <div className="module-empty"><BookOpen size={25} /><strong>{model.search || model.status !== "All statuses" ? "No matching documents" : "No knowledge files yet"}</strong><p>{model.search || model.status !== "All statuses" ? "Change your search or filters, or upload a new document." : "Use Upload document in the page heading to add a procedure or FAQ. Recommended categories come from the workspace industry pack."}</p>{model.search || model.status !== "All statuses" ? <Button size="sm" onClick={() => { model.setSearch(""); model.setStatus("All statuses"); model.setType("All file types"); }}>Clear filters</Button> : null}</div>}
             </div>
           </section>
           <DocumentInspector document={model.selected} onRetry={model.retry} onRemove={model.setRemoveTarget} onRestore={model.restore} onReplace={model.replace} onReindex={model.reindex} />

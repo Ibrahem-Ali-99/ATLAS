@@ -191,3 +191,5 @@ These statements match the current application. The verification script checks t
 - Analytics uses stored rows for the selected dates. It does not add different currencies into one total, and it does not invent open or click events.
 
 Not claimed: a public production URL, a live WhatsApp conversation in this script, a real card charge, an exactly-once guarantee for SMTP or n8n, or that a hosted model's wording is always correct.
+
+The interactive public visitor remains one Harbor workspace. Industry packs are documented on `/demo` with stored application screenshots rather than additional visitor tenants. Fresh isolated production and portfolio Docker proofs remain Stage 6 work.

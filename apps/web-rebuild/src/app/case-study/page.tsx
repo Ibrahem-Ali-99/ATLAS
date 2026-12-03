@@ -44,7 +44,8 @@ export default function CaseStudyPage() {
           <li>Inquiry runs propose actions and pause. An administrator approves or rejects. Execute writes the stored payload, or does nothing if that payload changed.</li>
           <li>Workflows are a visual definition with all or any conditions, two ordered paths, manual runs, human review, activation, pause, and run inspection.</li>
           <li>Campaigns use segments, consent, suppression, a pinned transport, unsubscribe links, and recipient-level delivery feedback.</li>
-          <li>Billing has a Free plan and Stripe test prices for Starter ($19 monthly or $190 yearly), Pro ($49 or $490), and Business ($99 or $990). Entitlements follow a confirmed provider event.</li>
+          <li>Billing has a Free plan and Stripe test prices for Starter ($19 monthly or $190 yearly), Pro ($49 or $490), and Business ($99 or $990). Entitlements follow a confirmed provider event. Concurrent quota checks stay on the server.</li>
+          <li>Industry packs configure pipeline, typed CRM fields, recommended Automation Studio templates, detector thresholds, and dashboard calculations. Packs never auto-activate workflows.</li>
         </ul>
 
         <h2>System architecture</h2>
@@ -65,6 +66,14 @@ export default function CaseStudyPage() {
         </p>
         <p>
           The public records are written only by <code>python -m app.scripts.portfolio_demo</code>, only into a database named <code>atlas_portfolio</code>, and only from a one-off process with the public-demo flag off. That command refuses the development database and the private Harbor database.
+        </p>
+
+        <h2>Industry configuration</h2>
+        <p>
+          Four built-in packs live in the API catalog: General Business, Professional Services, Real Estate, and
+          Digital Agency. Applying a pack is additive and tenant-scoped. A customized pipeline is not overwritten;
+          incompatible switching returns a conflict. Dashboard metrics use a closed calculation list. Pipeline
+          value is never labeled as revenue.
         </p>
 
         <h2>Intelligent retrieval</h2>
@@ -146,10 +155,10 @@ export default function CaseStudyPage() {
 
         <h2>Testing and what this write-up is not</h2>
         <p>
-          On 26 November 2026 a working tree that included the qualification fixes was checked without restarting the shared API or web app: API 284 passed, 1 skipped, 0 failed; browser 37 passed, 2 skipped, 0 failed; frontend unit tests 12 passed. The API skip does not call Groq or Ollama. The runs used disposable test databases, sandbox billing, and sandbox mail. They did not send a message or create a charge. The tree also held uncommitted files, so those counts are not a clean checkout. The clean command is <code>.\scripts\verify-release.ps1</code>. It had not been run on an empty tree when this page was written.
+          Stage 5 product-experience qualification retains API 684 passed and 4 skipped, 10 evaluation contracts, 6 canonical frontend unit tests, and 29 canonical Playwright tests (the 28-test baseline plus the product-experience walkthrough). Historical retrieval measures below were recorded earlier and remain below the registered unrestricted intelligence targets. Those targets are still unmet. Isolated production and portfolio Docker proofs remain Stage 6 work.
         </p>
         <p>
-          This page is not a penetration test, a compliance certificate, or a customer testimonial. Exactly-once delivery to n8n or SMTP is not promised. Direct edits made in Google Calendar are not imported. Login limits and webhook limits are not shared across processes.
+          This page is not a penetration test, a compliance certificate, or a customer testimonial. ATLAS is independently developed; Harbor & Co. and the industry fixtures are fictional. Exactly-once delivery to n8n or SMTP is not promised. Direct edits made in Google Calendar are not imported. Login limits and webhook limits are not shared across processes.
         </p>
       </article>
     </SiteFrame>

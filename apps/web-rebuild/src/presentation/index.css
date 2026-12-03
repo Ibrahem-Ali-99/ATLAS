@@ -1164,6 +1164,9 @@ input[type="checkbox"]:focus-visible { box-shadow: 0 0 0 3px var(--focus-ring), 
 .checkbox-field input { flex: 0 0 auto; width: 14px; height: 14px; margin-top: 1px; accent-color: var(--primary); }
 .onboarding-card { width: min(640px, 100%); }
 .pack-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+@media (max-width: 720px) {
+  .pack-grid { grid-template-columns: 1fr; }
+}
 .pack-option { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-subtle); cursor: pointer; }
 .pack-option.active { border-color: var(--primary-border); background: var(--primary-surface); }
 .pack-option strong, .pack-option small { display: block; }
@@ -1590,6 +1593,10 @@ kbd, .table-head, .menu-label, .drilldown-item small { font-size: 10.5px; }
 .automation-studio-main { max-width: 1600px; }
 .studio-templates { overflow: hidden; }
 .studio-template-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; background: var(--border); }
+@media (max-width: 900px) {
+  .studio-template-grid { grid-template-columns: 1fr; }
+  .studio-template-config-fields { grid-template-columns: 1fr; }
+}
 .studio-template { display: grid; gap: 8px; min-height: 170px; padding: 22px; background: var(--surface); text-align: left; }
 .studio-template:hover { background: var(--surface-hover); }
 .studio-template-icon { display: grid; width: 32px; height: 32px; place-items: center; color: var(--primary); background: var(--primary-surface); border: 1px solid var(--primary-border); border-radius: 8px; }
@@ -1615,8 +1622,8 @@ kbd, .table-head, .menu-label, .drilldown-item small { font-size: 10.5px; }
 .studio-palette-group button > span { grid-row: span 2; display: grid; place-items: center; color: var(--primary); }
 .studio-palette-group button strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; font-weight: 600; }
 .studio-palette-group button small { color: var(--text-tertiary); font-size: 9px; }
-.studio-canvas { position: relative; min-height: 600px; }
-.studio-canvas .react-flow { min-height: 600px; background: var(--surface-subtle); }
+.studio-canvas { position: relative; height: 620px; min-height: 620px; }
+.studio-canvas .react-flow { width: 100%; height: 100%; min-height: 620px; background: var(--surface-subtle); }
 .studio-canvas-loading { display: grid; min-height: 600px; place-items: center; color: var(--text-tertiary); background: var(--surface-subtle); font-size: 11px; }
 .studio-canvas-help { position: absolute; left: 12px; bottom: 10px; z-index: 4; padding: 6px 8px; color: var(--text-tertiary); border: 1px solid var(--border); border-radius: 5px; background: color-mix(in srgb, var(--surface) 92%, transparent); font-size: 9px; pointer-events: none; }
 .studio-node { position: relative; width: 176px; min-height: 74px; padding: 10px 12px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface); box-shadow: var(--shadow-subtle); }

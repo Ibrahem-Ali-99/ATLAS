@@ -392,7 +392,7 @@ export function CRMWorkspace({
                 <div className="crm-empty">
                   <CurrentIcon size={24} />
                   <strong>{search || statusFilter !== "All statuses" ? "No matching records" : `No ${currentMeta.short.toLowerCase()} yet`}</strong>
-                  <p>{search || statusFilter !== "All statuses" ? "Change your search or filters and try again." : "Create the first record to begin building this workspace."}</p>
+                  <p>{search || statusFilter !== "All statuses" ? "Change your search or filters and try again." : `Create the first ${currentMeta.short.toLowerCase()} record. Empty lists do not show sample customers.`}</p>
                   {(search || statusFilter !== "All statuses") ? <Button size="sm" onClick={() => { setSearch(""); setStatusFilter("All statuses"); }}>Clear filters</Button> : <Button size="sm" variant="primary" onClick={openCreate}><Plus size={14} /> Create record</Button>}
                 </div>
               )}

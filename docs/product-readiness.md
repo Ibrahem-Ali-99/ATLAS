@@ -1233,3 +1233,26 @@ metrics, isolation, and reproduction. New screenshots live under
 | Isolated Docker production/portfolio proofs | Not repeated; no schema change in Stage 4.2 |
 
 Stage 4 is closed. No additional industry-development phase is planned.
+
+## ATLAS 2.0 Stage 5 qualification
+
+Implementation continues from Stage 4.2 commit
+`01e6f77324a9b8881dc58fd9df2441fb159811dd` on
+`feature/atlas-2-product-experience`.
+
+Stage 5 polishes the canonical client and public site without adding industries
+or commercial infrastructure. See `docs/atlas-2-product-experience.md`.
+Screenshots live under `docs/evidence/stage-5/` and do not replace earlier
+portfolio media.
+
+| Check | Result |
+| --- | --- |
+| API pytest | `684 passed, 4 skipped` (Stage 5 is UI and documentation; no schema change) |
+| Evaluation contracts | `10 passed` |
+| Canonical frontend unit tests | `6 passed` |
+| Lint / typecheck / production build | Recorded on the Stage 5 candidate |
+| Canonical Playwright | `29 passed` (28-test baseline retained plus `stage5-product-experience.spec.ts`) |
+| Migration | Head remains `20261203_0066` |
+| Isolated Docker production/portfolio proofs | Not executed; remain mandatory for Stage 6 |
+
+Isolated production and portfolio Docker proofs remain required in Stage 6.

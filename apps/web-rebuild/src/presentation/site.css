@@ -102,9 +102,12 @@
 
 .site h1 {
   margin: 14px 0 0;
-  max-width: 11ch;
   font-size: clamp(46px, 5vw, 68px);
   line-height: 0.96;
+}
+
+.site-hero h1 {
+  max-width: 11ch;
 }
 
 .site-lede {
@@ -341,7 +344,7 @@
 }
 
 .site-prose h1 {
-  max-width: 16ch;
+  max-width: 22ch;
   font-size: clamp(40px, 5vw, 58px);
 }
 
@@ -415,6 +418,7 @@
     display: grid;
   }
   .site-split.reverse .site-copy-block { order: 0; }
-  .site-nav a:not(.site-signin) { display: none; }
-  .site h1 { max-width: 14ch; }
+  .site-header { flex-wrap: wrap; min-height: auto; padding: 12px 0; }
+  .site-nav { flex-wrap: wrap; gap: 10px 16px; justify-content: flex-end; }
+  .site h1 { max-width: none; }
 }

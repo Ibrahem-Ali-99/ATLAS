@@ -183,8 +183,10 @@ Existing customized pipelines conflict rather than being replaced. Custom
 field values are JSON with a closed set of field types. Dashboard metrics use a
 closed `calculation_type` registry. The catalog ships `general-business`,
 `professional-services`, `real-estate`, and `digital-agency` at version 1.0.
-Incompatible pack switching is not supported. Additional packs can be added to
-the same registry without a second application.
+Incompatible pack switching is not supported. The public site and visitor
+demo present one interactive Harbor workspace plus screenshot walkthroughs of
+the industry packs. Additional packs can be added to the same registry without
+a second application.
 
 ```mermaid
 flowchart TD

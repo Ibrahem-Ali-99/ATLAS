@@ -118,7 +118,7 @@ export function IntelligenceWorkspace({
         <div>
           <div className="eyebrow"><span className="live-dot" /> Proactive business intelligence</div>
           <h1>Intelligence Center</h1>
-          <p>Evidence-backed conditions that need a person’s attention. No external action runs from this screen.</p>
+          <p>Evidence-backed conditions. Deterministic registry. No external action runs from this screen.</p>
         </div>
         <div className="page-actions">
           <Button variant="secondary" disabled={refreshing} onClick={() => void refresh()}><RefreshCw size={15} /> {refreshing ? "Scanning…" : "Refresh detection"}</Button>
@@ -127,7 +127,7 @@ export function IntelligenceWorkspace({
       <section className="metric-grid" aria-label="Intelligence summary">
         <div className="metric-card"><span className="metric-icon"><Lightbulb size={16} /></span><span className="metric-copy"><span className="metric-label">Active insights</span><strong>{items.length}</strong><span className="metric-meta">Current workspace conditions</span></span></div>
         <div className="metric-card"><span className="metric-icon"><AlertTriangle size={16} /></span><span className="metric-copy"><span className="metric-label">High priority</span><strong>{highPriority}</strong><span className="metric-meta">High or critical severity</span></span></div>
-        <div className="metric-card"><span className="metric-icon"><ClipboardCheck size={16} /></span><span className="metric-copy"><span className="metric-label">Detectors</span><strong>8</strong><span className="metric-meta">Deterministic registry</span></span></div>
+        <div className="metric-card"><span className="metric-icon"><ClipboardCheck size={16} /></span><span className="metric-copy"><span className="metric-label">Lifecycle</span><strong>Active</strong><span className="metric-meta">Acknowledged or dismissed conditions leave this list</span></span></div>
       </section>
       <section className="panel intelligence-panel" aria-labelledby="insight-list-heading">
         <div className="panel-header">
@@ -138,12 +138,12 @@ export function IntelligenceWorkspace({
         </div>
         {error ? <div className="state-banner error" role="alert"><AlertTriangle size={16} /> {error}</div> : null}
         {loading ? <div className="module-loading" role="status"><RefreshCw size={18} /> Loading insights…</div> : null}
-        {!loading && !items.length ? <div className="module-empty"><Check size={26} /><strong>No active conditions</strong><p>Detection found no active insight in this category.</p></div> : null}
+        {!loading && !items.length ? <div className="module-empty"><Check size={26} /><strong>No active conditions</strong><p>Nothing in this category currently needs attention. Use Refresh detection after new inquiries, overdue tasks, or stalled opportunities are recorded.</p></div> : null}
         {!loading && items.length ? <div className="intelligence-list">{items.map((item) => (
           <article className="intelligence-card" key={item.id}>
-            <div className="intelligence-card-top"><Badge tone={tone(item.severity)}>{item.severity}</Badge><Badge>{readable(item.category)}</Badge><span>{readable(item.detector_id)}</span></div>
+            <div className="intelligence-card-top"><Badge tone={tone(item.severity)}>{item.severity}</Badge><Badge>{readable(item.lifecycle_state)}</Badge><Badge>{readable(item.category)}</Badge><span>{readable(item.detector_id)}</span></div>
             <button className="intelligence-card-button" onClick={() => setSelected(item)}><strong>{item.title}</strong><p>{item.description}</p></button>
-            <div className="intelligence-card-footer"><span>{item.evidence.length} evidence record{item.evidence.length === 1 ? "" : "s"} · observed {new Date(item.last_observed_at).toLocaleString()}</span><div><Button size="sm" onClick={() => void investigate(item)} disabled={working === item.id}><Bot size={13} /> Investigate</Button>{item.proposal_type ? <Button size="sm" variant="primary" onClick={() => void prepare(item)} disabled={working === item.id}>Prepare draft</Button> : null}</div></div>
+            <div className="intelligence-card-footer"><span>{item.affected_entities.map((entity) => entity.label).filter(Boolean).join(" · ") || `${item.evidence.length} supporting record${item.evidence.length === 1 ? "" : "s"}`} · observed {new Date(item.last_observed_at).toLocaleString()}</span><div><Button size="sm" onClick={() => void investigate(item)} disabled={working === item.id}><Bot size={13} /> Investigate</Button>{item.proposal_type ? <Button size="sm" variant="primary" onClick={() => void prepare(item)} disabled={working === item.id}>Prepare draft</Button> : null}</div></div>
           </article>
         ))}</div> : null}
       </section>
@@ -151,7 +151,7 @@ export function IntelligenceWorkspace({
         <button className="drawer-backdrop" aria-label="Close insight details" onClick={() => setSelected(null)} />
         <aside className="drawer" aria-label="Insight details">
           <div className="drawer-header"><div><h2>{selected.title}</h2><p>{readable(selected.detector_id)} · version {selected.detector_version}</p></div><Button variant="ghost" size="icon" aria-label="Close insight details" onClick={() => setSelected(null)}><X size={17} /></Button></div>
-          <div className="drawer-content"><div className="detail-status"><span><Badge tone={tone(selected.severity)}>{selected.severity}</Badge> <Badge>{selected.lifecycle_state}</Badge></span><span>{selected.currency || "No currency"}</span></div><p className="detail-copy">{selected.description}</p><section className="drawer-section"><h3>Evidence</h3>{selected.evidence.map((entry) => <div className="detail-card" key={`${entry.record_type}-${entry.record_id}`}><FileSearch size={15} /><span><strong>{readable(entry.record_type)}</strong><small>{entry.record_id}</small></span></div>)}</section><section className="drawer-section"><h3>Suggested investigation</h3><p className="detail-copy">{selected.suggested_investigation}</p></section><section className="drawer-section"><h3>Recorded metrics</h3><dl className="intelligence-metrics">{Object.entries(selected.metrics).map(([key, value]) => <div key={key}><dt>{readable(key)}</dt><dd>{String(value)}</dd></div>)}</dl></section></div>
+          <div className="drawer-content"><div className="detail-status"><span><Badge tone={tone(selected.severity)}>{selected.severity}</Badge> <Badge>{readable(selected.lifecycle_state)}</Badge></span><span>{selected.currency ? `Related currency ${selected.currency}` : "No currency on this condition"}</span></div><p className="detail-copy">{selected.description}</p><section className="drawer-section"><h3>Why it matters</h3><p className="detail-copy">{selected.suggested_investigation}</p></section><section className="drawer-section"><h3>Supporting records</h3>{selected.affected_entities.length ? selected.affected_entities.map((entity) => <div className="detail-card" key={`${entity.type}-${entity.id}`}><FileSearch size={15} /><span><strong>{entity.label || readable(entity.type)}</strong><small>{readable(entity.type)}</small></span></div>) : selected.evidence.map((entry) => <div className="detail-card" key={`${entry.record_type}-${entry.record_id}`}><FileSearch size={15} /><span><strong>{readable(entry.record_type)}</strong><small>{entry.record_id}</small></span></div>)}</section><section className="drawer-section"><h3>Recorded metrics</h3><dl className="intelligence-metrics">{Object.entries(selected.metrics).map(([key, value]) => <div key={key}><dt>{readable(key)}</dt><dd>{String(value)}</dd></div>)}</dl></section></div>
           <div className="drawer-footer"><Button onClick={() => void transition(selected.id, "dismiss")} disabled={working === selected.id}>Dismiss</Button><Button onClick={() => void transition(selected.id, "acknowledge")} disabled={working === selected.id}>Acknowledge</Button>{selected.proposal_type ? <Button variant="primary" onClick={() => void prepare(selected)} disabled={working === selected.id}>Prepare draft</Button> : null}</div>
         </aside>
       </> : null}
