@@ -98,6 +98,8 @@ def test_migrations_upgrade_downgrade_and_reupgrade() -> None:
         "ingestion_jobs",
         "platform_operators",
         "platform_admin_events",
+        "organization_industry_state",
+        "crm_field_definitions",
     } <= tables
     with engine.connect() as connection:
         vector_installed = connection.execute(

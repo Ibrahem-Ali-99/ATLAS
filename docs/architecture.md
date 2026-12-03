@@ -167,6 +167,23 @@ Audit events for workspace actions remain in `audit_events`. Platform
 administrative actions are stored in `platform_admin_events` with actor,
 target organization, reason, before/after state, and outcome.
 
+A persisted platform-operator row is authoritative. After `revoked_at` is
+set, bootstrap emails in `ATLAS_PLATFORM_OPERATOR_EMAILS` do not regrant
+access on that database. Remove the email from the environment as well so a
+fresh database does not bootstrap the grant again.
+
+## Stage 4.1 industry configuration
+
+Industry packs are versioned Pydantic documents in
+`app/domains/industry/catalog.py`. Applying a pack writes
+`organization_industry_state`, additive pipeline stages when none exist,
+tenant-scoped CRM field definitions, and detector-setting overlays. Pack
+application does not instantiate or activate Automation Studio workflows.
+Existing customized pipelines conflict rather than being replaced. Custom
+field values are JSON with a closed set of field types. The catalog currently
+ships `general-business` 1.0 and `professional-services` 1.0. Additional
+packs can be added to the same registry without a second application.
+
 ```mermaid
 flowchart TD
   inquiry[Inquiry]

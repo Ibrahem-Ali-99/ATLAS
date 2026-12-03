@@ -29,7 +29,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { ApiError } from "@/data/client";
-import { archiveCrm, createFollowUp, createLeadPrediction, failureMessage, getLeadPrediction, listPipelineStages, loadCrm, loadTeam, restoreCrm, saveCrm, type LeadPredictionResult, type PipelineStage } from "@/data/resources";
+import { archiveCrm, createFollowUp, createLeadPrediction, failureMessage, getLeadPrediction, listCrmFieldDefinitions, listPipelineStages, loadCrm, loadCrmFieldValues, loadTeam, restoreCrm, saveCrm, saveCrmFieldValues, type CrmFieldDefinition, type LeadPredictionResult, type PipelineStage } from "@/data/resources";
 import { Avatar, Badge, Button, Modal, type Tone } from "./components";
 import { appConfig } from "./appConfig";
 
@@ -453,6 +453,7 @@ export function CRMWorkspace({
                   <div className="linked-records"><span>Linked records</span><button><Target size={14} /> Lead · {detail.contact || "Unassigned"}<ChevronRight size={14} /></button><button><Building2 size={14} /> Company · {detail.company}<ChevronRight size={14} /></button></div>
                 </section>
               )}
+              {(section === "Leads" || section === "Opportunities" || section === "Companies") && <IndustryFields section={section} recordId={detail.id} onToast={onToast} />}
               {(section === "Companies" || section === "Contacts") && (
                 <section className="drawer-section">
                   <div className="drawer-section-title"><h3>Related records</h3></div>
@@ -592,5 +593,49 @@ function OpportunityKanban({
         );
       })}
     </div>
+  );
+}
+
+function industryEntity(section: CRMSection): "lead" | "opportunity" | "company" | null {
+  if (section === "Leads") return "lead";
+  if (section === "Opportunities") return "opportunity";
+  if (section === "Companies") return "company";
+  return null;
+}
+
+function IndustryFields({ section, recordId, onToast }: { section: CRMSection; recordId: string; onToast: (message: string) => void }) {
+  const entity = industryEntity(section);
+  const [definitions, setDefinitions] = useState<CrmFieldDefinition[]>([]);
+  const [values, setValues] = useState<Record<string, unknown>>({});
+  useEffect(() => {
+    if (!entity) return;
+    listCrmFieldDefinitions(entity).then((payload) => setDefinitions(payload.items)).catch(() => setDefinitions([]));
+    loadCrmFieldValues(entity, recordId).then((payload) => setValues(payload.values)).catch(() => setValues({}));
+  }, [entity, recordId]);
+  if (!entity || !definitions.length) return null;
+  return (
+    <section className="drawer-section">
+      <div className="drawer-section-title"><h3>Industry fields</h3></div>
+      {definitions.map((field) => {
+        const current = values[field.key];
+        const text = current == null ? "" : String(current);
+        return (
+          <label className="field" key={field.key}>
+            <span>{field.label}</span>
+            {field.field_type === "select" ? (
+              <select value={text} onChange={(event) => setValues((existing) => ({ ...existing, [field.key]: event.target.value }))}>
+                <option value="">Not set</option>
+                {field.options.map((option) => <option key={option} value={option}>{option}</option>)}
+              </select>
+            ) : field.field_type === "boolean" ? (
+              <input type="checkbox" checked={Boolean(current)} onChange={(event) => setValues((existing) => ({ ...existing, [field.key]: event.target.checked }))} />
+            ) : (
+              <input type={field.field_type === "number" ? "number" : field.field_type === "date" ? "date" : "text"} value={text} onChange={(event) => setValues((existing) => ({ ...existing, [field.key]: field.field_type === "number" ? Number(event.target.value) : event.target.value }))} />
+            )}
+          </label>
+        );
+      })}
+      <Button size="sm" onClick={() => { if (!entity) return; void saveCrmFieldValues(entity, recordId, values).then(() => onToast("Industry fields saved")).catch((error: unknown) => onToast(failureMessage(error))); }}>Save industry fields</Button>
+    </section>
   );
 }

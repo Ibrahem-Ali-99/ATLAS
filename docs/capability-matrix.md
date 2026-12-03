@@ -34,7 +34,7 @@ complete lifecycle.
 | Self-service registration | Implemented and verified | Opt-in registration, generic duplicate handling, Argon2 passwords, persistent throttling, and sandbox verification email are covered by `test_saas_onboarding_stage31.py` and the canonical browser flow. Disabled by default for operational deployments. |
 | Email verification and recovery | Implemented and verified | Hashed, expiring, revocable one-time verification tokens; verified-login boundary; password-reset supersession; sandbox-only delivery. |
 | Workspace provisioning | Implemented and verified | Atomic idempotent organization, admin membership, onboarding, agent configuration, free sandbox plan, and audit initialization; server-authorized tenant isolation. |
-| SaaS onboarding | Implemented and verified | Canonical three-step registration-to-workspace flow with persisted company profile and bounded goals in `apps/web-rebuild`. |
+| SaaS onboarding | Implemented and verified | Canonical three-step registration-to-workspace flow with persisted company profile, bounded goals, and optional industry-pack selection in `apps/web-rebuild`. General Business remains the default. |
 
 ## Not accepted or not measured
 
@@ -73,9 +73,10 @@ external operations remain outside the acceptance boundary.
 
 | Capability | Status | Boundary |
 | --- | --- | --- |
-| Governed template library | Available | Six executable families with explicit setup, permissions, approvals, and limitations |
+| Governed template library | Available | Eight executable families with explicit setup, permissions, approvals, and limitations |
 | Template configuration | Available | Allowlisted fields only; credential-shaped configuration rejected |
 | Execution debugging | Available | Immutable pinned graph, persisted step input/output/error, attempts, and approval references |
 | Run history filters | Available | Tenant-scoped server-side state and trigger filters with bounded polling |
 | External actions and provider inference | Not available | Internal tasks/drafts only; no paid/public inference or live delivery |
 | Stage 3.3 work | Implemented in sandbox qualification | Workspace administration, invitation revoke, workspace suspend/restore, restricted platform operators, parallel quota tests, and integrated resource-limit-to-upgrade coverage. Commercial billing remains sandbox-only. |
+| Industry configuration | Implemented for Stage 4.1 | Versioned packs, preview/apply lifecycle, tenant-scoped typed CRM fields, and Professional Services pipeline/templates/metrics. Real Estate and Digital Agency packs are not implemented. |

@@ -597,6 +597,100 @@ def starter_templates() -> list[RegistryTemplate]:
                 ],
             ),
         ),
+        RegistryTemplate(
+            id="qualified-lead-follow-up",
+            name="Qualified lead follow-up",
+            description="Create an internal follow-up task when a lead becomes qualified.",
+            business_category="Professional services",
+            intended_outcome=(
+                "Qualified consultation leads receive a named internal follow-up task."
+            ),
+            required_node_types=["lead_state_change", "create_task"],
+            required_business_data=["lead_id"],
+            required_user_configuration=["task_title", "priority"],
+            required_permissions=["lead.read", "task.write"],
+            approval_requirements=["Only an internal task is created; no message is sent."],
+            supported_trigger="lead_state_change",
+            limitations=[
+                "The trigger requires an actual persisted lead status change to qualified."
+            ],
+            graph=GraphDefinition(
+                nodes=[
+                    GraphNode(
+                        id="trigger",
+                        type="lead_state_change",
+                        label="Lead qualified",
+                        config={"to_state": "qualified"},
+                        ui={"x": 80, "y": 140},
+                    ),
+                    GraphNode(
+                        id="task",
+                        type="create_task",
+                        label="Create follow-up task",
+                        config={
+                            "title": "Follow up with qualified consultation lead",
+                            "priority": "normal",
+                        },
+                        ui={"x": 380, "y": 140},
+                    ),
+                    GraphNode(id="end", type="end", label="End", ui={"x": 700, "y": 140}),
+                ],
+                edges=[
+                    GraphEdge(id="e-trigger-task", source="trigger", target="task"),
+                    GraphEdge(id="e-task-end", source="task", target="end"),
+                ],
+            ),
+        ),
+        RegistryTemplate(
+            id="client-onboarding-checklist",
+            name="Client onboarding checklist",
+            description="Start an internal onboarding task sequence after a signed engagement.",
+            business_category="Professional services",
+            intended_outcome="Won engagements produce an authorized internal onboarding task.",
+            required_node_types=["manual_trigger", "human_approval", "create_task"],
+            required_business_data=["opportunity_id"],
+            required_user_configuration=["task_title", "priority", "approval_note"],
+            required_permissions=["opportunity.read", "task.write", "approval.decide"],
+            approval_requirements=["Onboarding work is created only after human approval."],
+            supported_trigger="manual_trigger",
+            limitations=[
+                "Won-stage automation is not a project-management system; "
+                "this creates internal tasks only."
+            ],
+            graph=GraphDefinition(
+                nodes=[
+                    GraphNode(
+                        id="trigger",
+                        type="manual_trigger",
+                        label="Start onboarding",
+                        ui={"x": 80, "y": 140},
+                    ),
+                    GraphNode(
+                        id="approval",
+                        type="human_approval",
+                        label="Approve onboarding",
+                        config={"note": "Confirm the engagement is ready for internal onboarding."},
+                        ui={"x": 360, "y": 140},
+                    ),
+                    GraphNode(
+                        id="task",
+                        type="create_task",
+                        label="Create onboarding task",
+                        config={
+                            "title": "Complete client onboarding checklist",
+                            "priority": "normal",
+                        },
+                        ui={"x": 650, "y": 140},
+                    ),
+                    GraphNode(id="end", type="end", label="End", ui={"x": 940, "y": 140}),
+                ],
+                edges=[
+                    GraphEdge(id="e-trigger-approval", source="trigger", target="approval"),
+                    GraphEdge(id="e-approval-task", source="approval", target="task"),
+                    GraphEdge(id="e-task-end", source="task", target="end"),
+                ],
+            ),
+        ),
     ]
 
 
@@ -607,6 +701,8 @@ _TEMPLATE_CONFIGURATION_FIELDS: dict[str, set[str]] = {
     "workflow-failure-investigation": {"task_title", "priority"},
     "approval-escalation": {"task_title", "priority"},
     "scheduled-pipeline-review": {"interval_seconds", "task_title", "priority"},
+    "qualified-lead-follow-up": {"task_title", "priority"},
+    "client-onboarding-checklist": {"task_title", "priority", "approval_note"},
 }
 
 

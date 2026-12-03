@@ -1,10 +1,10 @@
 "use client";
 
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { AlertCircle, ArrowLeft, ArrowRight, Check, LoaderCircle, Building2, Moon, Sun } from "lucide-react";
 
 import { ApiError } from "@/data/client";
-import { createOrganization, type NewOrganizationRequest } from "@/data/resources";
+import { createOrganization, listIndustryCatalog, type IndustryPack, type NewOrganizationRequest } from "@/data/resources";
 import { getSession, type Session } from "@/data/session";
 import { Button } from "@/presentation/components";
 
@@ -44,14 +44,21 @@ export function SelfServiceOnboarding({
   });
   const [currency, setCurrency] = useState("USD");
   const [selectedGoals, setSelectedGoals] = useState<string[]>([]);
+  const [packId, setPackId] = useState<"general-business" | "professional-services">("general-business");
+  const [packs, setPacks] = useState<IndustryPack[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const selectedPack = packs.find((item) => item.id === packId);
 
   const canContinue = useMemo(() => {
     if (step === 1) return name.trim().length >= 2 && industry.trim().length >= 2;
     if (step === 2) return timezone.trim().length >= 2 && selectedGoals.length > 0;
     return true;
   }, [industry, name, selectedGoals.length, step, timezone]);
+
+  useEffect(() => {
+    listIndustryCatalog().then((payload) => setPacks(payload.items)).catch(() => setPacks([]));
+  }, []);
 
   function toggleGoal(goal: string) {
     setSelectedGoals((current) => current.includes(goal) ? current.filter((item) => item !== goal) : [...current, goal]);
@@ -81,6 +88,7 @@ export function SelfServiceOnboarding({
         default_currency: currency,
         business_description: description.trim() || undefined,
         goals: selectedGoals,
+        industry_pack_id: packId,
       }, crypto.randomUUID());
       onComplete(await getSession());
     } catch (reason) {
@@ -109,6 +117,7 @@ export function SelfServiceOnboarding({
             <label className="field"><span>Industry</span><input value={industry} onChange={(event) => setIndustry(event.target.value)} placeholder="Professional services" /></label>
             <label className="field"><span>Team size</span><select value={teamSize} onChange={(event) => setTeamSize(event.target.value as NewOrganizationRequest["team_size_range"])}>{teamSizes.map((size) => <option key={size} value={size}>{size} people</option>)}</select></label>
             <label className="field"><span>What does your business do? <small>Optional</small></span><textarea value={description} onChange={(event) => setDescription(event.target.value)} placeholder="A short description helps ATLAS tailor workspace context." /></label>
+            <fieldset className="goal-field"><legend>Industry configuration</legend><div className="pack-grid">{(packs.length ? packs : [{ id: "general-business" as const, name: "General Business", description: "Default ATLAS workspace configuration." }, { id: "professional-services" as const, name: "Professional Services", description: "Inquiry through proposal and engagement configuration." }]).map((pack) => <label className={`pack-option ${packId === pack.id ? "active" : ""}`} key={pack.id}><input type="radio" name="industry-pack" value={pack.id} checked={packId === pack.id} onChange={() => setPackId(pack.id === "professional-services" ? "professional-services" : "general-business")} /><span><strong>{pack.name}</strong><small>{pack.description}</small></span></label>)}</div></fieldset>
             <Button variant="primary" disabled={!canContinue}>Continue <ArrowRight size={14} /></Button>
           </form>
         )}
@@ -123,6 +132,7 @@ export function SelfServiceOnboarding({
         {step === 3 && (
           <div className="onboarding-review">
             <div className="onboarding-summary"><span>Workspace</span><strong>{name}</strong><small>{industry} · {teamSize} people · {timezone}</small></div>
+            <div className="onboarding-summary"><span>Industry configuration</span><strong>{selectedPack?.name || packId}</strong><small>{selectedPack ? `${selectedPack.pipeline.length} pipeline stages · ${selectedPack.automation_templates.length} recommended templates · workflows stay inactive` : "General Business remains the default compatible experience."}</small></div>
             <div className="onboarding-summary"><span>Focus areas</span><strong>{selectedGoals.length} selected</strong><small>{selectedGoals.map((goal) => goals.find(([value]) => value === goal)?.[1]).join(" · ")}</small></div>
             <div className="auth-notice"><Check size={15} /><span><strong>Private workspace</strong><small>Your workspace starts on the free sandbox plan. External delivery and paid inference remain disabled.</small></span></div>
             <div className="onboarding-actions"><Button type="button" onClick={() => setStep(2)} disabled={busy}><ArrowLeft size={14} /> Back</Button><Button variant="primary" onClick={() => void submit()} disabled={busy}>{busy ? <LoaderCircle className="spinning" size={15} /> : <Check size={14} />} Create workspace</Button></div>

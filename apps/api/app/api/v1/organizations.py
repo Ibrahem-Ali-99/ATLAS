@@ -153,11 +153,18 @@ def create_organization(
     )
     ensure_plans(db)
     get_subscription(db, organization.id)
+    from app.domains.industry.service import apply_pack
+
+    apply_pack(db, organization.id, body.industry_pack_id, user.id, commit=False)
     record_event(
         db,
         organization.id,
         "workspace_created",
-        {"industry": body.industry, "team_size_range": body.team_size_range},
+        {
+            "industry": body.industry,
+            "team_size_range": body.team_size_range,
+            "industry_pack_id": body.industry_pack_id,
+        },
         actor_id=user.id,
     )
     record_event(db, organization.id, "account_registered", {}, actor_id=user.id)

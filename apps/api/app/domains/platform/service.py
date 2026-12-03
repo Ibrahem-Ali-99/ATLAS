@@ -112,8 +112,8 @@ def revoke_platform_operator(
 
 def is_platform_operator(db: Session, user: User) -> bool:
     row = db.get(PlatformOperator, user.id)
-    if row is not None and row.revoked_at is None:
-        return True
+    if row is not None:
+        return row.revoked_at is None
     if user.email not in configured_operator_emails():
         return False
     grant_platform_operator(db, user, reason="Configured platform operator email", actor_id=user.id)

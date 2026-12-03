@@ -41,7 +41,7 @@ import {
   X,
 } from "lucide-react";
 
-import { searchRecords, loadOnboardingProgress, loadProviderStatus, type SearchHit } from "@/data/resources";
+import { searchRecords, loadOnboardingProgress, loadProviderStatus, loadWorkspaceIndustry, type SearchHit, type WorkspaceIndustry } from "@/data/resources";
 import { ApiError } from "@/data/client";
 import { companyIdByName, createOpportunity, decideApproval, initials, loadNavCounts, loadOverview, type ActivityItem, type ApprovalItem, type NavCounts, type OverviewSnapshot } from "@/data/overview";
 import { getSession, logout, type Session } from "@/data/session";
@@ -432,6 +432,7 @@ function Overview({
 }) {
   const [period, setPeriod] = useState("30d");
   const [data, setData] = useState<OverviewSnapshot | null>(null);
+  const [industry, setIndustry] = useState<WorkspaceIndustry | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [filterOpen, setFilterOpen] = useState(false);
@@ -453,6 +454,7 @@ function Overview({
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
+    loadWorkspaceIndustry().then(setIndustry).catch(() => setIndustry(null));
     loadOverview(organizationId, period)
       .then((next) => {
         if (!cancelled) {
@@ -549,6 +551,11 @@ function Overview({
           <MetricCard label="Active leads" value={String(data.activeLeads)} meta={`${data.leadsTotal} total leads`} icon={BriefcaseBusiness} onClick={() => setDrilldown("Active leads")} />
           <MetricCard label="Open inquiries" value={String(data.openInquiries)} meta="Awaiting response" icon={MessageSquareText} onClick={() => setDrilldown("Open inquiries")} />
           <MetricCard label="Pending approvals" value={String(data.pendingApprovals)} meta="Needs review" icon={BadgeCheck} onClick={() => setDrilldown("Pending approvals")} />
+          {(industry?.metrics.definitions ?? []).slice(0, 4).map((definition) => {
+            const raw = industry?.metrics.values[definition.key];
+            const display = raw == null ? "—" : Array.isArray(raw) ? raw.map((item) => typeof item === "object" && item && "currency" in item ? `${(item as { currency: string }).currency} ${(item as { amount: number }).amount}` : String(item)).join(" · ") || "—" : String(raw);
+            return <MetricCard key={definition.key} label={definition.label} value={display} meta={definition.window} icon={BriefcaseBusiness} onClick={() => setDrilldown(definition.label)} />;
+          })}
         </section>
         <SetupChecklist onOpen={onOpenSetup} />
         <IntelligenceSummary onOpen={onOpenIntelligence} />

@@ -1179,3 +1179,30 @@ Separate Stage 3 verdicts:
 17. Browser acceptance — accepted (`25 passed`).
 18. Isolated deployment — accepted for disposable production and portfolio proofs.
 19. Commercial billing readiness — **sandbox-qualified only**. Real Stripe charges remain unauthorized.
+
+## ATLAS 2.0 Stage 4.1 qualification
+
+Implementation continues from Stage 3.3 commit
+`df7553c059cc6777c2db52554d1218ffd797332f` on `feature/atlas-2-industry-solutions`.
+
+Stage 4.1 adds reusable industry packs and a Professional Services solution.
+Existing organizations are not auto-migrated. General Business remains the
+default compatible experience. Real Estate and Digital Agency work is not
+started.
+
+See `docs/atlas-2-industry-solutions.md` for the pack contract, native versus
+custom fields, automation inventory, metric definitions, operator revocation
+procedure, and standalone reproduction. Screenshots live under
+`docs/evidence/stage-4-1/` and do not replace earlier portfolio media.
+
+| Gate | Result |
+| --- | --- |
+| Backend regression | `671 passed, 4 skipped` |
+| Canonical frontend unit tests | `6 passed` |
+| Canonical Playwright | `26 passed` (25-test baseline retained) |
+| Alembic head | `20261203_0066` |
+| Local pack preview/apply | n=12 p50 `21.5 ms`, apply `26.4 ms` |
+
+Stage 4.1 is accepted within the reusable industry-configuration and
+Professional Services pack scope. Real Estate and Digital Agency work is not
+started.

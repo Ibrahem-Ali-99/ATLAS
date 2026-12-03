@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AlertCircle, Building2, Check, Laptop, LockKeyhole, Mail, Monitor, Palette, Plus, Search, ShieldCheck, Trash2, UserRound, Users } from "lucide-react";
-import { changeMemberRole, changePassword, failureMessage, inviteMember, leaveOrganization, loadInvitations, loadOnboarding, loadTeam, loadWorkspaceAdministration, removeTeamMember, renameOrganization, resendInvitation, revokeInvitation, saveOnboarding } from "@/data/resources";
+import { applyIndustryPack, changeMemberRole, changePassword, failureMessage, inviteMember, leaveOrganization, listIndustryCatalog, loadInvitations, loadOnboarding, loadTeam, loadWorkspaceAdministration, loadWorkspaceIndustry, previewIndustryPack, removeTeamMember, renameOrganization, resendInvitation, revokeInvitation, saveOnboarding, type IndustryPack, type WorkspaceIndustry } from "@/data/resources";
 import { appConfig } from "./appConfig";
 import { Avatar, Badge, Button, Modal } from "./components";
 
@@ -17,6 +17,10 @@ export function SettingsWorkspace({ onToast, onSessionExpired }: { onToast: (mes
   const [locale, setLocale] = useState("en-US");
   const [currency, setCurrency] = useState("USD");
   const [administration, setAdministration] = useState<Awaited<ReturnType<typeof loadWorkspaceAdministration>> | null>(null);
+  const [industryState, setIndustryState] = useState<WorkspaceIndustry | null>(null);
+  const [catalog, setCatalog] = useState<IndustryPack[]>([]);
+  const [selectedPack, setSelectedPack] = useState("professional-services");
+  const [preview, setPreview] = useState<{ conflicts: { message: string }[]; idempotent: boolean } | null>(null);
   const [issuedToken, setIssuedToken] = useState("");
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -36,6 +40,8 @@ export function SettingsWorkspace({ onToast, onSessionExpired }: { onToast: (mes
     refresh().catch((error: unknown) => onToast(failureMessage(error)));
     loadOnboarding().then((state) => { setOrganizationName(state.organization.name); setTimezone(state.setup.timezone); setIndustry(state.setup.industry || ""); setDescription(state.setup.business_description || ""); setLocale(state.setup.locale || "en-US"); setCurrency(state.setup.default_currency || "USD"); }).catch(() => undefined);
     loadWorkspaceAdministration().then(setAdministration).catch(() => undefined);
+    loadWorkspaceIndustry().then(setIndustryState).catch(() => undefined);
+    listIndustryCatalog().then((payload) => setCatalog(payload.items)).catch(() => undefined);
   }, [onToast, refresh]);
   const invite = () => {
     void inviteMember(inviteEmail).then((created) => { setIssuedToken(created.token); setInviteEmail(""); onToast("Invitation created"); return refresh(); }).catch((error: unknown) => onToast(failureMessage(error)));
@@ -61,6 +67,7 @@ export function SettingsWorkspace({ onToast, onSessionExpired }: { onToast: (mes
         {section === "Organization" && <>
           <SettingsHeading title="Organization details" copy="Basic workspace identity and regional preferences." />
           <section className="settings-card"><div className="settings-card-body form-stack"><label className="field"><span>Organization name</span><input value={organizationName} onChange={(event) => setOrganizationName(event.target.value)} /></label><label className="field"><span>Workspace identifier</span><input value={appConfig.organization.slug || organizationName} disabled /><small>The workspace identifier is assigned by the organization record.</small></label><label className="field"><span>Industry</span><input value={industry} onChange={(event) => setIndustry(event.target.value)} /></label><label className="field"><span>Business description</span><textarea value={description} onChange={(event) => setDescription(event.target.value)} /></label><div className="field-row"><label className="field"><span>Time zone</span><input value={timezone} onChange={(event) => setTimezone(event.target.value)} /></label><label className="field"><span>Locale</span><input value={locale} onChange={(event) => setLocale(event.target.value)} aria-label="Locale" /></label><label className="field"><span>Default currency</span><input value={currency} onChange={(event) => setCurrency(event.target.value)} aria-label="Default currency" /></label></div></div><div className="settings-card-footer"><Button variant="primary" onClick={saveOrganization}><Check size={14} /> Save changes</Button></div></section>
+          <section className="settings-card"><div className="settings-card-title"><ShieldCheck size={17} /><div><strong>Industry configuration</strong><p>Applied pack {industryState?.state?.pack_id ?? "not persisted"} {industryState?.state?.pack_version ?? ""}. Existing customized pipelines are not overwritten.</p></div></div><div className="settings-card-body form-stack"><label className="field"><span>Available packs</span><select value={selectedPack} onChange={(event) => setSelectedPack(event.target.value)}>{catalog.map((pack) => <option key={pack.id} value={pack.id}>{pack.name} {pack.version}</option>)}</select></label><ul className="entitlement-list">{(industryState?.pack.onboarding_checklist ?? []).map((item) => <li key={item}>{item}</li>)}</ul></div><div className="settings-card-footer"><Button onClick={() => { void previewIndustryPack(selectedPack).then((next) => { setPreview(next); onToast(next.conflicts.length ? "Conflicts detected" : "Preview ready"); }).catch((error: unknown) => onToast(failureMessage(error))); }}>Preview</Button><Button variant="primary" onClick={() => { void applyIndustryPack(selectedPack).then((next) => { setIndustryState(next); onToast("Industry configuration applied"); }).catch((error: unknown) => onToast(failureMessage(error))); }}>Apply pack</Button></div>{preview?.conflicts.length ? <p className="detail-copy">{preview.conflicts.map((item) => item.message).join(" ")}</p> : null}</section>
           {administration ? <section className="settings-card"><div className="settings-card-title"><ShieldCheck size={17} /><div><strong>Subscription and usage</strong><p>Server-authoritative plan {administration.subscription.entitled_plan_code}. Permanent deletion is unsupported.</p></div></div><ul className="entitlement-list">{administration.restrictions.length ? administration.restrictions.map((item) => <li key={item}>{item}</li>) : <li>No entitlement restrictions are currently recorded.</li>}</ul></section> : null}
           <section className="settings-card danger-zone"><div><strong>Leave organization</strong><p>The last administrator must appoint another administrator before leaving.</p></div><Button variant="danger" onClick={() => setConfirmAction({ type: "leave" })}>Leave organization</Button></section>
         </>}

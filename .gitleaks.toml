@@ -24,5 +24,7 @@ regexes = [
   '''legacy-test-secret-key-with-32-chars''',
   '''Correct-Horse-Stage31''',
   '''Correct-Horse-Stage33''',
+  '''Correct-Horse-Stage41''',
+  '''Correct-Horse-Meridian''',
   '''postgresql\+psycopg://atlas:atlas@''',
 ]

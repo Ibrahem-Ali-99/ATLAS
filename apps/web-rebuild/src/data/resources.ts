@@ -1166,7 +1166,82 @@ export type NewOrganizationRequest = {
   default_currency: string;
   business_description?: string;
   goals: string[];
+  industry_pack_id?: "general-business" | "professional-services";
 };
+
+export type IndustryPack = {
+  id: string;
+  version: string;
+  name: string;
+  description: string;
+  supported_industry: string;
+  pipeline: { key: string; label: string; position: number }[];
+  fields: { key: string; entity_type: string; label: string; field_type: string; native?: boolean; options?: string[] }[];
+  automation_templates: string[];
+  dashboard_metrics: { key: string; label: string; calculation: string; window: string; missing_data: string }[];
+  knowledge_guidance: string[];
+  onboarding_checklist: string[];
+  terminology: Record<string, string>;
+  limitations: string[];
+};
+
+export type CrmFieldDefinition = {
+  id: string;
+  entity_type: string;
+  key: string;
+  label: string;
+  field_type: string;
+  required: boolean;
+  options: string[];
+  display_order: number;
+  pack_id: string | null;
+};
+
+export type WorkspaceIndustry = {
+  pack: IndustryPack;
+  state: { pack_id: string; pack_version: string; applied_at: string } | null;
+  fields: CrmFieldDefinition[];
+  metrics: { pack_id: string; definitions: IndustryPack["dashboard_metrics"]; values: Record<string, unknown>; note: string };
+  history: { id: string; action: string; pack_id: string; outcome: string; created_at: string }[];
+};
+
+export function listIndustryCatalog() {
+  return apiFetch<{ items: IndustryPack[] }>("/api/v1/industry/catalog");
+}
+
+export function loadWorkspaceIndustry() {
+  return apiFetch<WorkspaceIndustry>(orgPath("/industry"));
+}
+
+export function previewIndustryPack(packId: string, version?: string) {
+  return apiFetch<{ pack: IndustryPack; conflicts: { code: string; message: string }[]; idempotent: boolean }>(
+    orgPath("/industry/preview"),
+    { method: "POST", body: JSON.stringify({ pack_id: packId, version }) },
+  );
+}
+
+export function applyIndustryPack(packId: string, version?: string) {
+  return apiFetch<WorkspaceIndustry>(orgPath("/industry/apply"), {
+    method: "POST",
+    body: JSON.stringify({ pack_id: packId, version }),
+  });
+}
+
+export function listCrmFieldDefinitions(entityType?: "lead" | "opportunity" | "company") {
+  const query = entityType ? `?entity_type=${entityType}` : "";
+  return apiFetch<{ items: CrmFieldDefinition[] }>(orgPath(`/crm-fields${query}`));
+}
+
+export function loadCrmFieldValues(entityType: "lead" | "opportunity" | "company", entityId: string) {
+  return apiFetch<{ values: Record<string, unknown> }>(orgPath(`/${entityType}/${entityId}/fields`));
+}
+
+export function saveCrmFieldValues(entityType: "lead" | "opportunity" | "company", entityId: string, values: Record<string, unknown>) {
+  return apiFetch<{ values: Record<string, unknown> }>(orgPath(`/${entityType}/${entityId}/fields`), {
+    method: "PUT",
+    body: JSON.stringify({ values }),
+  });
+}
 
 export function createOrganization(body: NewOrganizationRequest, idempotencyKey: string) {
   return apiFetch<{

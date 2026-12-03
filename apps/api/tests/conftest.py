@@ -57,6 +57,8 @@ def clean_tables() -> None:
                 "interactions, inquiries, leads, contacts, companies, "
                 "organization_invitations, email_verification_tokens, "
                 "organization_provisioning_requests, platform_admin_events, platform_operators, "
+                "crm_field_values, crm_field_definitions, industry_application_events, "
+                "organization_industry_state, "
                 "sessions, memberships, users, organizations, "
                 "login_rate_limits RESTART IDENTITY CASCADE"
             )

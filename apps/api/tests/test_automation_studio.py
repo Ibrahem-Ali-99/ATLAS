@@ -39,6 +39,8 @@ def test_registry_contains_requested_categories_and_templates() -> None:
         "workflow-failure-investigation",
         "approval-escalation",
         "scheduled-pipeline-review",
+        "qualified-lead-follow-up",
+        "client-onboarding-checklist",
     }
     assert all(item["runtime_compatibility"] == "supported" for item in payload["templates"])
     assert all(item["required_permissions"] for item in payload["templates"])

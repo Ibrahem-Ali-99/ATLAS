@@ -20,7 +20,7 @@ import {
   X,
 } from "lucide-react";
 import { Avatar, Badge, Button, Modal, type Tone } from "./components";
-import { archiveKnowledge, chunksKnowledge, failureMessage, listKnowledge, previewKnowledge, reindexKnowledge, replaceKnowledge, restoreKnowledge, retryKnowledge, searchKnowledge, uploadKnowledge } from "@/data/resources";
+import { archiveKnowledge, chunksKnowledge, failureMessage, listKnowledge, loadWorkspaceIndustry, previewKnowledge, reindexKnowledge, replaceKnowledge, restoreKnowledge, retryKnowledge, searchKnowledge, uploadKnowledge } from "@/data/resources";
 import { appConfig } from "./appConfig";
 
 type DocumentStatus = "Indexed" | "Processing" | "Failed";
@@ -93,12 +93,17 @@ function useKnowledgeModel(onToast: (message: string) => void) {
 export function KnowledgeWorkspace({ onToast }: { onToast: (message: string) => void }) {
   const model = useKnowledgeModel(onToast);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [guidance, setGuidance] = useState<string[]>([]);
+  useEffect(() => {
+    loadWorkspaceIndustry().then((state) => setGuidance(state.pack.knowledge_guidance)).catch(() => setGuidance([]));
+  }, []);
   return (
     <main className="module-main knowledge-main">
       <div className="module-heading">
         <div><div className="eyebrow"><span className="live-dot" /> Trusted workspace sources</div><h1>Knowledge</h1><p>Manage indexed documents and inspect the passages used by ATLAS.</p></div>
         <Button variant="primary" onClick={() => model.setUploadOpen(true)}><Plus size={15} /> Upload document</Button>
       </div>
+      {guidance.length ? <p className="detail-copy">Recommended sources: {guidance.join(" · ")}</p> : null}
       <div className="knowledge-view-switch"><button className={model.mode === "library" ? "active" : ""} onClick={() => model.setMode("library")}><FolderOpen size={15} /> Document library</button><button className={model.mode === "search" ? "active" : ""} onClick={() => model.setMode("search")}><Sparkles size={15} /> Semantic search</button></div>
       {model.mode === "library" ? (
         <div className="knowledge-layout">

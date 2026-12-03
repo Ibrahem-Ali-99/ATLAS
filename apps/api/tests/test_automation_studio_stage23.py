@@ -12,7 +12,7 @@ TEMPLATE_IDS = [item.id for item in starter_templates()]
 
 def test_template_catalog_has_complete_acceptance_metadata() -> None:
     templates = starter_templates()
-    assert len(templates) == 6
+    assert len(templates) == 8
     for template in templates:
         assert template.business_category
         assert template.intended_outcome

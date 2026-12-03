@@ -15,6 +15,7 @@ from app.api.v1 import (
     health,
     hooks,
     inbox,
+    industry,
     integrations,
     intelligence,
     invitations,
@@ -46,6 +47,7 @@ router.include_router(calendar.router)
 router.include_router(campaigns.router)
 router.include_router(campaigns.preferences)
 router.include_router(campaigns.feedback)
+router.include_router(industry.router)
 router.include_router(onboarding.router)
 router.include_router(operations.router)
 router.include_router(inbox.router)
