@@ -7,8 +7,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.domains.identity.models import Organization
 from app.domains.assistant.planner import isolated_knowledge_query, plan_request
+from app.domains.identity.models import Organization
 from app.domains.knowledge.retrieval import decompose_query, search_chunks
 from app.integrations.language import OpenAICompatibleEmbeddingClient
 
@@ -52,7 +52,8 @@ def test_isolated_cite_query_avoids_thread_pollution() -> None:
     query = isolated_knowledge_query(question)
     assert query is not None
     assert "onboarding" in query and "checklist" in query
-    decision = plan_request(question, [("user", "Are there any overdue tasks I should look at first?")])
+    history = [("user", "Are there any overdue tasks I should look at first?")]
+    decision = plan_request(question, history)
     assert decision.tools == [("search_knowledge", {"query": query})]
 
 

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import re
-from pathlib import Path
 from typing import Any
 
 from app.scripts.review_client import _REPO_ROOT, open_review_session
@@ -12,7 +11,8 @@ from app.scripts.review_client import _REPO_ROOT, open_review_session
 FRESH_CHECKS: list[dict[str, Any]] = [
     {
         "content": (
-            "According to Warehouse service overview, how is cold-chain cargo handled in chilled bays?"
+            "According to Warehouse service overview, how is cold-chain cargo handled "
+            "in chilled bays?"
         ),
         "any_tokens": ("chilled", "cold", "temperature", "logging", "cargo"),
         "require_sources": True,
@@ -23,7 +23,9 @@ FRESH_CHECKS: list[dict[str, Any]] = [
         "require_sources": True,
     },
     {
-        "content": "Under consultation response policy, how quickly must consultations be acknowledged?",
+        "content": (
+            "Under consultation response policy, how quickly must consultations be acknowledged?"
+        ),
         "any_tokens": ("business day", "acknowledg", "consultation"),
         "require_sources": True,
     },
