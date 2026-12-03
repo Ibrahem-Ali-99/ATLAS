@@ -118,7 +118,7 @@ test("a workflow approval can be granted", async ({ page }) => {
   await dialog.getByLabel("Otherwise task").fill("Gate follow-up");
   await dialog.getByRole("button", { name: "Save workflow" }).click();
   await expect(page.getByRole("button", { name })).toBeVisible();
-  await page.getByRole("button", { name: "Activate" }).click();
+  await page.getByRole("button", { name: "Activate", exact: true }).click();
   await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
   await page.getByRole("button", { name: "Test in sandbox" }).click();
   await expect(page.getByRole("heading", { name: "Run workflow" })).toBeVisible();
