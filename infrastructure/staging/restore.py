@@ -8,6 +8,7 @@ volumes. The caller starts the application after this command exits.
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
 import subprocess
@@ -17,15 +18,18 @@ import tempfile
 import time
 from pathlib import Path
 
-from backup import ROOT, BackupFailed, cipher_file, read_env_file
+from backup import CIPHER_PROGRAM, ROOT, BackupFailed, cipher_file, read_env_file
 from backup_contract import (
     BackupContractError,
     assert_project,
     read_manifest,
     redact,
     restore_command,
+    sha256_file,
     verify_tree,
 )
+from backup_secrets import SecretStoreError
+from backup_secrets import resolve as resolve_passphrase
 
 COMPOSE_FILE = ROOT / "infrastructure" / "compose.staging.yaml"
 
@@ -37,11 +41,19 @@ class RestoreFailed(Exception):
 
 
 class DockerRestore:
-    def __init__(self, project: str, env_file: Path, env: dict[str, str]) -> None:
+    def __init__(
+        self,
+        project: str,
+        env_file: Path,
+        env: dict[str, str],
+        compose_file: Path | None = None,
+        postgres_user_key: str = "STAGING_POSTGRES_USER",
+    ) -> None:
         self.project = project
         self.env_file = env_file
         self.env = env
-        self.user = env.get("STAGING_POSTGRES_USER", "atlas")
+        self.compose_file = compose_file or COMPOSE_FILE
+        self.user = env.get(postgres_user_key, "atlas")
 
     def compose(
         self, args: list[str], stdin: bytes | None = None
@@ -56,7 +68,7 @@ class DockerRestore:
             "--env-file",
             str(self.env_file),
             "-f",
-            str(COMPOSE_FILE),
+            str(self.compose_file),
             *args,
         ]
         result = subprocess.run(
@@ -103,7 +115,9 @@ class DockerRestore:
         self.compose(["stop", "api", "web", "caddy", "n8n", "embedding-model"])
 
     def prepare_volumes(self) -> None:
-        created = self.compose(["create", "api", "n8n"])
+        # Only create the writers whose volumes are restored. Without --no-deps,
+        # Compose also creates embedding-model and requires its disposable image.
+        created = self.compose(["up", "--no-start", "--no-deps", "api", "n8n"])
         if created.returncode != 0:
             raise RestoreFailed(self._reason("volume_create_failed", created))
 
@@ -264,11 +278,161 @@ def decrypt(
     dest: Path,
     passphrase: str,
     env: dict[str, str],
+    compose_file: Path | None = None,
 ) -> None:
     try:
-        cipher_file(project, env_file, "dec", source, dest, passphrase, env)
+        cipher_file(
+            project,
+            env_file,
+            "dec",
+            source,
+            dest,
+            passphrase,
+            env,
+            compose_file=compose_file,
+        )
     except BackupFailed as exc:
         raise RestoreFailed(exc.reason) from exc
+
+
+def decrypt_local(source: Path, dest: Path, passphrase: str) -> None:
+    """Decrypt without Compose for read-only archive verification."""
+    result = subprocess.run(
+        [sys.executable, "-c", CIPHER_PROGRAM, "dec"],
+        input=source.read_bytes(),
+        capture_output=True,
+        env={**os.environ, "ATLAS_BACKUP_PASSPHRASE": passphrase},
+        check=False,
+    )
+    if result.returncode != 0 or not result.stdout:
+        raise RestoreFailed("restore_failed decrypt_failed")
+    dest.write_bytes(result.stdout)
+
+
+def open_validated_archive(path: Path) -> tarfile.TarFile:
+    size = path.stat().st_size
+    gzip_header = path.read_bytes()[:2] == b"\x1f\x8b"
+    print(f"archive_check bytes={size} gzip_header={str(gzip_header).lower()}", file=sys.stderr)
+    if not gzip_header:
+        raise RestoreFailed("restore_failed gzip_header")
+    try:
+        return tarfile.open(path, "r:gz")
+    except (OSError, tarfile.TarError) as exc:
+        raise RestoreFailed("restore_failed archive_read") from exc
+
+
+def verify_archive(*, archive: Path, passphrase: str) -> str:
+    """Validate an archive without Docker, Compose, or persistent resources."""
+    if archive.name.endswith(".tar.gz.enc") and not passphrase:
+        raise BackupContractError("backup_refused passphrase_required")
+    with tempfile.TemporaryDirectory(prefix="atlas-verify-") as temporary:
+        root = Path(temporary)
+        tar_path = root / "archive.tar.gz"
+        if archive.name.endswith(".tar.gz.enc"):
+            decrypt_local(archive, tar_path, passphrase)
+        else:
+            tar_path = archive
+        if tar_path.stat().st_size < 2 or tar_path.read_bytes()[:2] != b"\x1f\x8b":
+            raise RestoreFailed("restore_failed gzip_header")
+        extract_root = root / "tree"
+        extract_root.mkdir()
+        with open_validated_archive(tar_path) as packed:
+            packed.extractall(extract_root, filter="data")
+            member_count = len(packed.getmembers())
+        try:
+            manifest = read_manifest(extract_root / "manifest.json")
+            verify_tree(extract_root, manifest)
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            raise RestoreFailed("restore_failed manifest") from exc
+        decrypted_bytes = tar_path.stat().st_size
+    return f"verify_ok archive={archive.name} members={member_count} bytes={decrypted_bytes}"
+
+
+def compare_upload_trees(expected: Path, actual: dict[str, str]) -> str:
+    expected_files = {
+        path.relative_to(expected).as_posix(): sha256_file(path)
+        for path in expected.rglob("*")
+        if path.is_file()
+    }
+    missing = sum(name not in actual for name in expected_files)
+    mismatched = sum(
+        name in actual and actual[name] != digest
+        for name, digest in expected_files.items()
+    )
+    unexpected = sum(name not in expected_files for name in actual)
+    matched = len(expected_files) - missing - mismatched
+    return (
+        f"upload_check matched={matched} missing={missing} "
+        f"unexpected={unexpected} mismatched={mismatched}"
+    )
+
+
+def verify_restored_uploads(
+    *,
+    project: str,
+    env_file: Path,
+    archive: Path,
+    passphrase: str,
+    compose_file: Path | None = None,
+    postgres_user_key: str = "STAGING_POSTGRES_USER",
+) -> str:
+    """Compare restored storage with the uploaded-files archive, read-only."""
+    assert_project(project, restore=True)
+    env = read_env_file(env_file)
+    docker = DockerRestore(
+        project,
+        env_file,
+        env,
+        compose_file=compose_file,
+        postgres_user_key=postgres_user_key,
+    )
+    with tempfile.TemporaryDirectory(prefix="atlas-upload-verify-") as temporary:
+        root = Path(temporary)
+        tar_path = root / "archive.tar.gz"
+        decrypt_local(archive, tar_path, passphrase)
+        tree = root / "tree"
+        tree.mkdir()
+        with open_validated_archive(tar_path) as packed:
+            packed.extractall(tree, filter="data")
+        manifest = read_manifest(tree / "manifest.json")
+        verify_tree(tree, manifest)
+        uploads = tree / "uploads.tar"
+        expected = root / "expected"
+        expected.mkdir()
+        with tarfile.open(uploads, "r:") as packed:
+            packed.extractall(expected, filter="data")
+        result = docker.compose(
+            [
+                "exec",
+                "-T",
+                "api",
+                "python",
+                "-c",
+                (
+                    "import hashlib,json,pathlib; "
+                "root=pathlib.Path('/var/lib/atlas/storage'); "
+                "actual={p.relative_to(root).as_posix():hashlib.sha256(p.read_bytes()).hexdigest() "
+                "for p in root.rglob('*') if p.is_file()}; "
+                    "print(json.dumps(actual))"
+                ),
+            ],
+            stdin=None,
+        )
+        if result.returncode != 0:
+            raise RestoreFailed("restore_failed uploads_inspect")
+        try:
+            actual = json.loads(result.stdout.strip() or "{}")
+        except ValueError as exc:
+            raise RestoreFailed("restore_failed uploads_inspect") from exc
+        if not isinstance(actual, dict) or any(
+            not isinstance(key, str) or not isinstance(value, str)
+            for key, value in actual.items()
+        ):
+            raise RestoreFailed("restore_failed uploads_inspect")
+        summary = compare_upload_trees(expected, actual)
+        if any(f"{field}=0" not in summary for field in ("missing", "unexpected", "mismatched")):
+            raise RestoreFailed(f"restore_failed {summary}")
+    return summary
 
 
 def database_name(record_file: str) -> str:
@@ -282,21 +446,35 @@ def database_name(record_file: str) -> str:
     return name
 
 
-def restore_backup(*, project: str, env_file: Path, archive: Path, passphrase: str) -> str:
+def restore_backup(
+    *,
+    project: str,
+    env_file: Path,
+    archive: Path,
+    passphrase: str,
+    compose_file: Path | None = None,
+    postgres_user_key: str = "STAGING_POSTGRES_USER",
+) -> str:
     assert_project(project, restore=True)
     env = read_env_file(env_file)
     if archive.suffix == ".enc" and not passphrase:
         raise BackupContractError("backup_refused passphrase_required")
-    docker = DockerRestore(project, env_file, env)
+    docker = DockerRestore(
+        project,
+        env_file,
+        env,
+        compose_file=compose_file,
+        postgres_user_key=postgres_user_key,
+    )
     with tempfile.TemporaryDirectory(prefix="atlas-restore-") as temporary:
         root = Path(temporary)
         tar_path = archive
         if archive.name.endswith(".tar.gz.enc"):
             tar_path = root / "archive.tar.gz"
-            decrypt(project, env_file, archive, tar_path, passphrase, env)
+            decrypt_local(archive, tar_path, passphrase)
         extract_root = root / "tree"
         extract_root.mkdir()
-        with tarfile.open(tar_path, "r:gz") as packed:
+        with open_validated_archive(tar_path) as packed:
             packed.extractall(extract_root, filter="data")
         manifest = read_manifest(extract_root / "manifest.json")
         verify_tree(extract_root, manifest)
@@ -337,21 +515,36 @@ def main() -> int:
     parser.add_argument("--project", required=True)
     parser.add_argument("--env-file", type=Path, required=True)
     parser.add_argument("--archive", type=Path, required=True)
+    parser.add_argument("--verify-only", action="store_true")
+    parser.add_argument("--verify-uploads", action="store_true")
     args = parser.parse_args()
     try:
-        line = restore_backup(
-            project=args.project,
-            env_file=args.env_file,
-            archive=args.archive,
-            passphrase=os.environ.get("ATLAS_BACKUP_PASSPHRASE", ""),
-        )
+        passphrase = resolve_passphrase()
+        if args.verify_only and args.verify_uploads:
+            raise BackupContractError("backup_refused verification_mode")
+        if args.verify_only:
+            line = verify_archive(archive=args.archive, passphrase=passphrase)
+        elif args.verify_uploads:
+            line = verify_restored_uploads(
+                project=args.project,
+                env_file=args.env_file,
+                archive=args.archive,
+                passphrase=passphrase,
+            )
+        else:
+            line = restore_backup(
+                project=args.project,
+                env_file=args.env_file,
+                archive=args.archive,
+                passphrase=passphrase,
+            )
     except BackupContractError as exc:
         print(exc.reason, file=sys.stderr)
         return 2
     except RestoreFailed as exc:
         print(exc.reason, file=sys.stderr)
         return 2
-    except (OSError, tarfile.TarError) as exc:
+    except (OSError, tarfile.TarError, SecretStoreError) as exc:
         print(f"restore_failed {exc.__class__.__name__}", file=sys.stderr)
         return 1
     print(line)

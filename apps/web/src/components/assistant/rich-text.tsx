@@ -8,7 +8,7 @@ type Block =
 export function RichText({ text, id, lead = false }: { text: string; id: string; lead?: boolean }) {
   const blocks = parseMarkdown(text);
   return (
-    <div className="space-y-3 leading-7">
+    <div className="assistant-copy">
       {blocks.map((block, index) => (
         <BlockView key={`${id}-${index}`} block={block} lead={lead && index === 0} />
       ))}
@@ -19,10 +19,10 @@ export function RichText({ text, id, lead = false }: { text: string; id: string;
 function BlockView({ block, lead = false }: { block: Block; lead?: boolean }) {
   if (block.type === "heading") {
     const className = lead
-      ? "text-[22px] font-normal leading-snug text-foreground"
+      ? "text-[18px] font-semibold leading-7 text-foreground"
       : block.level === 1
-        ? "text-lg font-semibold"
-        : "text-base font-semibold";
+        ? "text-[17px] font-semibold leading-6 text-foreground"
+        : "text-[15px] font-semibold leading-6 text-foreground";
     if (block.level === 1) {
       return <h2 className={className}><Inline text={block.text} /></h2>;
     }
@@ -50,34 +50,16 @@ function BlockView({ block, lead = false }: { block: Block; lead?: boolean }) {
   }
   if (block.type === "table") {
     return (
-      <div className="overflow-x-auto">
-        <table className="w-full border-collapse text-left text-sm">
-          <thead>
-            <tr>
-              {block.headers.map((header, index) => (
-                <th key={index} className="border border-border px-2 py-1 font-medium">
-                  <Inline text={header} />
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {block.rows.map((row, rowIndex) => (
-              <tr key={rowIndex}>
-                {row.map((cell, cellIndex) => (
-                  <td key={cellIndex} className="border border-border px-2 py-1">
-                    <Inline text={cell} />
-                  </td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      <div className="assistant-table" style={{ ["--table-columns" as string]: block.headers.length }}>
+        <div>{block.headers.map((header, index) => <b key={index}><Inline text={header} /></b>)}</div>
+        {block.rows.map((row, rowIndex) => (
+          <div key={rowIndex}>{row.map((cell, cellIndex) => <span key={cellIndex}><Inline text={cell} /></span>)}</div>
+        ))}
       </div>
     );
   }
   return (
-    <p className={lead ? "whitespace-pre-wrap text-[22px] leading-snug text-foreground" : "whitespace-pre-wrap"}>
+    <p className={lead ? "whitespace-pre-wrap text-[16px] leading-7 text-foreground" : "whitespace-pre-wrap"}>
       <Inline text={block.text} />
     </p>
   );

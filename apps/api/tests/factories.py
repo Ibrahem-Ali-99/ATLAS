@@ -1,3 +1,5 @@
+from datetime import UTC, datetime
+
 from sqlalchemy.orm import Session
 
 from app.core.security import hash_password
@@ -19,6 +21,7 @@ def make_user(
         full_name=full_name,
         password_hash=hash_password(password),
         is_active=is_active,
+        email_verified_at=datetime.now(UTC),
     )
     db.add(user)
     db.commit()

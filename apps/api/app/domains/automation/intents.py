@@ -1,11 +1,13 @@
+# ruff: noqa: E501
 import hashlib
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.errors import AppError
 from app.domains.agents.models import AgentEvent, AgentRun, RunStatus
 from app.domains.approvals.models import ActionType, Approval, ApprovalStatus
@@ -19,10 +21,13 @@ from app.domains.automation.models import (
     IntentStatus,
 )
 from app.domains.crm import service as crm
-from app.domains.crm.models import InteractionKind
+from app.domains.crm.models import Contact, InteractionKind, Lead
+from app.domains.inbox.models import InboxMessage
+from app.domains.provenance.origin import Origin
 from app.integrations.calendar import Slot, calendar_adapter
-from app.integrations.email import OutboundEmail, send_email
+from app.integrations.email import OutboundEmail, normalize_recipient, send_email
 from app.integrations.outcomes import DeliveryFailed, OutcomeUncertain
+from app.integrations.whatsapp import normalize_phone, send_whatsapp_text
 
 _MAX_ATTEMPTS = 2
 
@@ -49,6 +54,14 @@ def stage_intent(db: Session, approval: Approval, payload: dict[str, Any]) -> Ex
 def dispatch_intent(
     db: Session, organization_id: uuid.UUID, intent_id: uuid.UUID
 ) -> dict[str, Any]:
+    from app.domains.demo.access import organization_is_visitor
+
+    if organization_is_visitor(db, organization_id):
+        raise AppError(
+            403,
+            "demo_restricted",
+            "Demo sessions cannot send messages or call a live provider.",
+        )
     intent = _claim(db, organization_id, intent_id)
     if intent is None:
         return _when_unclaimed(db, organization_id, intent_id)
@@ -214,10 +227,145 @@ def _plan(db: Session, intent: ExecutionIntent) -> dict[str, Any]:
     if not isinstance(body, str) or not body.strip():
         raise AppError(409, "approval_invalid", "The action payload no longer matches the approval")
     if intent.action_type == ActionType.prepare_customer_response:
+        settings = get_settings()
+        if payload.get("delivery_mode", "sandbox") != settings.email_mode:
+            raise AppError(
+                409, "delivery_mode_changed", "Request approval in the current delivery mode"
+            )
+        lead = db.scalar(
+            select(Lead).where(
+                Lead.id == lead_id,
+                Lead.organization_id == intent.organization_id,
+                Lead.archived_at.is_(None),
+            )
+        )
+        if lead is None:
+            raise AppError(404, "not_found", "Resource not found")
         recipient = payload.get("to")
         if not isinstance(recipient, str):
             raise AppError(422, "invalid_recipient", "The approved action has no recipient")
+        raw_contact_id = payload.get("contact_id")
+        if not raw_contact_id:
+            raise AppError(409, "recipient_not_owned", "The approved action has no CRM contact")
+        contact_id = _uuid(raw_contact_id)
+        snapshot = payload.get("recipient_snapshot")
+        contact = db.scalar(
+            select(Contact).where(
+                Contact.id == contact_id,
+                Contact.organization_id == intent.organization_id,
+                Contact.archived_at.is_(None),
+            )
+        )
+        channel = str(payload.get("channel", "email"))
+        if channel not in {"email", "whatsapp"}:
+            raise AppError(422, "unsupported_reply_channel", "This reply channel is unavailable")
+        if contact is None:
+            raise AppError(
+                422,
+                "invalid_recipient",
+                "The approved recipient is not an organization contact",
+            )
+        contact_value = contact.email if channel == "email" else contact.phone
+        if not contact_value:
+            raise AppError(
+                422,
+                "invalid_recipient",
+                "The approved contact has no channel address",
+            )
+        if lead.contact_id != contact.id:
+            raise AppError(409, "recipient_not_owned", "The recipient is not linked to this lead")
+        normalize = normalize_phone if channel == "whatsapp" else normalize_recipient
+        if not isinstance(snapshot, str) or normalize(snapshot) != normalize(contact_value):
+            raise AppError(
+                409,
+                "recipient_changed",
+                "The approved recipient changed; review the action again",
+            )
+        if normalize(recipient) != normalize(snapshot):
+            raise AppError(
+                409,
+                "recipient_changed",
+                "The approved recipient changed; review the action again",
+            )
+        recipient = contact_value
+        if settings.email_mode == "live" and (
+            intent.origin != Origin.operational
+            or lead.origin != Origin.operational
+            or contact.origin != Origin.operational
+        ):
+            raise AppError(
+                409, "live_record_required", "Live delivery requires operational CRM records"
+            )
+        if channel == "email" and settings.email_mode == "live":
+            from app.integrations.email_delivery_policy import live_delivery_eligibility
+
+            eligibility = live_delivery_eligibility(
+                db,
+                intent,
+                current_recipient=recipient,
+            )
+            if not eligibility.eligible:
+                raise AppError(
+                    503,
+                    "live_delivery_ineligible",
+                    eligibility.reason or "Live delivery is not eligible",
+                )
         subject = payload.get("subject")
+        if channel == "whatsapp":
+            template_name = payload.get("template_name")
+            template = template_name.strip() if isinstance(template_name, str) else ""
+            test_reply = payload.get("whatsapp_delivery") == "test"
+            latest = db.scalar(
+                select(InboxMessage)
+                .where(
+                    InboxMessage.organization_id == intent.organization_id,
+                    InboxMessage.conversation_id == _uuid(payload.get("conversation_id")),
+                    InboxMessage.channel == "whatsapp",
+                    InboxMessage.direction == "inbound",
+                )
+                .order_by(InboxMessage.created_at.desc(), InboxMessage.id)
+                .limit(1)
+            )
+            if latest is None or normalize_phone(latest.sender) != normalize_phone(recipient):
+                raise AppError(409, "whatsapp_recipient_mismatch", "The WhatsApp sender changed")
+            if test_reply and datetime.now(UTC) - latest.created_at > timedelta(hours=24):
+                raise AppError(
+                    409,
+                    "whatsapp_test_reply_expired",
+                    "The customer-service window has closed. "
+                    "A restricted test reply cannot use a paid template.",
+                )
+            if test_reply and template:
+                raise AppError(
+                    409,
+                    "whatsapp_template_unavailable",
+                    "A restricted test reply cannot use a WhatsApp template",
+                )
+            if datetime.now(UTC) - latest.created_at > timedelta(hours=24) and not template:
+                raise AppError(
+                    409,
+                    "whatsapp_template_required",
+                    "A WhatsApp template is required outside the customer-service window",
+                )
+            provider_message_id = send_whatsapp_text(
+                db,
+                intent.organization_id,
+                recipient,
+                body.strip()[:4000],
+                template_name=template or None,
+                template_language=str(payload.get("template_language", "en_US")),
+                test_reply=test_reply,
+            )
+            return {
+                "kind": "whatsapp",
+                "lead_id": str(lead_id),
+                "conversation_id": payload.get("conversation_id"),
+                "recipient": recipient.strip(),
+                "subject": "",
+                "body": body.strip()[:4000],
+                "message_id": provider_message_id,
+                "email_mode": "whatsapp",
+            }
         receipt = send_email(
             OutboundEmail(
                 recipient=recipient,
@@ -226,11 +374,14 @@ def _plan(db: Session, intent: ExecutionIntent) -> dict[str, Any]:
                 else "Message",
                 body=body.strip()[:4000],
                 idempotency_key=intent.idempotency_key,
-            )
+            ),
+            db=db,
+            organization_id=intent.organization_id,
         )
         return {
             "kind": "email",
             "lead_id": str(lead_id),
+            "conversation_id": payload.get("conversation_id"),
             "recipient": recipient.strip(),
             "subject": subject.strip()[:200]
             if isinstance(subject, str) and subject.strip()
@@ -250,6 +401,7 @@ def _plan(db: Session, intent: ExecutionIntent) -> dict[str, Any]:
             "body": body.strip()[:4000],
             "starts_at": starts_at.isoformat(),
             "ends_at": ends_at.isoformat(),
+            "provider_calendar_id": payload.get("provider_calendar_id"),
         }
     raise AppError(422, "invalid_action", "This action type is not supported")
 
@@ -293,8 +445,11 @@ def _succeed(
         raise AppError(404, "not_found", "Resource not found")
     try:
         result = _record_success(db, intent, plan)
+    except OutcomeUncertain as exc:
+        _fail(db, intent_id, attempt_id, AttemptOutcome.uncertain, "outcome_uncertain")
+        raise AppError(409, "needs_attention", "The Calendar event could not be confirmed") from exc
     except AppError as exc:
-        if plan.get("kind") == "email":
+        if plan.get("kind") in {"email", "whatsapp"}:
             _fail(db, intent_id, attempt_id, AttemptOutcome.uncertain, "outcome_uncertain")
             raise AppError(
                 409, "needs_attention", "The external outcome could not be determined"
@@ -333,7 +488,7 @@ def _record_success(db: Session, intent: ExecutionIntent, plan: dict[str, Any]) 
         raise AppError(404, "not_found", "Resource not found")
     lead_id = uuid.UUID(str(plan["lead_id"]))
     author = approval.decided_by or approval.requested_by
-    if plan["kind"] == "email":
+    if plan["kind"] in {"email", "whatsapp"}:
         interaction = crm.add_interaction(
             db,
             intent.organization_id,
@@ -345,6 +500,9 @@ def _record_success(db: Session, intent: ExecutionIntent, plan: dict[str, Any]) 
         email = EmailMessage(
             organization_id=intent.organization_id,
             lead_id=lead_id,
+            conversation_id=_uuid(plan.get("conversation_id"))
+            if plan.get("conversation_id")
+            else None,
             intent_id=intent.id,
             recipient=str(plan["recipient"]),
             subject=str(plan["subject"]),
@@ -357,6 +515,28 @@ def _record_success(db: Session, intent: ExecutionIntent, plan: dict[str, Any]) 
         )
         db.add(email)
         db.flush()
+        conversation_id = (
+            _uuid(plan.get("conversation_id")) if plan.get("conversation_id") else None
+        )
+        if conversation_id is not None and not db.scalar(
+            select(InboxMessage.id).where(
+                InboxMessage.organization_id == intent.organization_id,
+                InboxMessage.provider_message_id == str(plan["message_id"]),
+            )
+        ):
+            db.add(
+                InboxMessage(
+                    organization_id=intent.organization_id,
+                    conversation_id=conversation_id,
+                    sender="ATLAS",
+                    recipient=str(plan["recipient"]),
+                    body=str(plan["body"]),
+                    direction="outbound",
+                    channel="whatsapp" if plan["kind"] == "whatsapp" else "email",
+                    delivery_status="sent",
+                    provider_message_id=str(plan["message_id"]),
+                )
+            )
         intent.external_id = str(plan["message_id"])
         return {
             "lead_id": str(lead_id),
@@ -376,6 +556,7 @@ def _record_success(db: Session, intent: ExecutionIntent, plan: dict[str, Any]) 
             starts_at=starts_at,
             ends_at=ends_at,
             origin=intent.origin,
+            provider_calendar_id=plan.get("provider_calendar_id"),
         ),
     )
     interaction = crm.add_interaction(
@@ -386,7 +567,7 @@ def _record_success(db: Session, intent: ExecutionIntent, plan: dict[str, Any]) 
         {"kind": InteractionKind.call, "body": plan["body"], "origin": intent.origin},
         commit=False,
     )
-    intent.external_id = str(booking.id)
+    intent.external_id = booking.provider_event_id or str(booking.id)
     return {
         "lead_id": str(lead_id),
         "interaction_id": str(interaction.id),
@@ -417,7 +598,13 @@ def _record_failure_side_effect(db: Session, intent: ExecutionIntent, error: str
                 if intent.status == IntentStatus.needs_attention
                 else EmailStatus.failed
             ),
-            mode="sandbox",
+            mode=(
+                "whatsapp"
+                if payload.get("channel") == "whatsapp"
+                else "live"
+                if payload.get("delivery_mode") == "live"
+                else "sandbox"
+            ),
             origin=intent.origin,
             error=error,
         )

@@ -52,6 +52,7 @@ def redact(text: str, env: dict[str, str]) -> str:
     redacted = text
     for key in (
         "STAGING_SECRET_KEY",
+        "STAGING_CREDENTIAL_ENCRYPTION_KEYS",
         "STAGING_POSTGRES_PASSWORD",
         "STAGING_N8N_ENCRYPTION_KEY",
         "ATLAS_BOOTSTRAP_PASSWORD",
@@ -82,7 +83,7 @@ def compose(
             "--project-directory",
             str(ROOT / "infrastructure"),
             "--env-file",
-            str(ENV_FILE),
+            str(ENV_FILE.resolve()),
             "-f",
             str(COMPOSE_FILE),
             *args,
@@ -111,10 +112,15 @@ def compose(
 
 
 def write_env() -> dict[str, str]:
+    ENV_FILE.parent.mkdir(parents=True, exist_ok=True)
     password = secrets.token_hex(24)
     values = {
-        "STAGING_ENVIRONMENT": "production",
+        # This disposable proof uses the deterministic provider so it does not
+        # download Ollama. Production correctly rejects deterministic providers;
+        # the real staging configuration is unchanged.
+        "STAGING_ENVIRONMENT": "development",
         "STAGING_SECRET_KEY": secrets.token_hex(32),
+        "STAGING_CREDENTIAL_ENCRYPTION_KEYS": f"stage-01={secrets.token_hex(32)}",
         "STAGING_POSTGRES_USER": "atlas",
         "STAGING_POSTGRES_PASSWORD": secrets.token_hex(24),
         "STAGING_POSTGRES_DB": "atlas",
@@ -123,6 +129,12 @@ def write_env() -> dict[str, str]:
         "STAGING_HTTP_PORT": HTTP_PORT,
         "STAGING_HTTPS_PORT": HTTPS_PORT,
         "STAGING_CORS_ORIGINS": f"https://atlas.localhost:{HTTPS_PORT}",
+        # The acceptance proof validates restored vectors and retrieval without
+        # downloading a model. It deliberately uses the deterministic 768-wide
+        # test provider; production/staging defaults remain unchanged.
+        "STAGING_EMBEDDING_PROVIDER": "double",
+        "STAGING_EMBEDDING_MODEL": "restore-proof-deterministic",
+        "STAGING_EMBEDDING_DIMENSIONS": "768",
         "STAGING_HOOK_KEY_ID": "",
         "STAGING_HOOK_SECRET": "",
         "ATLAS_BOOTSTRAP_PASSWORD": password,
@@ -132,6 +144,8 @@ def write_env() -> dict[str, str]:
     ENV_FILE.write_text(
         "".join(f"{key}={value}\n" for key, value in values.items()), encoding="utf-8"
     )
+    if not ENV_FILE.is_file():
+        raise AcceptFailure("backup_proof_env_not_created")
     return values
 
 
@@ -190,7 +204,17 @@ def wait_healthy(env: dict[str, str]) -> None:
         if states.get("api") == "healthy" and states.get("web") == "healthy":
             return
         time.sleep(2)
-    raise AcceptFailure(f"stack did not become healthy\n{last}")
+    diagnostics = compose(
+        env,
+        "logs",
+        "--no-color",
+        "api",
+        "postgres",
+        "embedding-model",
+        check=False,
+    )
+    detail = (diagnostics.stdout + diagnostics.stderr)[-4000:]
+    raise AcceptFailure(f"stack did not become healthy\n{last}\n{detail}")
 
 
 def bootstrap(env: dict[str, str]) -> str:
@@ -542,7 +566,9 @@ def main() -> int:
     try:
         compose(env, "down", "-v", "--remove-orphans", check=False)
         print("Building the disposable backup proof")
-        compose(env, "up", "-d", "--build")
+        startup = compose(env, "up", "-d", "--build", check=False)
+        if startup.returncode != 0 and "dependency failed to start" not in startup.stderr:
+            raise AcceptFailure(f"disposable startup failed\n{startup.stdout}\n{startup.stderr}")
         wait_healthy(env)
         bootstrap(env)
         copy_ca(env)

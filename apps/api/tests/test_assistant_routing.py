@@ -5,18 +5,25 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from app.domains.assistant.prompts import MAX_HISTORY_MESSAGES, render_history
-from app.domains.assistant.routing import Intent, parse_classifier_intent, route_question
+from app.domains.assistant.routing import (
+    Intent,
+    operation_intents,
+    parse_classifier_intent,
+    route_question,
+)
 from app.domains.assistant.service import NO_RECORDS
 from app.domains.identity.models import MembershipRole
 from app.integrations.language import get_chat_client, get_embedding_client
 from tests.ai_clients import HashEmbeddingClient
 from tests.factories import PASSWORD, make_membership, make_organization, make_user
 from tests.helpers import login
+from tests.test_assistant import _process_ingestion
 from tests.test_crm import _csrf, _org
 
 
 def test_clear_questions_route_without_a_model() -> None:
     assert route_question("What can you help me with?", has_history=False) is Intent.capability
+    assert route_question("What can ATLAS help me with?", has_history=False) is Intent.capability
     assert route_question("What can I do in ATLAS?", has_history=False) is Intent.capability
     assert route_question("How do approvals work?", has_history=False) is Intent.capability
     assert route_question("What information do you have?", has_history=False) is Intent.inventory
@@ -26,7 +33,25 @@ def test_clear_questions_route_without_a_model() -> None:
     assert route_question("What leads need attention?", has_history=False) is Intent.leads
     assert route_question("What did we discuss earlier?", has_history=True) is Intent.recall
     assert route_question("Please delete the North pier lead", has_history=False) is Intent.mutation
+    assert route_question("Summarize the lead Harbor Desk", has_history=False) is Intent.summary
+    assert (
+        route_question("Draft a follow-up for Harbor Desk", has_history=False) is Intent.follow_up
+    )
+    assert (
+        route_question("Request an appointment for Harbor Desk", has_history=False)
+        is Intent.appointment
+    )
+    assert (
+        route_question("Create a follow-up task for Harbor Desk", has_history=False) is Intent.task
+    )
+    assert route_question("Send the customer an email", has_history=False) is Intent.mutation
+    contact_email = "Show me a contact and their email"
+    assert route_question(contact_email, has_history=False) is Intent.grounded
+    assert operation_intents(contact_email) == []
+    assert Intent.follow_up in operation_intents("Book a visit and email her the closing note")
     assert route_question("Hello", has_history=False) is Intent.greeting
+    named = "Name one company stored in this workspace"
+    assert route_question(named, has_history=True) is Intent.grounded
     assert parse_classifier_intent('{"intent":"general"}') is Intent.general
     assert parse_classifier_intent("not json") is None
 
@@ -129,6 +154,7 @@ def test_capability_inventory_and_records_do_not_call_the_model(
         headers=headers,
     )
     assert uploaded.status_code == 201, uploaded.text
+    _process_ingestion()
     ready = client.get(f"/api/v1/organizations/{org}/documents/{uploaded.json()['id']}")
     assert ready.json()["status"] == "ready"
     after_index = embedder.calls
@@ -204,6 +230,7 @@ def test_follow_up_uses_conversation_and_retrieves_again(client: TestClient, db:
         headers=headers,
     )
     assert uploaded.status_code == 201, uploaded.text
+    _process_ingestion()
     first = _ask(client, org, headers, "What does Cedar & Pine Logistics offer?")
     assert first["message"]["content"] == "Grounded answer from the supplied company records."
     assert first["message"]["sources"] == []
@@ -395,7 +422,7 @@ def test_general_stream_still_sends_tokens_as_they_arrive(client: TestClient, db
     created = client.post(f"/api/v1/organizations/{org}/conversations", json={}, headers=headers)
     streamed = client.post(
         f"/api/v1/organizations/{org}/conversations/{created.json()['id']}/messages/stream",
-        json={"content": "Tell me a joke about a warehouse."},
+        json={"content": "Please spell pallet."},
         headers=headers,
     )
     assert streamed.status_code == 200, streamed.text

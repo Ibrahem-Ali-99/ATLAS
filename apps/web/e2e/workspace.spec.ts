@@ -4,6 +4,7 @@ import path from "node:path";
 import { expect, test, type Page, type Response } from "@playwright/test";
 
 import { isStaleChunkError } from "../src/lib/chunk-error";
+import { signInAsSeedAdmin, signInAsSeedOutsider, signInAsSeedStaff } from "./auth";
 
 test("a missing JavaScript chunk is recognized as a stale bundle", () => {
   expect(
@@ -12,7 +13,9 @@ test("a missing JavaScript chunk is recognized as a stale bundle", () => {
   expect(isStaleChunkError(new Error("Resource not found"))).toBe(false);
 });
 
-const shotDir = path.resolve(process.cwd(), "../../docs/demo/screenshots");
+const shotDir = process.env.ATLAS_E2E_ARTIFACT_DIR
+  ? path.resolve(process.env.ATLAS_E2E_ARTIFACT_DIR)
+  : path.resolve(process.cwd(), "../../var/e2e-screenshots");
 
 async function shot(page: Page, name: string): Promise<void> {
   mkdirSync(shotDir, { recursive: true });
@@ -58,12 +61,7 @@ test("workspace flow uses the browser and deterministic providers", async ({ pag
   page.on("pageerror", (error) => {
     pageErrors.push(error.message);
   });
-  await page.goto("/login");
-  await page.getByLabel("Email").fill("admin@example.com");
-  await page.getByLabel("Password").fill("change-me-admin");
-  await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
-  await expect(page.getByText("Pending approvals")).toBeVisible();
+  await signInAsSeedAdmin(page);
   await shot(page, "01-overview.png");
 
   await page.getByRole("link", { name: "CRM", exact: true }).click();
@@ -77,9 +75,15 @@ test("workspace flow uses the browser and deterministic providers", async ({ pag
   await page.getByLabel("Industry").fill("Warehousing");
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText("Saved.")).toBeVisible();
-  await page.getByRole("button", { name: "Delete" }).click();
-  await page.getByRole("button", { name: "Confirm delete" }).click();
+  await expect(page.getByTestId("customer-profile")).toBeVisible();
+  await page.getByRole("button", { name: "Archive" }).click();
+  await page.getByRole("button", { name: "Confirm archive" }).click();
   await expect(page.getByRole("button", { name: companyName })).toHaveCount(0);
+  await page.getByLabel("Show archived").check();
+  await page.getByRole("button", { name: companyName }).click();
+  await page.getByRole("button", { name: "Restore" }).click();
+  await page.getByLabel("Show archived").uncheck();
+  await expect(page.getByRole("button", { name: companyName })).toHaveCount(1);
 
   await page.getByRole("tab", { name: "Leads" }).click();
   const seededLeads = page.waitForResponse(
@@ -99,36 +103,41 @@ test("workspace flow uses the browser and deterministic providers", async ({ pag
   await page.getByRole("button", { name: "New lead" }).click();
   await page.getByLabel("Title").fill(leadTitle);
   await page.getByRole("button", { name: "Create" }).click();
-  await expect(page.getByRole("button", { name: leadTitle })).toBeVisible();
+  await expect(page.getByRole("row", { name: leadTitle }).getByRole("button", { name: leadTitle })).toBeVisible();
   await shot(page, "02-crm.png");
 
   await page.getByRole("link", { name: "Knowledge" }).click();
-  await page.locator('input[type="file"]').setInputFiles({
+  await page.getByRole("button", { name: "Upload document", exact: true }).click();
+  await page.getByRole("button", { name: "Choose a PDF or TXT file" }).setInputFiles({
     name: `${documentTitle}.txt`,
     mimeType: "text/plain",
     buffer: Buffer.from(`Harbor warehousing includes cold storage and bonded-yard-${stamp}.`),
   });
+  await page.getByRole("button", { name: "Upload and index" }).click();
   const documentRow = page.getByRole("row", { name: documentTitle });
   await expect(documentRow).toBeVisible();
   await expect(documentRow.getByRole("cell", { name: "ready" })).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Semantic search" }).click();
   await page.getByLabel("Search documents").fill(`bonded-yard-${stamp}`);
   await page.getByRole("button", { name: "Search", exact: true }).click();
   await expect(page.getByText(`Harbor warehousing includes cold storage and bonded-yard-${stamp}.`).first()).toBeVisible();
+  await page.getByRole("button", { name: "Document library" }).click();
   const reindexed = page.waitForResponse(
     (response) => response.request().method() === "POST" && response.url().includes("/reindex") && response.ok(),
   );
   await documentRow.getByRole("button", { name: "Reindex" }).click();
-  await reindexed;
+  const documentUrl = (await reindexed).url().replace(/\/reindex$/, "");
+  await expect.poll(async () => (await (await page.request.get(documentUrl)).json()).status).toBe("ready");
   await expect(documentRow.getByRole("cell", { name: "ready" })).toBeVisible({ timeout: 30_000 });
   await shot(page, "03-knowledge.png");
 
-  await page.getByRole("link", { name: "AI Assistant" }).click();
-  await page.getByRole("button", { name: "New" }).click();
+  await page.getByRole("link", { name: "Assistant" }).click();
+  await page.getByRole("button", { name: "New chat", exact: true }).click();
   await page.getByPlaceholder("Ask about records, documents or your organization…").fill(`bonded-yard-${stamp}`);
   await page.getByRole("button", { name: "Send" }).click();
-  const answer = page.getByRole("article").filter({ hasText: "Grounded answer from the supplied company records." });
-  await expect(answer.getByText("Grounded answer from the supplied company records.")).toBeVisible();
-  await expect(answer.getByText(documentTitle)).toHaveCount(0);
+  const answer = page.getByRole("article").filter({ hasText: documentTitle });
+  await expect(answer.getByText(`Harbor warehousing includes cold storage and bonded-yard-${stamp}.`).first()).toBeVisible();
+  await expect(answer.getByText(documentTitle, { exact: true })).toBeVisible();
   await shot(page, "04-assistant.png");
 
   await page.getByPlaceholder("Ask about records, documents or your organization…").fill("What can you help me with?");
@@ -140,13 +149,17 @@ test("workspace flow uses the browser and deterministic providers", async ({ pag
   await page.getByRole("button", { name: "Send" }).click();
   await expect(page.getByRole("heading", { name: "Companies in this organization" })).toBeVisible();
 
+  await page.getByPlaceholder("Ask about records, documents or your organization…").fill("Which leads need attention?");
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(page.locator(`a[href="/crm?tab=leads&id=${northPierId}"]`)).toBeVisible();
+
   await page.getByPlaceholder("Ask about records, documents or your organization…").fill("What does the document you mentioned say?");
   await page.getByRole("button", { name: "Send" }).click();
   const answers = page.getByRole("article").filter({
-    hasText: "Grounded answer from the supplied company records.",
+    hasText: documentTitle,
   });
   await expect(answers).toHaveCount(2);
-  await expect(answers.nth(1).getByText(documentTitle)).toHaveCount(0);
+  await expect(answers.nth(1).getByText(documentTitle, { exact: true })).toBeVisible();
 
   await page.getByRole("link", { name: "CRM", exact: true }).click();
   await page.getByRole("tab", { name: "Inquiries" }).click();
@@ -219,12 +232,14 @@ test("workspace flow uses the browser and deterministic providers", async ({ pag
       response.request().method() === "POST" &&
       response.ok(),
   );
+  page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "Execute" }).click();
   const executedBody = await jsonBody<ApprovalRow>(await executed);
   expect(executedBody.status).toBe("executed");
   expect(executedBody.execution_result?.lead_id).toBe(northPierId);
   await page.getByLabel("Filter approvals").selectOption("executed");
   await expect(page.getByRole("button", { name: "update lead" }).first()).toBeVisible();
+  await expect(page.locator(`a[href="/crm?tab=leads&id=${northPierId}"]`).filter({ hasText: "View updated CRM record" })).toBeVisible();
   await page.getByRole("link", { name: "CRM", exact: true }).click();
   await page.getByRole("tab", { name: "Leads" }).click();
   const refreshedLeads = page.waitForResponse(
@@ -243,7 +258,8 @@ test("workspace flow uses the browser and deterministic providers", async ({ pag
   await shot(page, "06-crm-lead.png");
 
   await page.getByRole("link", { name: "Workflows" }).click();
-  await expect(page.getByRole("heading", { name: "Automations" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Workflows" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Activity", exact: true })).toBeVisible();
   await expect(page.getByText("sandbox", { exact: false }).first()).toBeVisible();
   await shot(page, "07-workflows.png");
   await page.getByRole("link", { name: "Analytics" }).click();
@@ -278,7 +294,7 @@ test("workspace flow uses the browser and deterministic providers", async ({ pag
 
   await page.getByRole("link", { name: "Settings" }).click();
   await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
-  await expect(page.getByLabel("Name")).toHaveValue("Avery Admin");
+  await expect(page.getByRole("textbox", { name: "Name", exact: true })).toHaveValue("Avery Admin");
   await shot(page, "10-settings.png");
 
   await page.getByRole("button", { name: /Avery Admin/ }).click();
@@ -301,42 +317,41 @@ test("narrow viewport opens every page without a missing chunk", async ({ page }
   page.on("pageerror", (error) => {
     pageErrors.push(error.message);
   });
-  await page.goto("/login");
-  await page.getByLabel("Email").fill("admin@example.com");
-  await page.getByLabel("Password").fill("change-me-admin");
-  await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
+  await signInAsSeedAdmin(page);
   await shot(page, "12-overview-mobile.png");
   const pages: [string, string][] = [
     ["CRM", "/crm"],
+    ["Inbox", "/inbox"],
+    ["Campaigns", "/campaigns"],
     ["Knowledge", "/knowledge"],
-    ["AI Assistant", "/assistant"],
+    ["Assistant", "/assistant"],
     ["Agent Runs", "/agent-runs"],
     ["Approvals", "/approvals"],
     ["Workflows", "/workflows"],
     ["Analytics", "/analytics"],
     ["Monitoring", "/monitoring"],
+    ["Integrations", "/integrations"],
+    ["Setup", "/setup"],
     ["Settings", "/settings"],
   ];
   for (const [name, href] of pages) {
     await page.getByRole("button", { name: "Open navigation" }).click();
     await page.getByRole("link", { name, exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`${href}$`));
-    await expect(page.locator("header").getByText(name, { exact: true })).toBeVisible();
+    await expect(page.getByRole("main").getByRole("heading", { level: 1 })).toBeVisible();
     await expect(page.getByText("This page failed to render")).toHaveCount(0);
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
     expect(overflow).toBeLessThanOrEqual(1);
   }
-  await shot(page, "13-approvals-mobile.png");
   for (const size of [
     { width: 1920, height: 1080 },
     { width: 768, height: 1024 },
   ]) {
     await page.setViewportSize(size);
     await page.goto("/overview");
-    await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
+    await expect(page.getByTestId("overview-workspace")).toBeVisible();
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
@@ -346,16 +361,13 @@ test("narrow viewport opens every page without a missing chunk", async ({ page }
   await page.goto("/approvals");
   await page.reload();
   await expect(page.getByLabel("Filter approvals")).toBeVisible();
+  await shot(page, "13-approvals-mobile.png");
   expect(failedChunks).toEqual([]);
   expect(pageErrors).toEqual([]);
 });
 
 test("staff can use CRM and another organization cannot see Harbor records", async ({ page }) => {
-  await page.goto("/login");
-  await page.getByLabel("Email").fill("staff@example.com");
-  await page.getByLabel("Password").fill("change-me-staff");
-  await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
+  await signInAsSeedStaff(page);
   await page.goto("/crm");
   await expect(page.getByRole("heading", { name: "Customer records" })).toBeVisible();
   await expect(page.getByRole("button", { name: "New company" })).toBeVisible();
@@ -364,10 +376,7 @@ test("staff can use CRM and another organization cannot see Harbor records", asy
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
 
-  await page.getByLabel("Email").fill("outsider@example.org");
-  await page.getByLabel("Password").fill("change-me-outsider");
-  await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
+  await signInAsSeedOutsider(page);
   await page.goto("/crm");
   await page.getByLabel("Search companies").fill("Harbor");
   await expect(page.getByRole("cell", { name: "Harbor & Co." })).toHaveCount(0);

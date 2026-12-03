@@ -1,4 +1,5 @@
 import { apiFetch } from "@/lib/api";
+import { resolveApiBaseUrl } from "@/lib/api-base";
 import type { DataScope } from "@/lib/provenance";
 
 export type WorkflowAttempt = {
@@ -30,7 +31,19 @@ export type EmailDelivery = {
   provider_message_id: string | null;
   error: string | null;
   sent_at: string | null;
+  subject?: string | null;
+  recipient?: string | null;
+  approval_id?: string | null;
+  intent_id?: string | null;
+  attempt_count?: number;
+  queued_at?: string | null;
+  attempted_at?: string | null;
+  completed_at?: string | null;
+  state?: string | null;
+  attempts?: WorkflowAttempt[];
 };
+
+export type EmailActivity = EmailDelivery & { body?: string | null };
 
 export type CalendarBooking = {
   id: string;
@@ -69,7 +82,7 @@ function organizationPath(organizationId: string, path: string): string {
 
 export function getAutomations(
   organizationId: string,
-  scope: DataScope = "operational",
+  scope: DataScope = "all",
 ): Promise<AutomationSnapshot> {
   return apiFetch(organizationPath(organizationId, `/automations?scope=${scope}`));
 }
@@ -78,4 +91,16 @@ export function cancelBooking(organizationId: string, bookingId: string): Promis
   return apiFetch(organizationPath(organizationId, `/calendar/bookings/${bookingId}/cancel`), {
     method: "POST",
   });
+}
+
+export function calendarExportUrl(organizationId: string, bookingId: string): string {
+  return resolveApiBaseUrl(process.env.NEXT_PUBLIC_API_URL) +
+    organizationPath(organizationId, `/calendar/bookings/${bookingId}/export`);
+}
+
+export function getEmailActivity(
+  organizationId: string,
+  scope: DataScope = "operational",
+): Promise<EmailActivity[]> {
+  return apiFetch(organizationPath(organizationId, `/email-activity?scope=${scope}`));
 }

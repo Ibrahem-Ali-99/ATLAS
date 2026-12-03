@@ -1,0 +1,7 @@
+# Verified historical false positive: deliberately invalid key in the
+# fail-closed integration test added by c118dd2. The current fixture was
+# corrected; this exact fingerprint does not weaken detection rules.
+c118dd214328382de94d797e9a4161c7512a332b:apps/api/tests/test_integrations_foundation.py:generic-api-key:117
+# Removed disposable test placeholder from the first integrated-baseline commit;
+# keep this exact historical fingerprint ignored without weakening scan rules.
+e836a0a9359fde5b06fc95deb6fdd6889cf44c1c:scripts/phase2a_integrated_eval.py:generic-api-key:95

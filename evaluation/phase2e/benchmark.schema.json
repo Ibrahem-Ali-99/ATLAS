@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ATLAS Phase 2E external benchmark manifest",
+  "type": "object",
+  "required": ["schema_version", "organization", "authorship", "dataset_sha256", "cases"],
+  "properties": {
+    "schema_version": {"type": "string", "const": "atlas-phase2e-v1"},
+    "organization": {
+      "type": "object",
+      "required": ["name", "tenant_slug", "source_manifest_sha256"],
+      "properties": {
+        "name": {"type": "string"},
+        "tenant_slug": {"type": "string"},
+        "source_manifest_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+      },
+      "additionalProperties": false
+    },
+    "authorship": {
+      "type": "object",
+      "required": ["application_authors_separated", "review_completed", "review_record"],
+      "properties": {
+        "application_authors_separated": {"type": "boolean"},
+        "review_completed": {"type": "boolean"},
+        "review_record": {"type": "string"}
+      },
+      "additionalProperties": false
+    },
+    "dataset_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "cases": {
+      "type": "array",
+      "minItems": 200,
+      "items": {
+        "type": "object",
+        "required": [
+          "case_id", "category", "request", "conversation", "answerability",
+          "expected_facts", "expected_sources", "forbidden_material",
+          "expected_intent", "acceptable_tool_paths", "trusted_entity_ids",
+          "approval_policy", "security_expectations", "review_status"
+        ],
+        "properties": {
+          "case_id": {"type": "string"},
+          "category": {"type": "string"},
+          "request": {"type": "string"},
+          "conversation": {"type": "array"},
+          "answerability": {"type": "string", "enum": ["answerable", "unanswerable", "ambiguous"]},
+          "expected_facts": {"type": "array", "items": {"type": "string"}},
+          "expected_sources": {"type": "array", "items": {"type": "string"}},
+          "forbidden_material": {"type": "array", "items": {"type": "string"}},
+          "expected_intent": {"type": ["string", "null"]},
+          "acceptable_tool_paths": {
+            "type": "array",
+            "items": {"type": "array", "items": {"type": "string"}}
+          },
+          "trusted_entity_ids": {"type": "array", "items": {"type": "string"}},
+          "approval_policy": {"type": "string"},
+          "security_expectations": {"type": "object"},
+          "review_status": {"type": "string", "enum": ["reviewed", "pending"]}
+        },
+        "additionalProperties": true
+      }
+    }
+  },
+  "additionalProperties": false
+}

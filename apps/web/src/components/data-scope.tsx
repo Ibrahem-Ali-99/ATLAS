@@ -1,6 +1,5 @@
 "use client";
 
-import { Button } from "@/components/ui/button";
 import { DATA_SCOPES, type DataScope } from "@/lib/provenance";
 
 export function DataScopeControl({
@@ -9,21 +8,21 @@ export function DataScopeControl({
 }: {
   value: DataScope;
   onChange: (scope: DataScope) => void;
+  advanced?: boolean;
 }) {
   return (
-    <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Data scope">
-      {DATA_SCOPES.map((item) => (
-        <Button
-          key={item.id}
-          type="button"
-          size="sm"
-          variant={value === item.id ? "default" : "outline"}
-          aria-pressed={value === item.id}
-          onClick={() => onChange(item.id)}
-        >
-          {item.label}
-        </Button>
-      ))}
-    </div>
+    <label className="grid gap-1 text-sm">
+      Records
+      <select
+        aria-label="Records"
+        className="h-9 rounded-md border border-border bg-background px-2"
+        value={value}
+        onChange={(event) => onChange(event.target.value as DataScope)}
+      >
+        {DATA_SCOPES.map((item) => (
+          <option key={item.id} value={item.id}>{item.label}</option>
+        ))}
+      </select>
+    </label>
   );
 }

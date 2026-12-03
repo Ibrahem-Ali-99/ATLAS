@@ -1,37 +1,60 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { Menu } from "lucide-react";
+import { Bell, ChevronDown, ChevronRight, Menu, Moon, Settings, Sun, Users } from "lucide-react";
+import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 
+import { useDemoRestart } from "@/components/demo-session-bar";
 import { SidebarNav } from "@/components/sidebar-nav";
+import { WorkspaceSearch } from "@/components/workspace-search";
 import { SignOutDialog } from "@/components/sign-out-dialog";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError, sessionQueryOptions } from "@/lib/api";
+import { isDemoSession } from "@/lib/demo-session";
 import { titleForPath } from "@/lib/navigation";
+import { cn } from "@/lib/utils";
+import { WorkspaceProvider, useWorkspace } from "@/lib/use-workspace";
+import { useTheme } from "@/components/theme-provider";
 
 function initials(name: string): string {
   const parts = name.trim().split(/\s+/).slice(0, 2);
   return parts.map((part) => part[0]?.toUpperCase() ?? "").join("") || "A";
 }
 
+function mainClass(pathname: string): string {
+  if (pathname.startsWith("/assistant")) return "assistant-main";
+  if (pathname.startsWith("/inbox")) return "inbox-main";
+  if (pathname.startsWith("/crm")) return "crm-main";
+  if (pathname.startsWith("/knowledge")) return "knowledge-main";
+  if (pathname.startsWith("/approvals") || pathname.startsWith("/agent-runs")) return "operations-main";
+  if (pathname.startsWith("/workflows")) return "workflows-main";
+  if (pathname.startsWith("/analytics")) return "analytics-main";
+  if (pathname.startsWith("/campaigns")) return "campaigns-main";
+  if (pathname.startsWith("/monitoring")) return "monitoring-main";
+  if (pathname.startsWith("/integrations")) return "integrations-main";
+  if (pathname.startsWith("/billing")) return "billing-main";
+  if (pathname.startsWith("/settings") || pathname.startsWith("/setup")) return "settings-main";
+  return "";
+}
+
 export function WorkspaceShell({ children }: { children: ReactNode }) {
+  return <WorkspaceProvider><WorkspaceShellContent>{children}</WorkspaceShellContent></WorkspaceProvider>;
+}
+
+function WorkspaceShellContent({ children }: { children: ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const session = useQuery(sessionQueryOptions);
   const [navOpen, setNavOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
   const [signOutOpen, setSignOutOpen] = useState(false);
+  const demoRestart = useDemoRestart();
+  const [collapsed, setCollapsed] = useState(false);
+  const workspace = useWorkspace();
+  const theme = useTheme();
   const unauthenticated = session.error instanceof ApiError && session.error.status === 401;
 
   useEffect(() => {
@@ -42,9 +65,9 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
 
   if (session.isPending) {
     return (
-      <div className="flex min-h-screen items-center justify-center p-6">
+      <div className="flex min-h-screen items-center justify-center p-6" role="status">
         <div className="w-full max-w-sm space-y-3">
-          <Skeleton className="h-8 w-32" />
+          <p className="text-sm font-medium text-foreground">Loading your workspace</p>
           <Skeleton className="h-4 w-full" />
           <Skeleton className="h-4 w-2/3" />
         </div>
@@ -77,80 +100,81 @@ export function WorkspaceShell({ children }: { children: ReactNode }) {
   }
 
   const user = session.data.user;
-  const organizationName = session.data.memberships[0]?.organization_name ?? null;
-  const immersive = pathname === "/assistant";
+  const organizationName = workspace.organizationName;
+  const demo = isDemoSession(session.data);
+  const accountName = user.full_name;
+  const accountDetail = demo ? "Demonstration" : user.email;
+  const crumb = titleForPath(pathname);
 
   return (
-    <div className="min-h-screen bg-background md:grid md:grid-cols-[230px_minmax(0,1fr)]">
-      <aside className="hidden bg-sidebar md:block md:rounded-[10px] md:m-2">
-        <div className="sticky top-2 flex h-[calc(100vh-1rem)] flex-col">
-          <SidebarNav organizationName={organizationName} />
-        </div>
+    <div className="app-shell">
+      <a href="#main" className="sr-only">Skip to content</a>
+      {navOpen ? <button type="button" className="mobile-backdrop" aria-label="Close navigation" onClick={() => setNavOpen(false)} /> : null}
+      <aside className={cn("sidebar", collapsed && "sidebar-collapsed", navOpen && "sidebar-mobile-open")}>
+        <SidebarNav
+          organizationName={organizationName}
+          memberships={workspace.memberships}
+          organizationId={workspace.organizationId}
+          onOrganizationChange={workspace.setOrganizationId}
+          collapsed={collapsed}
+          onToggleCollapse={() => setCollapsed((value) => !value)}
+          onClose={() => setNavOpen(false)}
+          onNavigate={() => setNavOpen(false)}
+        />
       </aside>
-      <div className="flex min-h-screen min-w-0 flex-col">
-        <header className="sticky top-0 z-20 flex h-12 shrink-0 items-center justify-between px-4 md:px-6">
-          <div className="flex min-w-0 items-center gap-2">
-            <Button
-              variant="ghost"
-              size="icon"
-              className="md:hidden"
-              aria-label="Open navigation"
-              onClick={() => setNavOpen(true)}
-            >
-              <Menu className="size-4" />
-            </Button>
-            <p className="flex min-w-0 items-center truncate text-xs uppercase tracking-[0.14em] text-muted-foreground">
-              <span>ATLAS</span>
-              <span className="px-2 text-subtle">/</span>
-              <span className="truncate">{titleForPath(pathname)}</span>
-            </p>
+      <div className="main-column">
+        <header className="topbar">
+          <div className="topbar-left">
+            <button type="button" className="button button-ghost button-icon mobile-menu" aria-label="Open navigation" onClick={() => { setCollapsed(false); setNavOpen(true); }}>
+              <Menu size={19} />
+            </button>
+            <div className="breadcrumbs" aria-label="Breadcrumb">
+              <span>{organizationName ?? "ATLAS"}</span>
+              <ChevronRight size={13} aria-hidden="true" />
+              <strong>{crumb}</strong>
+            </div>
           </div>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button
-                type="button"
-                className="flex items-center gap-3 rounded-md px-2 py-1 text-left hover:bg-accent"
-              >
-                <span className="flex size-8 items-center justify-center rounded-full bg-primary/15 text-xs font-semibold text-primary">
-                  {initials(user.full_name)}
-                </span>
-                <span className="hidden max-w-48 sm:block">
-                  <span className="block truncate text-sm font-medium">{user.full_name}</span>
-                  <span className="block truncate text-xs text-muted-foreground">{user.email}</span>
-                </span>
+          <div className="topbar-actions">
+            <WorkspaceSearch />
+            <button type="button" className="button button-ghost button-icon" onClick={theme.toggleTheme} aria-label={`Switch to ${theme.theme === "dark" ? "light" : "dark"} theme`}>
+              {theme.theme === "dark" ? <Sun size={17} /> : <Moon size={17} />}
+            </button>
+            <button type="button" className="button button-ghost button-icon notification-button" aria-label="Notifications">
+              <Bell size={17} />
+              <span />
+            </button>
+            <div className="profile-wrap">
+              <button type="button" className="profile-button" aria-label="Open profile menu" aria-expanded={profileOpen} onClick={() => setProfileOpen((value) => !value)}>
+                <span className="avatar avatar-blue avatar-sm">{initials(accountName)}</span>
+                <ChevronDown size={13} />
               </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuLabel>{user.email}</DropdownMenuLabel>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                onSelect={(event) => {
-                  event.preventDefault();
-                  setSignOutOpen(true);
-                }}
-              >
-                Sign out
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
+              {profileOpen ? (
+                <div className="menu profile-menu">
+                  <div className="profile-summary">
+                    <span className="avatar avatar-blue avatar-sm">{initials(accountName)}</span>
+                    <span><strong>{accountName}</strong><small>{accountDetail}</small></span>
+                  </div>
+                  <div className="menu-separator" />
+                  {demo ? (
+                    <button type="button" disabled={demoRestart.pending} onClick={() => void demoRestart.restart()}>
+                      <span>{demoRestart.pending ? "Restarting…" : "Restart demonstration"}</span>
+                    </button>
+                  ) : (
+                    <>
+                      <Link href="/settings#settings-account" onClick={() => setProfileOpen(false)}><Users size={16} /><span>Profile and preferences</span></Link>
+                      <Link href="/settings" onClick={() => setProfileOpen(false)}><Settings size={16} /><span>Workspace settings</span></Link>
+                    </>
+                  )}
+                  {demo && demoRestart.error ? <p role="alert" className="px-2 py-1 text-xs text-destructive">{demoRestart.error}</p> : null}
+                  <div className="menu-separator" />
+                  <button type="button" onClick={() => { setProfileOpen(false); setSignOutOpen(true); }}><span>Sign out</span></button>
+                </div>
+              ) : null}
+            </div>
+          </div>
         </header>
-        <main
-          id="main"
-          className={
-            immersive
-              ? "h-[calc(100vh-3rem)] min-w-0 overflow-hidden"
-              : "min-w-0 flex-1 overflow-x-hidden px-4 py-6 md:px-6 md:py-4"
-          }
-        >
-          {children}
-        </main>
+        <main id="main" className={mainClass(pathname)}>{children}</main>
       </div>
-      <Sheet open={navOpen} onOpenChange={setNavOpen}>
-        <SheetContent aria-describedby={undefined}>
-          <SheetTitle className="sr-only">Navigation</SheetTitle>
-          <SidebarNav organizationName={organizationName} onNavigate={() => setNavOpen(false)} />
-        </SheetContent>
-      </Sheet>
       <SignOutDialog open={signOutOpen} onOpenChange={setSignOutOpen} />
     </div>
   );

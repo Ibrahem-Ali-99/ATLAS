@@ -61,16 +61,29 @@ class Approval(Base):
     __table_args__ = (
         UniqueConstraint("run_id", "action_type", name="uq_approvals_run_action"),
         UniqueConstraint("run_id", "position", name="uq_approvals_run_position"),
+        UniqueConstraint(
+            "automation_run_id", "position", name="uq_approvals_automation_run_position"
+        ),
         CheckConstraint("payload_hash ~ '^[0-9a-f]{64}$'", name="ck_approvals_payload_hash"),
         CheckConstraint("position >= 0", name="ck_approvals_position"),
+        CheckConstraint(
+            "(run_id IS NOT NULL) <> (automation_run_id IS NOT NULL)",
+            name="ck_approvals_one_run_parent",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     organization_id: Mapped[uuid.UUID] = mapped_column(
         Uuid, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
     )
-    run_id: Mapped[uuid.UUID] = mapped_column(
-        Uuid, ForeignKey("agent_runs.id", ondelete="CASCADE"), nullable=False, index=True
+    run_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("agent_runs.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    automation_run_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid,
+        ForeignKey("automation_studio_runs.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
     )
     requested_by: Mapped[uuid.UUID] = mapped_column(
         Uuid, ForeignKey("users.id", ondelete="RESTRICT"), nullable=False

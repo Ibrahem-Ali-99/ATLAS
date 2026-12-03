@@ -1,0 +1,64 @@
+{
+  "environment": "isolated Playwright acceptance database on the local Windows host",
+  "method": "Date.now around Playwright navigation and direct API requests",
+  "page_load": {
+    "landing": {
+      "samples": 5,
+      "median_ms": 163,
+      "p95_ms": 808
+    },
+    "demo": {
+      "samples": 5,
+      "median_ms": 112,
+      "p95_ms": 125
+    },
+    "login": {
+      "samples": 5,
+      "median_ms": 122,
+      "p95_ms": 214
+    }
+  },
+  "api": {
+    "readiness": {
+      "samples": 5,
+      "median_ms": 4,
+      "p95_ms": 7
+    },
+    "analytics": {
+      "samples": 5,
+      "median_ms": 71,
+      "p95_ms": 82
+    },
+    "crm_leads": {
+      "samples": 5,
+      "median_ms": 13,
+      "p95_ms": 15
+    },
+    "intelligence": {
+      "samples": 5,
+      "median_ms": 13,
+      "p95_ms": 15
+    },
+    "studio_runs": {
+      "samples": 5,
+      "median_ms": 19,
+      "p95_ms": 21
+    },
+    "billing": {
+      "samples": 5,
+      "median_ms": 36,
+      "p95_ms": 45
+    },
+    "industry": {
+      "samples": 5,
+      "median_ms": 16,
+      "p95_ms": 18
+    }
+  },
+  "visitor_provisioning": {
+    "samples": 3,
+    "median_ms": 548,
+    "p95_ms": 639
+  },
+  "limitations": "Five samples for page and API operations and three for visitor provisioning. Page loads include the local Next.js dev server. API samples hit the disposable API directly. These are not hosted production capacity figures."
+}

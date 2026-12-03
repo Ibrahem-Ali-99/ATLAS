@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import sys
+from datetime import UTC, datetime
 from typing import Self
 
 from pydantic import BaseModel, EmailStr, Field, ValidationError, field_validator, model_validator
@@ -104,6 +105,7 @@ def create_first_administrator(db: Session, request: BootstrapRequest) -> tuple[
         full_name=request.full_name,
         password_hash=hash_password(request.password),
         is_active=True,
+        email_verified_at=datetime.now(UTC),
     )
     db.add(organization)
     db.add(user)

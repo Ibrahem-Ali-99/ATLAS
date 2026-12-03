@@ -7,10 +7,12 @@ from sqlalchemy.orm import Session
 
 from app.domains.identity.models import MembershipRole
 from app.domains.knowledge.attribution import QUALIFIED_ANSWER, attribute_answer
+from app.domains.knowledge.evidence import PassageView, select_answerable
 from app.integrations.language import get_chat_client, get_embedding_client
 from tests.ai_clients import HashEmbeddingClient
 from tests.factories import PASSWORD, make_membership, make_organization, make_user
 from tests.helpers import login
+from tests.test_assistant import _process_ingestion
 from tests.test_crm import _csrf, _org
 
 YARD = "Acceptance Yard stores 42 bonded pallets. Token YARD-42-PALLETS."
@@ -131,6 +133,11 @@ def test_citation_metrics_cover_exact_paraphrase_conflict_and_unsupported() -> N
     assert (unsupported, cited_total) == (0, 10)
 
 
+def test_answerability_rejects_a_nearby_count_for_a_different_object() -> None:
+    passage = PassageView("yard", "Yard procedure", "The bonded yard holds 64 pallets.")
+    assert select_answerable("How many pallets of toner are in the yard?", [passage]) == []
+
+
 def test_assistant_cites_the_42_pallet_passage_and_not_the_brochure(
     client: TestClient, db: Session
 ) -> None:
@@ -152,6 +159,7 @@ def test_assistant_cites_the_42_pallet_passage_and_not_the_brochure(
             headers=headers,
         )
         assert uploaded.status_code == 201, uploaded.text
+        _process_ingestion()
         ready = client.get(f"/api/v1/organizations/{org}/documents/{uploaded.json()['id']}")
         assert ready.json()["status"] == "ready"
     created = client.post(
@@ -219,6 +227,7 @@ def test_grounded_stream_emits_the_verified_answer_only(client: TestClient, db: 
         headers=headers,
     )
     assert uploaded.status_code == 201, uploaded.text
+    _process_ingestion()
     created = client.post(
         f"/api/v1/organizations/{org}/conversations", json={"title": "Stream"}, headers=headers
     )

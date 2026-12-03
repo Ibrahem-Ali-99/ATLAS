@@ -47,11 +47,10 @@ export function ProviderNotice({
     if (!data.llm_ready) {
       return <p className="text-xs text-subtle">{data.llm_detail}</p>;
     }
-    return (
-      <p className="text-xs uppercase tracking-[0.12em] text-success">
-        {data.llm_provider} · {data.llm_model}
-      </p>
-    );
+    if (data.llm_provider === "double") {
+      return <p className="text-xs text-muted-foreground">{data.llm_detail}</p>;
+    }
+    return <p className="text-xs font-medium text-success">Assistant connected</p>;
   }
   const problem = !data.llm_ready || !data.embedding_ready || data.incompatible_documents > 0;
   if (!detail && !problem) {
@@ -59,22 +58,27 @@ export function ProviderNotice({
   }
   return (
     <section className="rounded-[10px] bg-muted p-4 text-sm" aria-live="polite">
-      <h2 className="font-medium">Models</h2>
-      <p className="mt-1 text-muted-foreground">Read only. API keys are not shown.</p>
+      <h2 className="font-medium">Connected services</h2>
+      <p className="mt-1 text-muted-foreground">Secrets stay hidden.</p>
       <dl className="mt-3 space-y-2">
         <div>
-          <dt className="text-muted-foreground">Language model</dt>
+          <dt className="text-muted-foreground">Assistant</dt>
           <dd>
             {data.llm_provider} · {data.llm_model}. {data.llm_detail}
           </dd>
         </div>
         <div>
-          <dt className="text-muted-foreground">Embeddings</dt>
-          <dd>
-            {data.embedding_provider} · {data.embedding_model} · {data.embedding_dimensions} values. {data.embedding_detail}
-          </dd>
+          <dt className="text-muted-foreground">Document search</dt>
+          <dd>{data.embedding_ready ? "Ready for company documents." : "An administrator still needs to finish document search."}</dd>
         </div>
       </dl>
+      <details className="mt-3">
+        <summary className="cursor-pointer text-xs text-muted-foreground">Administrator diagnostics</summary>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Assistant service: {data.llm_detail} Document search: {data.embedding_detail}
+          {data.embedding_dimensions ? ` Index width ${data.embedding_dimensions}.` : ""}
+        </p>
+      </details>
       {data.incompatible_documents > 0 ? (
         <p className="mt-3 leading-6 text-muted-foreground">
           {data.incompatible_documents} ready {data.incompatible_documents === 1 ? "document was" : "documents were"} embedded with a different model. Reindex {data.incompatible_documents === 1 ? "it" : "them"} before vector search can use the current model. The file and its citations stay in place.

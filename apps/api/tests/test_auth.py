@@ -1,6 +1,8 @@
 import uuid
+from urllib.parse import parse_qs, urlsplit
 
 from fastapi.testclient import TestClient
+from pytest import MonkeyPatch
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -8,8 +10,36 @@ from app.core.config import get_settings
 from app.core.security import sign_session_id
 from app.domains.identity.login_limit import clear_login_attempts
 from app.domains.identity.models import MembershipRole, UserSession
+from app.integrations.email import OutboundEmail
 from tests.factories import PASSWORD, make_membership, make_organization, make_user
 from tests.helpers import login
+
+
+def test_password_recovery_delivers_one_time_link_and_revokes_sessions(
+    client: TestClient, db: Session, monkeypatch: MonkeyPatch
+) -> None:
+    user = make_user(db, "recovery@example.com")
+    login(client, user.email, PASSWORD)
+    outbound: list[OutboundEmail] = []
+    monkeypatch.setattr("app.api.v1.auth.send_email", outbound.append)
+
+    request = client.post("/api/v1/auth/forgot-password", json={"email": user.email})
+    unknown = client.post("/api/v1/auth/forgot-password", json={"email": "unknown@example.com"})
+    repeat = client.post("/api/v1/auth/forgot-password", json={"email": user.email})
+    assert request.status_code == unknown.status_code == repeat.status_code == 202
+    assert request.json() == unknown.json() == repeat.json()
+    assert len(outbound) == 1
+    link = urlsplit(outbound[0].body.splitlines()[-1])
+    assert link.path == "/reset-password"
+    assert not link.query
+    token = parse_qs(link.fragment)["token"][0]
+    assert token not in outbound[0].idempotency_key
+
+    change = {"token": token, "password": "replacement-password"}
+    assert client.post("/api/v1/auth/reset-password", json=change).status_code == 204
+    assert client.get("/api/v1/auth/me").status_code == 401
+    assert client.post("/api/v1/auth/reset-password", json=change).status_code == 400
+    assert login(client, user.email, change["password"])["user"]
 
 
 def test_login_and_current_user(client: TestClient, db: Session) -> None:
@@ -70,7 +100,7 @@ def test_invalid_credentials_are_indistinguishable(client: TestClient, db: Sessi
 def test_login_rate_limit_does_not_reveal_the_account(
     client: TestClient, db: Session, monkeypatch
 ) -> None:
-    clear_login_attempts()
+    clear_login_attempts(db)
     tight = get_settings().model_copy(update={"login_email_limit": 8, "login_client_limit": 2})
     monkeypatch.setattr("app.domains.identity.login_limit.get_settings", lambda: tight)
     make_user(db, "limited@example.com")
@@ -93,7 +123,32 @@ def test_login_rate_limit_does_not_reveal_the_account(
     assert known.json() == unknown.json()
     assert known.json()["error"]["code"] == "rate_limited"
     assert "limited@example.com" not in known.text
+    clear_login_attempts(db)
+
+
+def test_login_rate_limit_persists_across_module_restart(
+    client: TestClient, db: Session, monkeypatch
+) -> None:
+    clear_login_attempts(db)
+    tight = get_settings().model_copy(update={"login_email_limit": 1, "login_client_limit": 40})
+    monkeypatch.setattr("app.domains.identity.login_limit.get_settings", lambda: tight)
+    make_user(db, "persistent-limit@example.com")
+
+    failed = client.post(
+        "/api/v1/auth/login",
+        json={"email": "persistent-limit@example.com", "password": "wrong-password"},
+    )
+    assert failed.status_code == 401
+
+    # The old implementation kept this state in a process-local dictionary.
+    # A new module/process cannot clear the database-backed counter.
     clear_login_attempts()
+    limited = client.post(
+        "/api/v1/auth/login",
+        json={"email": "persistent-limit@example.com", "password": "wrong-password"},
+    )
+    assert limited.status_code == 429
+    assert limited.json()["error"]["code"] == "rate_limited"
 
 
 def test_password_is_stored_as_argon2_hash(db: Session) -> None:
@@ -155,3 +210,45 @@ def test_logout_requires_csrf_and_revokes_session(client: TestClient, db: Sessio
     record = db.scalar(select(UserSession))
     assert record is not None
     assert record.revoked_at is not None
+
+
+def test_password_change_checks_the_current_password_and_keeps_this_session(
+    client: TestClient, db: Session
+) -> None:
+    user = make_user(db, "change-password@example.com")
+    session = login(client, user.email, PASSWORD)
+    headers = {"X-CSRF-Token": str(session["csrf_token"])}
+    missing = client.post(
+        "/api/v1/auth/password",
+        json={"current_password": PASSWORD, "new_password": "replacement-password"},
+    )
+    assert missing.status_code == 403
+    wrong = client.post(
+        "/api/v1/auth/password",
+        json={"current_password": "not-the-password", "new_password": "replacement-password"},
+        headers=headers,
+    )
+    assert wrong.status_code == 400
+    assert wrong.json()["error"]["code"] == "current_password_incorrect"
+    assert PASSWORD not in wrong.text
+    same = client.post(
+        "/api/v1/auth/password",
+        json={"current_password": PASSWORD, "new_password": PASSWORD},
+        headers=headers,
+    )
+    assert same.status_code == 422
+    changed = client.post(
+        "/api/v1/auth/password",
+        json={"current_password": PASSWORD, "new_password": "replacement-password"},
+        headers=headers,
+    )
+    assert changed.status_code == 204
+    assert client.get("/api/v1/auth/me").status_code == 200
+    client.cookies.clear()
+    assert (
+        client.post(
+            "/api/v1/auth/login", json={"email": user.email, "password": PASSWORD}
+        ).status_code
+        == 401
+    )
+    assert login(client, user.email, "replacement-password")["user"]["email"] == user.email

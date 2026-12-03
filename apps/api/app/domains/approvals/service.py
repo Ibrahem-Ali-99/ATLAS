@@ -34,6 +34,15 @@ def create_approval(
     commit: bool = True,
 ) -> Approval:
     run = db.get(AgentRun, run_id)
+    settings = get_settings()
+    if action_type == ActionType.prepare_customer_response:
+        payload = {**payload, "delivery_mode": settings.email_mode}
+    if action_type == ActionType.request_appointment:
+        from app.integrations.google_calendar import active_connection
+
+        calendar = active_connection(db, organization_id)
+        if calendar is not None:
+            payload = {**payload, "provider_calendar_id": calendar.calendar_id}
     approval = Approval(
         organization_id=organization_id,
         run_id=run_id,
@@ -44,7 +53,7 @@ def create_approval(
         payload_hash=payload_hash(payload),
         status=ApprovalStatus.pending,
         origin=run.origin if run is not None else Origin.unknown,
-        expires_at=datetime.now(UTC) + timedelta(hours=get_settings().approval_ttl_hours),
+        expires_at=datetime.now(UTC) + timedelta(hours=settings.approval_ttl_hours),
     )
     db.add(approval)
     if commit:
@@ -132,6 +141,11 @@ def decide(
         agent_run_id=approval.run_id,
         approval_id=approval.id,
     )
+    if approval.automation_run_id is not None:
+        from app.domains.automation.runtime import resume_approval
+
+        resume_approval(db, approval.organization_id, approval.id)
+        db.refresh(approval)
     return approval
 
 
@@ -145,6 +159,13 @@ def execute_approved(
     """
 
     approval = _locked(db, organization_id, approval_id)
+    if approval.automation_run_id is not None:
+        db.commit()
+        from app.domains.automation.runtime import resume_approval
+
+        resume_approval(db, organization_id, approval.id)
+        db.refresh(approval)
+        return approval.execution_result or {"status": approval.status.value}
     if approval.status == ApprovalStatus.executed:
         raise AppError(409, "already_executed", "This action was already executed")
     if approval.status == ApprovalStatus.needs_attention:
@@ -197,12 +218,35 @@ _EXTERNAL_ACTIONS = {ActionType.prepare_customer_response, ActionType.request_ap
 
 def _execute_external(db: Session, approval: Approval) -> dict[str, Any]:
     from app.domains.automation.intents import dispatch_intent, stage_intent
+    from app.domains.demo.access import organization_is_visitor
+
+    if organization_is_visitor(db, approval.organization_id):
+        raise AppError(
+            403,
+            "demo_restricted",
+            "Demo sessions cannot send messages or call a live provider.",
+        )
 
     payload = dict(approval.payload)
+    settings = get_settings()
+    if (
+        approval.action_type == ActionType.prepare_customer_response
+        and payload.get("delivery_mode", "sandbox") != settings.email_mode
+    ):
+        raise AppError(
+            409, "delivery_mode_changed", "Request approval in the current delivery mode"
+        )
     payload["lead_id"] = str(_resolve_lead(db, approval, payload))
     intent = stage_intent(db, approval, payload)
     approval.status = ApprovalStatus.executing
     db.commit()
+    if approval.action_type == ActionType.prepare_customer_response:
+        if settings.environment != "test":
+            return {
+                "status": "queued",
+                "intent_id": str(intent.id),
+                "approval_id": str(approval.id),
+            }
     return dispatch_intent(db, approval.organization_id, intent.id)
 
 

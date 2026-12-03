@@ -16,7 +16,8 @@ class ApprovalOut(BaseModel):
 
     id: uuid.UUID
     organization_id: uuid.UUID
-    run_id: uuid.UUID
+    run_id: uuid.UUID | None
+    automation_run_id: uuid.UUID | None = None
     requested_by: uuid.UUID
     action_type: ActionType
     position: int

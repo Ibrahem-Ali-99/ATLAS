@@ -2,44 +2,48 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import { ChevronRight, Filter, Search } from "lucide-react";
 import { useState } from "react";
 
 import { DataScopeControl } from "@/components/data-scope";
 import { Pager } from "@/components/pager";
+import { PageHeader } from "@/components/page-header";
 import { RequestError } from "@/components/request-error";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { getAgentRun, listAgentRuns, resumeAgentRun, startAgentRun } from "@/lib/agent-api";
+import { sessionQueryOptions } from "@/lib/api";
+import { isDemoSession } from "@/lib/demo-session";
+import { getAgentRun, listAgentRuns, listAssistantExecutions, resumeAgentRun, startAgentRun, type AssistantExecution } from "@/lib/agent-api";
 import { executionSummary, type AgentEvent, type AgentRunDetail, type RunStatus } from "@/lib/agent";
 import { getDiagnosticRun } from "@/lib/intelligence";
 import { listInquiries } from "@/lib/records-api";
 import type { DataScope } from "@/lib/provenance";
 import { useWorkspace } from "@/lib/use-workspace";
+import { actionLabel, proposalChange, proposalRisk, proposalTarget } from "@/lib/approval-presentation";
 
 const selectClass =
   "flex h-10 rounded-md border border-input bg-background px-3 text-sm text-foreground";
 
 export function AgentRunsScreen() {
-  const workspace = useWorkspace();
-  const organizationId = workspace.organizationId;
-  const requestedRun = useSearchParams().get("run");
+  const { organizationId } = useWorkspace();
+  return organizationId ? <AgentRunsWorkspace key={organizationId} organizationId={organizationId} /> : <Skeleton className="h-40 w-full" />;
+}
+
+function AgentRunsWorkspace({ organizationId }: { organizationId: string }) {
+  const router = useRouter();
+  const selectedId = useSearchParams().get("run");
   const [status, setStatus] = useState<RunStatus | "">("");
-  const [selectedId, setSelectedId] = useState<string | null>(requestedRun);
   const [open, setOpen] = useState(false);
-  if (!organizationId) {
-    return <Skeleton className="h-40 w-full" />;
-  }
   return (
     <AgentRunsBody
       organizationId={organizationId}
       status={status}
       onStatus={setStatus}
       selectedId={selectedId}
-      onSelect={setSelectedId}
+      onSelect={(id) => router.replace(id ? `/agent-runs?run=${encodeURIComponent(id)}` : "/agent-runs", { scroll: false })}
       open={open}
       onOpen={setOpen}
     />
@@ -64,17 +68,21 @@ function AgentRunsBody({
   onOpen: (open: boolean) => void;
 }) {
   const queryClient = useQueryClient();
-  const [scope, setScope] = useState<DataScope>("operational");
+  const session = useQuery(sessionQueryOptions);
+  const demonstration = isDemoSession(session.data);
+  const [scope, setScope] = useState<DataScope>("all");
+  const recordScope = demonstration ? "all" : scope;
   const [page, setPage] = useState(1);
   const [inquiryQuery, setInquiryQuery] = useState("");
   const runs = useQuery({
-    queryKey: ["agent-runs", organizationId, status, page, scope],
-    queryFn: () => listAgentRuns(organizationId, { status, page, scope }),
+    queryKey: ["agent-runs", organizationId, status, page, recordScope],
+    queryFn: () => listAgentRuns(organizationId, { status, page, scope: recordScope }),
   });
   const detail = useQuery({
     queryKey: ["agent-run", organizationId, selectedId],
     queryFn: () => getAgentRun(organizationId, selectedId ?? ""),
     enabled: selectedId !== null,
+    refetchInterval: (query) => query.state.data?.run.status === "running" ? 2000 : false,
   });
   const resume = useMutation({
     mutationFn: (runId: string) => resumeAgentRun(organizationId, runId),
@@ -91,25 +99,16 @@ function AgentRunsBody({
   );
 
   return (
-    <div className="flex w-full min-w-0 flex-col gap-6">
-    <header>
-      <h1 className="text-[31px] leading-none text-foreground">Agent runs</h1>
-      <p className="mt-3 max-w-3xl text-sm text-muted-foreground">
-        One inquiry, stored steps, and proposals that wait for a person. Nothing is written until an approval is executed.
-      </p>
-      <DataScopeControl value={scope} onChange={setScope} />
-    </header>
-    <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.1fr)_minmax(20rem,0.9fr)]">
-      <section className="min-w-0 overflow-x-auto rounded-[10px] bg-muted">
-        <div className="flex flex-col gap-3 p-4 sm:flex-row">
-          <Input
-            value={inquiryQuery}
-            onChange={(event) => setInquiryQuery(event.target.value)}
-            placeholder="Filter loaded inquiries"
-            aria-label="Filter loaded inquiries"
-          />
-          <select
-            className={selectClass}
+    <div className="flex w-full min-w-0 flex-col gap-5">
+    <PageHeader title="Agent Runs" eyebrow="Agent execution history" actions={
+      <Button type="button" onClick={() => onOpen(true)}>Start from inquiry</Button>
+    }>Inspect agent activity, evidence, approvals, and execution results.</PageHeader>
+    <div>
+      <section className="panel operations-panel">
+        <div className="operations-toolbar">
+          {demonstration ? null : <DataScopeControl value={scope} onChange={(next) => { setScope(next); setPage(1); }} />}
+          <label className="module-search"><Search size={15} /><input value={inquiryQuery} onChange={(event) => setInquiryQuery(event.target.value)} placeholder="Search agent runs" aria-label="Search inquiries" /></label>
+          <label className="toolbar-select"><Filter size={14} /><select
             aria-label="Filter runs by status"
             value={status}
             onChange={(event) => {
@@ -119,65 +118,65 @@ function AgentRunsBody({
           >
             <option value="">All statuses</option>
             <option value="running">Running</option>
-            <option value="awaiting_approval">Awaiting approval</option>
+            <option value="awaiting_approval">Pending decision</option>
             <option value="completed">Completed</option>
             <option value="failed">Failed</option>
-          </select>
-          <Button type="button" onClick={() => onOpen(true)}>
-            Start from inquiry
-          </Button>
+          </select></label>
         </div>
         {runs.isPending ? <div className="px-4 pb-4"><Skeleton className="h-8 w-full" /></div> : null}
         {runs.isError ? <div className="px-4 pb-4"><RequestError error={runs.error} /></div> : null}
-        <p className="px-4 pb-2 text-xs text-subtle">Newest first. The inquiry field filters this page. Status asks the server for another page.</p>
+        <p className="px-4 pb-2 text-xs text-subtle">Newest first.</p>
         {runs.data && visible.length === 0 ? (
           <p className="px-4 pb-6 text-sm text-muted-foreground">No agent runs match this filter.</p>
         ) : null}
         {visible.length > 0 ? (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Inquiry</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Started</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {visible.map((run) => (
-                <TableRow key={run.id} className={run.id === selectedId ? "bg-accent/40" : undefined}>
-                  <TableCell>
-                    <button type="button" className="text-left font-medium" onClick={() => onSelect(run.id)}>
-                      {run.inquiry_subject}
-                    </button>
-                  </TableCell>
-                  <TableCell>
-                    <p className={`text-xs uppercase tracking-[0.12em] ${statusClass(run.status)}`}>{run.status.replaceAll("_", " ")}</p>
-                    {run.error_code ? <p className="mt-1 text-xs text-muted-foreground">{run.error_code}</p> : null}
-                  </TableCell>
-                  <TableCell>{new Date(run.started_at).toLocaleString()}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+          <ol className="run-timeline" aria-label="Agent run history">
+            {visible.map((run) => {
+              const presentation = presentedRun(run);
+              return (
+              <li key={run.id}>
+              <button type="button" className="run-event" aria-current={run.id === selectedId || undefined} onClick={() => onSelect(run.id)}>
+                <span><strong>{run.inquiry_subject}</strong><small>{presentation.label}</small></span>
+                <span className={presentation.tone}>{presentation.label}</span>
+                <span>{new Date(run.started_at).toLocaleDateString()}</span>
+                <span>{runDuration(run.started_at, run.finished_at, run.status)}</span>
+                <span>{run.error_code ? "Needs attention" : "Recorded"}</span>
+                <ChevronRight size={15} />
+              </button>
+              </li>
+              );
+            })}
+          </ol>
         ) : null}
         {runs.data ? (
           <Pager page={runs.data.page} pageSize={runs.data.page_size} total={runs.data.total} onPage={setPage} />
         ) : null}
       </section>
-      <section className="rounded-[10px] bg-muted p-4">
-        {detail.isPending && selectedId ? <Skeleton className="h-32 w-full" /> : null}
-        {detail.isError ? <RequestError error={detail.error} /> : null}
-        {!selectedId ? <p className="text-sm text-muted-foreground">Select a run to inspect its steps.</p> : null}
-        {detail.data ? (
-          <RunDetail
-            organizationId={organizationId}
-            detail={detail.data}
-            pending={resume.isPending}
-            error={resume.error}
-            onResume={() => resume.mutate(detail.data.run.id)}
-          />
-        ) : null}
-      </section>
+      {selectedId ? <button type="button" className="drawer-backdrop" aria-label="Close run details" onClick={() => onSelect(null)} /> : null}
+      {selectedId ? (
+        <aside className="drawer operations-drawer run-drawer" aria-label="Run details">
+          <div className="drawer-header">
+            <div>
+              <h2>{detail.data?.run.inquiry_subject ?? "Agent run"}</h2>
+              <p>{detail.data ? presentedRun(detail.data.run).label : "Loading run"}</p>
+            </div>
+            <Button size="icon" variant="ghost" aria-label="Close run details" onClick={() => onSelect(null)}>×</Button>
+          </div>
+          <div className="drawer-content">
+            {detail.isPending ? <Skeleton className="h-32 w-full" /> : null}
+            {detail.isError ? <RequestError error={detail.error} /> : null}
+            {detail.data ? (
+              <RunDetail
+                organizationId={organizationId}
+                detail={detail.data}
+                pending={resume.isPending}
+                error={resume.error}
+                onResume={() => resume.mutate(detail.data.run.id)}
+              />
+            ) : null}
+          </div>
+        </aside>
+      ) : null}
       <StartDialog
         organizationId={organizationId}
         open={open}
@@ -188,8 +187,159 @@ function AgentRunsBody({
         }}
       />
     </div>
+    <AssistantExecutions organizationId={organizationId} />
     </div>
   );
+}
+
+function AssistantExecutions({ organizationId }: { organizationId: string }) {
+  const admin = useWorkspace().role === "admin";
+  const [selected, setSelected] = useState<string | null>(null);
+  const [status, setStatus] = useState<"" | "running" | "completed" | "failed">("");
+  const runs = useQuery({
+    queryKey: ["assistant-executions", organizationId],
+    queryFn: () => listAssistantExecutions(organizationId),
+  });
+  const items = (runs.data?.items ?? []).filter((item) => status === "" || item.status === status);
+  const current = items.find((item) => item.id === selected) ?? null;
+  return (
+    <section className="rounded-lg border border-border bg-card p-5 shadow-sm" aria-label="Assistant executions">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h2 className="text-base font-semibold">Assistant executions</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Each execution stays tied to the conversation that asked for it. The steps are the tools that ran, the records they returned, and whether a person still has to approve an action.
+          </p>
+        </div>
+        <select className={selectClass} aria-label="Filter assistant executions" value={status} onChange={(event) => setStatus(event.target.value as "" | "running" | "completed" | "failed")}>
+          <option value="">All outcomes</option>
+          <option value="running">Pending</option>
+          <option value="completed">Successful</option>
+          <option value="failed">Failed</option>
+        </select>
+      </div>
+      {runs.isPending ? <Skeleton className="mt-4 h-8 w-full" /> : null}
+      {runs.isError ? <div className="mt-4"><RequestError error={runs.error} /></div> : null}
+      {runs.data && items.length === 0 ? (
+        <p className="mt-4 text-sm text-muted-foreground">{status ? "No executions match this outcome." : "No assistant executions are stored yet."}</p>
+      ) : null}
+      {items.length > 0 ? (
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Request</TableHead>
+              <TableHead>Tools</TableHead>
+              <TableHead>Status</TableHead>
+              <TableHead>Duration</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {items.map((item) => (
+              <TableRow key={item.id}>
+                <TableCell>
+                  <button type="button" className="text-left font-medium" aria-current={item.id === selected || undefined} onClick={() => setSelected(item.id)}>
+                    {item.request}
+                  </button>
+                </TableCell>
+                <TableCell>{item.tools.length > 0 ? item.tools.join(", ") : "No tool selected"}</TableCell>
+                <TableCell className={statusClass(item.status === "running" ? "pending" : item.status)}>{item.status === "running" ? "Pending" : item.status}</TableCell>
+                <TableCell>{runDuration(item.started_at, item.finished_at, item.status === "running" ? "running" : "completed")}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      ) : null}
+      {current ? <ExecutionDetail execution={current} admin={admin} /> : null}
+    </section>
+  );
+}
+
+function ExecutionDetail({ execution, admin }: { execution: AssistantExecution; admin: boolean }) {
+  return (
+    <div className="mt-4 space-y-3">
+      <p className="text-sm font-medium">{execution.request}</p>
+      <p className="text-sm">
+        <Link className="underline" href={`/assistant?conversation=${execution.conversation_id}`}>
+          Open the conversation
+        </Link>
+      </p>
+      {execution.error_message ? <p className="text-sm text-destructive">{execution.error_message}</p> : null}
+      {execution.steps.length === 0 ? <p className="text-sm text-muted-foreground">No tool step is stored for this request.</p> : null}
+      <ol className="space-y-2">
+        {execution.steps.map((step) => (
+          <li key={`${execution.id}-${step.sequence}`} className="rounded-md border border-border px-3 py-2 text-sm">
+            <p className="font-medium">{stepTitle(step.tool_name)} · {step.status === "succeeded" ? "Completed" : step.status === "recovered" ? "Recovered" : "Needs attention"} · {step.duration_ms} ms</p>
+            <ArgumentList arguments={step.arguments} />
+            {step.recovery ? <p className="mt-1 text-muted-foreground">{step.recovery}</p> : null}
+            {step.error_message ? <p className="mt-1 text-destructive">{step.error_message}</p> : null}
+            {step.records.length > 0 ? (
+              <ul className="mt-2 space-y-1">
+                {step.records.slice(0, 6).map((record, index) => (
+                  <li key={`${step.sequence}-${index}`}>
+                    <EvidenceLink record={record} />
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </li>
+        ))}
+      </ol>
+      {admin && (execution.tokens_in !== null || execution.tokens_out !== null) ? (
+        <details className="text-sm text-muted-foreground">
+          <summary className="cursor-pointer">Administrator usage</summary>
+          <p className="mt-2">Tokens in {execution.tokens_in ?? 0}, out {execution.tokens_out ?? 0}. Model reasoning is not stored.</p>
+        </details>
+      ) : null}
+    </div>
+  );
+}
+
+function ArgumentList({ arguments: values }: { arguments: Record<string, unknown> }) {
+  const entries = Object.entries(values).filter((entry) => typeof entry[1] === "string" || typeof entry[1] === "number" || typeof entry[1] === "boolean");
+  if (entries.length === 0) {
+    return null;
+  }
+  return (
+    <p className="mt-1 text-muted-foreground">
+      {entries.map(([key, value]) => `${key}: ${String(value)}`).join(" · ")}
+    </p>
+  );
+}
+
+function EvidenceLink({ record }: { record: Record<string, unknown> }) {
+  const title = typeof record.title === "string" ? record.title : typeof record.record_type === "string" ? record.record_type : "Record";
+  const excerpt = typeof record.excerpt === "string" && record.excerpt ? ` — ${record.excerpt}` : "";
+  const href = recordHref(record);
+  return href ? <Link className="underline" href={href}>{title}</Link> : <span>{title}{excerpt}</span>;
+}
+
+function recordHref(record: Record<string, unknown>): string | null {
+  const kind = typeof record.record_type === "string" ? record.record_type : "";
+  const id = typeof record.record_id === "string" ? record.record_id : "";
+  if (kind === "approval" && id) {
+    return `/approvals?approval=${encodeURIComponent(id)}`;
+  }
+  if (kind === "document") {
+    return "/knowledge";
+  }
+  if (kind === "lead" || kind === "contact" || kind === "company" || kind === "opportunity") {
+    return "/crm";
+  }
+  return null;
+}
+
+function statusBadge(status: string): string {
+  if (status === "completed" || status === "executed" || status === "approved") return "badge badge-green";
+  if (status === "failed" || status === "needs_attention" || status === "rejected") return "badge badge-red";
+  if (status === "awaiting_approval" || status === "pending") return "badge badge-amber";
+  return "badge badge-blue";
+}
+
+function presentedRun(run: { status: RunStatus; model_steps?: number }): { label: string; tone: string } {
+  if (run.status === "completed" && (run.model_steps ?? 0) === 0) {
+    return { label: "Recorded, no model steps", tone: "badge" };
+  }
+  return { label: run.status.replaceAll("_", " "), tone: statusBadge(run.status) };
 }
 
 function statusClass(status: string): string {
@@ -288,6 +438,9 @@ function runReason(detail: AgentRunDetail): string {
   if (run.status === "awaiting_approval") {
     return `Waiting for an admin. ${pending} proposal${pending === 1 ? "" : "s"} still need a decision in Approvals. Nothing is written until Execute.`;
   }
+  if (run.status === "completed" && detail.events.length === 0) {
+    return "This run is stored as finished. No model steps were recorded, so it is not a successful language-model execution.";
+  }
   if (run.status === "completed") {
     return "The run finished. Executed proposals are listed below. Rejected proposals were not written.";
   }
@@ -305,6 +458,78 @@ function nextAction(detail: AgentRunDetail): string {
     return "Nothing else is waiting. The execution results below are the stored outcome.";
   }
   return "Resume continues a paused run. A pending proposal still has to be decided first.";
+}
+
+function runDuration(started: string, finished: string | null, status: RunStatus): string {
+  const start = new Date(started).getTime();
+  if (!Number.isFinite(start)) {
+    return "Not stored";
+  }
+  if (!finished && status !== "running" && status !== "awaiting_approval") {
+    return "End not stored";
+  }
+  const end = finished ? new Date(finished).getTime() : Date.now();
+  if (!Number.isFinite(end) || end < start) {
+    return "Not stored";
+  }
+  const seconds = Math.round((end - start) / 1000);
+  if (seconds < 60) {
+    return finished ? `${seconds}s` : `${seconds}s so far`;
+  }
+  const minutes = Math.floor(seconds / 60);
+  const rest = seconds % 60;
+  const clock = rest === 0 ? `${minutes}m` : `${minutes}m ${rest}s`;
+  return finished ? clock : `${clock} so far`;
+}
+
+const toolSteps = new Set(["classify", "retrieve_knowledge", "lookup_customer"]);
+
+function ToolCalls({ events }: { events: AgentEvent[] }) {
+  const calls = events.filter((event) => toolSteps.has(event.step));
+  return (
+    <div>
+      <h3 className="mb-2 text-sm font-medium">Tool calls</h3>
+      {calls.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No tool call is stored for this run.</p>
+      ) : null}
+      {calls.map((event) => (
+        <p key={event.id} className="text-sm text-muted-foreground">
+          <span className="font-medium text-foreground">{stepTitle(event.step)}</span>
+          {` · ${eventOutcome(event)}`}
+        </p>
+      ))}
+    </div>
+  );
+}
+
+function SupportingRecords({ detail }: { detail: AgentRunDetail }) {
+  const documents = detail.events.flatMap((event) => knowledgeHits(event.detail).map((hit) => hit.title));
+  const leadId = relatedLeadId(detail) ?? lookupLead(detail);
+  const titles = [...new Set(documents)];
+  return (
+    <div>
+      <h3 className="mb-2 text-sm font-medium">Supporting records</h3>
+      <p className="text-sm text-muted-foreground">
+        Inquiry: {detail.run.inquiry_subject}.{" "}
+        <Link className="underline" href="/crm?tab=inquiries">Open inquiries</Link>
+      </p>
+      <p className="mt-1 text-sm text-muted-foreground">
+        Lead: {leadId ?? "not stored on this run"}.
+      </p>
+      <p className="mt-1 text-sm text-muted-foreground">
+        Documents: {titles.length === 0 ? "none stored on the knowledge step" : titles.join(", ")}
+      </p>
+    </div>
+  );
+}
+
+function lookupLead(detail: AgentRunDetail): string | null {
+  for (const event of detail.events) {
+    if (event.step === "lookup_customer" && typeof event.detail.lead_id === "string" && event.detail.lead_id) {
+      return event.detail.lead_id;
+    }
+  }
+  return null;
 }
 
 function relatedLeadId(detail: AgentRunDetail): string | null {
@@ -373,22 +598,20 @@ function RunDetail({
           {trace.data.traces.map((item, index) => (
             <p key={`${item.operation}-${index}`} className="text-sm text-muted-foreground">
               {item.operation} {item.status}.
-              {item.latency_ms !== null ? ` ${item.latency_ms} ms.` : " Latency was not recorded."}
-              {item.tokens_in !== null || item.tokens_out !== null
-                ? ` Tokens ${item.tokens_in ?? 0}/${item.tokens_out ?? 0}.`
-                : " Tokens were not recorded."}
-              {item.cost_usd !== null ? ` Cost ${item.cost_usd}.` : ""}
-              {` Langfuse: ${item.langfuse_status}`}
+              {item.latency_ms !== null ? ` ${item.latency_ms} ms.` : ""}
+              {item.error_code ? ` ${item.error_code}.` : ""}
             </p>
           ))}
         </div>
       ) : null}
+      <ToolCalls events={detail.events} />
+      <SupportingRecords detail={detail} />
       <div>
         <h3 className="mb-2 text-sm font-medium">Timeline</h3>
-        <ol className="space-y-2">
-          {detail.events.length === 0 ? <li className="text-sm text-muted-foreground">No steps are stored for this run.</li> : null}
+        <ol className="exec-timeline">
+          {detail.events.length === 0 ? <li className="exec-step text-sm text-muted-foreground">No steps are stored for this run.</li> : null}
           {detail.events.map((event) => (
-            <li key={event.id} className="rounded-[10px] bg-secondary px-3 py-2 text-sm">
+            <li key={event.id} className="exec-step text-sm">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-medium">{stepTitle(event.step)}</span>
                 <span className={`text-xs uppercase tracking-[0.12em] ${statusClass(event.status)}`}>{event.status}</span>
@@ -411,15 +634,17 @@ function RunDetail({
           {detail.approvals.map((approval) => (
             <article key={approval.id} className="rounded-[10px] bg-secondary p-3 text-sm">
               <div className="mb-2 flex items-center justify-between gap-2">
-                <span className="font-medium">{approval.action_type.replaceAll("_", " ")}</span>
+                <span className="font-medium">{actionLabel(approval.action_type)}</span>
                 <span className={`text-xs uppercase tracking-[0.12em] ${statusClass(approval.status)}`}>{approval.status}</span>
               </div>
-              <Link className="text-sm text-primary underline" href={`/approvals?approval=${approval.id}`}>Open the decision</Link>
-              <pre className="mt-2 overflow-x-auto rounded-[10px] bg-background p-2 text-xs">{JSON.stringify(approval.payload, null, 2)}</pre>
+              <p className="text-sm font-medium">{proposalChange(approval.action_type, approval.payload)}</p>
+              <p className="mt-1 text-sm text-muted-foreground">Affected: {proposalTarget(approval.payload)}</p>
+              <p className="mt-1 text-sm leading-6 text-muted-foreground">{proposalRisk(approval.action_type)}</p>
+              <Link className="mt-3 inline-block text-sm text-primary underline" href={`/approvals?approval=${approval.id}`}>Review proposal</Link>
               {executionSummary(approval.execution_result) ? (
                 <p className="mt-2 text-muted-foreground">{executionSummary(approval.execution_result)}</p>
               ) : null}
-              {approval.execution_error ? <p className="mt-2 text-red-300">{approval.execution_error}</p> : null}
+              {approval.execution_error ? <p className="mt-2 text-destructive">{approval.execution_error}</p> : null}
             </article>
           ))}
         </div>

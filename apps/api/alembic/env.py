@@ -12,14 +12,22 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from app.core.config import get_settings
 from app.db.base import Base
 from app.domains.agents import models as agent_models  # noqa: F401
+from app.domains.audit import models as audit_models  # noqa: F401
 from app.domains.automation import models as automation_models  # noqa: F401
 from app.domains.approvals import models as approval_models  # noqa: F401
 from app.domains.assistant import models as assistant_models  # noqa: F401
 from app.domains.crm import models as crm_models  # noqa: F401
 from app.domains.identity import models  # noqa: F401
+from app.domains.identity import invitation_models  # noqa: F401
+from app.domains.integrations import calendar_models  # noqa: F401
+from app.domains.integrations import models as integration_models  # noqa: F401
 from app.domains.knowledge import models as knowledge_models  # noqa: F401
+from app.domains.knowledge import reindex_models  # noqa: F401
 from app.domains.ml import models as ml_models  # noqa: F401
 from app.domains.observability import models as observability_models  # noqa: F401
+from app.domains.platform import models as platform_models  # noqa: F401
+from app.domains.industry import models as industry_models  # noqa: F401
+from app.domains.onboarding import models as onboarding_models  # noqa: F401
 
 config = context.config
 

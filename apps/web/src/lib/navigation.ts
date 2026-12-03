@@ -1,14 +1,19 @@
 import {
-  Activity,
-  BarChart3,
+  Blocks,
   BookOpen,
-  Bot,
-  CheckCheck,
+  ChartNoAxesCombined,
+  CircleGauge,
   LayoutDashboard,
   Settings,
-  Sparkles,
+  ListChecks,
+  Activity,
   Users,
   Workflow,
+  Inbox,
+  Megaphone,
+  BadgeCheck,
+  Bot,
+  CreditCard,
   type LucideIcon,
 } from "lucide-react";
 
@@ -24,20 +29,24 @@ export type NavGroup = {
 };
 
 const overview = { href: "/overview", label: "Overview", icon: LayoutDashboard };
-const assistant = { href: "/assistant", label: "AI Assistant", icon: Sparkles };
+const assistant = { href: "/assistant", label: "Assistant", icon: Bot };
 const crm = { href: "/crm", label: "CRM", icon: Users };
 const knowledge = { href: "/knowledge", label: "Knowledge", icon: BookOpen };
-const agentRuns = { href: "/agent-runs", label: "Agent Runs", icon: Bot };
-const approvals = { href: "/approvals", label: "Approvals", icon: CheckCheck };
-const workflows = { href: "/workflows", label: "Workflows", icon: Workflow };
-const analytics = { href: "/analytics", label: "Analytics", icon: BarChart3 };
-const monitoring = { href: "/monitoring", label: "Monitoring", icon: Activity };
+const inbox = { href: "/inbox", label: "Inbox", icon: Inbox };
+const campaigns = { href: "/campaigns", label: "Campaigns", icon: Megaphone };
+const agentRuns = { href: "/agent-runs", label: "Agent Runs", icon: Activity };
+const approvals = { href: "/approvals", label: "Approvals", icon: BadgeCheck };
+const automations = { href: "/workflows", label: "Workflows", icon: Workflow };
+const integrations = { href: "/integrations", label: "Integrations", icon: Blocks };
+const analytics = { href: "/analytics", label: "Analytics", icon: ChartNoAxesCombined };
+const monitoring = { href: "/monitoring", label: "Monitoring", icon: CircleGauge };
 const settings = { href: "/settings", label: "Settings", icon: Settings };
+const billing = { href: "/billing", label: "Billing", icon: CreditCard };
+const setup = { href: "/setup", label: "Setup", icon: ListChecks };
 
 export const navigationGroups: NavGroup[] = [
-  { label: "Business operations", items: [overview, assistant, crm, knowledge] },
-  { label: "Operations", items: [agentRuns, approvals, workflows] },
-  { label: "Insight", items: [analytics, monitoring, settings] },
+  { label: "Work", items: [overview, crm, inbox, assistant, knowledge, approvals, automations, agentRuns, analytics, campaigns] },
+  { label: "Manage", items: [monitoring, integrations, billing, settings, setup] },
 ];
 
 export const navigation: NavItem[] = navigationGroups.flatMap((group) => group.items);

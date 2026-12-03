@@ -31,10 +31,10 @@ services:
       ATLAS_LLM_BASE_URL: ${ATLAS_LLM_BASE_URL:-https://api.openai.com/v1}
       ATLAS_LLM_API_KEY: ${ATLAS_LLM_API_KEY:-}
       ATLAS_LLM_MODEL: ${ATLAS_LLM_MODEL:-gpt-4o-mini}
-      ATLAS_EMBEDDING_BASE_URL: ${ATLAS_EMBEDDING_BASE_URL:-https://api.openai.com/v1}
+      ATLAS_EMBEDDING_BASE_URL: ${ATLAS_EMBEDDING_BASE_URL:-http://host.docker.internal:11434/v1}
       ATLAS_EMBEDDING_API_KEY: ${ATLAS_EMBEDDING_API_KEY:-}
-      ATLAS_EMBEDDING_MODEL: ${ATLAS_EMBEDDING_MODEL:-text-embedding-3-small}
-      ATLAS_EMBEDDING_DIMENSIONS: ${ATLAS_EMBEDDING_DIMENSIONS:-1536}
+      ATLAS_EMBEDDING_MODEL: ${ATLAS_EMBEDDING_MODEL:-nomic-embed-text:v1.5}
+      ATLAS_EMBEDDING_DIMENSIONS: ${ATLAS_EMBEDDING_DIMENSIONS:-768}
       ATLAS_MAX_COSINE_DISTANCE: ${ATLAS_MAX_COSINE_DISTANCE:-0.55}
       ATLAS_MAX_UPLOAD_BYTES: ${ATLAS_MAX_UPLOAD_BYTES:-10485760}
       ATLAS_STORAGE_DIR: /var/lib/atlas/storage
@@ -47,10 +47,19 @@ services:
       ATLAS_PUBLIC_API_URL: ${ATLAS_PUBLIC_API_URL:-http://api:8000}
       ATLAS_N8N_LEAD_WEBHOOK_URL: ${ATLAS_N8N_LEAD_WEBHOOK_URL:-http://n8n:5678/webhook/atlas-lead}
       ATLAS_EMAIL_MODE: ${ATLAS_EMAIL_MODE:-sandbox}
+      ATLAS_CAMPAIGN_PUBLIC_URL: ${ATLAS_CAMPAIGN_PUBLIC_URL:-http://127.0.0.1:${API_PORT:-8000}}
+      ATLAS_CAMPAIGN_LINK_SECRET: ${ATLAS_CAMPAIGN_LINK_SECRET:-}
+      ATLAS_INBOX_WEBHOOK_SECRET: ${ATLAS_INBOX_WEBHOOK_SECRET:-}
+      ATLAS_WHATSAPP_WEBHOOK_VERIFY_TOKEN: ${ATLAS_WHATSAPP_WEBHOOK_VERIFY_TOKEN:-}
+      ATLAS_WHATSAPP_WEBHOOK_APP_SECRET: ${ATLAS_WHATSAPP_WEBHOOK_APP_SECRET:-}
       ATLAS_SMTP_HOST: mailpit
       ATLAS_SMTP_PORT: 1025
       ATLAS_SMTP_FROM: ${ATLAS_SMTP_FROM:-atlas@localhost}
       ATLAS_CALENDAR_MODE: simulation
+      ATLAS_GOOGLE_CALENDAR_CLIENT_ID: ${ATLAS_GOOGLE_CALENDAR_CLIENT_ID:-}
+      ATLAS_GOOGLE_CALENDAR_CLIENT_SECRET: ${ATLAS_GOOGLE_CALENDAR_CLIENT_SECRET:-}
+      ATLAS_GOOGLE_CALENDAR_REDIRECT_URI: ${ATLAS_GOOGLE_CALENDAR_REDIRECT_URI:-}
+      ATLAS_GOOGLE_CALENDAR_WEB_ORIGIN: ${ATLAS_GOOGLE_CALENDAR_WEB_ORIGIN:-}
     volumes:
       - atlas_uploads:/var/lib/atlas/storage
       - atlas_models:/var/lib/atlas/models
@@ -74,14 +83,20 @@ services:
       retries: 12
       start_period: 40s
     restart: unless-stopped
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
 
   web:
     profiles: ["demo"]
     build:
-      context: ../apps/web
+      context: ../apps/web-rebuild
       dockerfile: Dockerfile
       args:
-        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://127.0.0.1:8000}
+        ATLAS_API_URL: ${ATLAS_API_URL:-http://api:8000}
+        ATLAS_PUBLIC_SITE: ${ATLAS_PUBLIC_SITE:-}
+    environment:
+      ATLAS_API_URL: ${ATLAS_API_URL:-http://api:8000}
+      ATLAS_PUBLIC_SITE: ${ATLAS_PUBLIC_SITE:-}
     ports:
       - "${WEB_PORT:-3000}:3000"
     depends_on:
@@ -113,7 +128,10 @@ services:
       GENERIC_TIMEZONE: UTC
       N8N_DIAGNOSTICS_ENABLED: "false"
       N8N_SECURE_COOKIE: "false"
+      # ATLAS_PUBLIC_API_URL stays the operational callback. 8012 is the
+      # portfolio API. 8013 is the Harbor listener. All three stay allowed.
       ATLAS_PUBLIC_API_URL: ${ATLAS_PUBLIC_API_URL:-http://host.docker.internal:8000}
+      ATLAS_LEAD_CALLBACK_ORIGINS: ${ATLAS_LEAD_CALLBACK_ORIGINS:-http://api:8000,http://host.docker.internal:8000,http://host.docker.internal:8012,http://host.docker.internal:8013}
       ATLAS_HOOK_SECRET: ${ATLAS_HOOK_SECRET:-}
       ATLAS_HOOK_KEY_ID: ${ATLAS_HOOK_KEY_ID:-}
       N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"

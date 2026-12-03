@@ -1,6 +1,89 @@
 # Architecture
 
-ATLAS is a modular monolith. Day 1 is the platform shell. Day 2 adds CRM, document retrieval, and a read-only assistant. Day 3 adds an inquiry agent that pauses for a human approval before it writes CRM records. Day 4 adds n8n-triggered automation, signed webhooks, sandbox email, and a simulated calendar.
+ATLAS 2.0 is a modular monolith. One FastAPI process owns identity, CRM, knowledge, the Assistant, Intelligence Center detection, Automation Studio execution, approvals, billing entitlements, and industry configuration. The canonical client is `apps/web-rebuild`. PostgreSQL with pgvector is the system of record. n8n, live email, WhatsApp, Google Calendar, Stripe, and a connected chat model are optional integrations. They are not required to install the product, and the default configuration does not enable live external operations.
+
+An inquiry can be investigated from retrieved documents and CRM rows. A consequential CRM write, customer message, or external action stops on a stored approval. Automation Studio executes a published graph inside the API. The legacy workflow tables and the optional n8n callback path remain for the earlier lead and follow-up flows. Where a stage note below says a runtime was not enabled yet, the later stage section is the current behavior.
+
+## Current topology
+
+```mermaid
+flowchart LR
+  browser[Browser]
+  web[Next.js canonical client]
+  api[FastAPI modular monolith]
+  db[(PostgreSQL and pgvector)]
+  files[Upload storage]
+  browser --> web
+  web -->|same origin /api| api
+  api --> db
+  api --> files
+```
+
+Optional integrations sit beside that core. A missing provider fails closed. It does not become part of the mandatory install.
+
+```mermaid
+flowchart TD
+  api[FastAPI]
+  llm[Private chat or embedding provider]
+  smtp[Sandbox or approved email]
+  stripe[Sandbox billing provider]
+  n8n[Optional n8n]
+  calendar[Optional calendar provider]
+  api -.-> llm
+  api -.-> smtp
+  api -.-> stripe
+  api -.-> n8n
+  api -.-> calendar
+```
+
+Identity and tenant authorization:
+
+```mermaid
+flowchart TD
+  cookie[HttpOnly session cookie]
+  user[User row]
+  membership[Membership in the path organization]
+  role[Admin or staff role]
+  operator[Platform operator row]
+  cookie --> user
+  user --> membership
+  membership --> role
+  user --> operator
+```
+
+A path organization id is a lookup key. The server loads the membership for the authenticated user. Platform operator authority is a separate persisted row. A workspace administrator does not inherit it.
+
+Intelligence and evidence:
+
+```mermaid
+flowchart LR
+  question[Assistant question]
+  retrieval[Tenant retrieval]
+  evidence[Document and CRM evidence]
+  answer[Grounded answer or refusal]
+  detector[Rule-based detectors]
+  insight[Intelligence Center insight]
+  question --> retrieval --> evidence --> answer
+  records[Stored CRM and tasks] --> detector --> insight
+```
+
+Deterministic qualification uses the `double` provider. A private provider is used only when configured. Detector output is rule-based. Neither one is an unrestricted model-quality claim.
+
+Automation Studio and approval:
+
+```mermaid
+flowchart TD
+  template[Governed template]
+  draft[Draft graph]
+  published[Immutable published version]
+  run[Durable run]
+  approval[Approval for a consequential step]
+  result[Persisted business result]
+  template --> draft --> published --> run
+  run --> approval --> result
+```
+
+Billing enforcement reads the organization subscription and the usage ledger. Sandbox mode does not create a live charge. Industry configuration writes tenant-scoped pack state, typed CRM fields, and dashboard calculations. Applying a pack does not activate a workflow.
 
 ## Backend
 
@@ -10,7 +93,7 @@ n8n is an external workflow runner. It receives lead events and calls ATLAS webh
 
 Webhook signing secrets are sealed with a key derived from `ATLAS_SECRET_KEY` before they are stored. The create response returns the secret once. Later reads, including the automations snapshot, do not include it. Rotating `ATLAS_SECRET_KEY` makes an existing sealed secret unreadable until the integration key is created again. A value stored before sealing still verifies, and it should be replaced.
 
-The webhook rate limit counts requests in the API process that received them. The default is 30 requests per minute for each integration key. Failed logins are counted the same way: 8 per email and 40 per direct client address inside 15 minutes. Neither counter is shared with another process. The login address is the TCP peer, not `X-Forwarded-For`.
+The webhook rate limit counts requests in the API process that received them. The default is 30 requests per minute for each integration key and is not shared with another process. Login throttles are stored in PostgreSQL since migration `20261129_0059`, so they survive a process restart. The login address is the TCP peer, not `X-Forwarded-For`.
 
 `ATLAS_PUBLIC_DEMO=true` refuses a paid model key, live email, an n8n URL, and the development seed. The seed also refuses `ATLAS_ENVIRONMENT=production` because it resets the example passwords.
 
@@ -54,11 +137,18 @@ Operation traces are stored locally. Langfuse export runs only when both keys ar
 
 ## Frontend
 
-`apps/web` is a Next.js App Router client of the API. Authenticated pages call `/api/v1/auth/me`. CRM, knowledge, the assistant, agent runs, approvals, workflows, analytics, and monitoring call the organization routes with the session cookie. Workflows shows automation status, recent runs, sandbox email, and simulated bookings. It does not embed the n8n editor. Analytics and overview counts come from the analytics endpoint. An organization with no leads or inquiries sees an empty state.
+`apps/web-rebuild` is the canonical Next.js App Router client of the API and the client used by staging, production, and portfolio Compose. Authenticated pages call `/api/v1/auth/me`. CRM, knowledge, the assistant, agent runs, approvals, workflows, analytics, and monitoring call the organization routes with the session cookie. Workflows shows automation status, recent runs, sandbox email, and simulated bookings. It does not embed the n8n editor. Analytics and overview counts come from the analytics endpoint. An organization with no leads or inquiries sees an empty state. `apps/web` is retained as a legacy client while useful coverage is migrated; it is not a deployment target.
+
+The Stage 2.1 Automation Studio is a separate tenant-scoped design surface in
+`apps/web-rebuild`. Its React Flow canvas persists typed graph JSON through the
+FastAPI Automation Studio API. PostgreSQL owns draft and published version
+records; the server registry and validator are authoritative. Legacy
+`workflow_definitions` remain intact and are exposed only as read-only
+compatibility data. Stage 2.1 did not enable a graph runtime. Stage 2.2, documented below, is the current bounded runtime.
 
 ## Engineering standards
 
-Cursor rules in `.cursor/rules` record the boundaries above. The review procedure is `.cursor/skills/engineering-review/SKILL.md`. Ruff, mypy, pytest, ESLint, the Next.js build, TypeScript, and gitleaks run in `.github/workflows/ci.yml` and `scripts/check.ps1`. The browser walkthrough is `npm run e2e` in `apps/web`. Deployment, the demo script, and the case study are in `docs/deployment.md`, `docs/demo.md`, and `docs/case-study.md`.
+Ruff, mypy, pytest, ESLint, the Next.js build, TypeScript, and gitleaks run in `.github/workflows/ci.yml` and `scripts/check.ps1`. The canonical browser walkthrough is `npm run e2e` in `apps/web-rebuild`; retained legacy checks run separately in `apps/web`. Deployment, the demo script, and the case study are in `docs/deployment.md`, `docs/demo.md`, and `docs/case-study.md`.
 
 ## Diagrams
 
@@ -76,6 +166,110 @@ flowchart LR
   api --> n8n
   api --> mail
 ```
+
+## Stage 2.2 durable automation execution
+
+The canonical Automation Studio runtime is a separate bounded execution path
+from the legacy workflow compatibility layer. An activated workflow pins an
+immutable executable graph version; `automation_studio_runs` is the durable
+run state and `automation_studio_steps` is the durable per-node state. The
+worker leases, resumes, retries, and recovers these records before processing
+legacy scheduled work. CRM, inbox, and intelligence event adapters dispatch
+only to tenant-scoped active Studio workflows.
+
+The runtime is a sequential DAG interpreter with no user code evaluation,
+loops, live external delivery, or provider calls. Validation enforces bounded
+configuration, safe references, one trigger, explicit branch paths, terminal
+nodes, causal depth, step count, idempotency, and approval precedence.
+Approval records bind to the exact consequential operation payload and resume
+verifies the payload hash before mutation.
+
+Stage 2.3 adds a governed template catalog above this runtime. Each template
+declares its supported trigger, required business data, user configuration,
+permissions, approval boundary, and limitations. Server-side instantiation
+deep-copies only allowlisted configuration into a graph; credentials and
+arbitrary integration references are rejected. Run responses include the
+immutable version graph that produced the run, allowing the canonical UI to
+render historical execution accurately while step history exposes persisted
+inputs, outputs, failures, retries, and approval references.
+
+## Stage 3.1 self-service identity and workspace lifecycle
+
+Self-service registration is an explicit configuration switch and is disabled
+by default. Registration creates an Argon2-hashed password and an unverified
+user, then delivers only a sandbox verification message. Verification tokens
+are stored as SHA-256 hashes with expiry, revocation, and one-use state. Login
+and workspace creation require `email_verified_at`; generic responses and a
+persistent database-backed flow limiter avoid account enumeration and restart
+reset loopholes.
+
+Workspace creation is a single transaction keyed by a required
+`Idempotency-Key`. It creates the organization, admin membership, onboarding
+setup, agent configuration, free sandbox subscription, provisioning record,
+and audit events together. The frontend never assigns a workspace id from
+client input: after verification and login, the API session determines whether
+the user needs the three-step onboarding screen. All organization routes still
+resolve membership server-side, including users with multiple workspaces.
+
+The onboarding UI persists company profile, team size, timezone, locale,
+currency, description, and bounded business goals before entering the canonical
+workspace shell. Invitation and password-recovery delivery use the existing
+sandbox transport; no live external delivery is enabled by Stage 3.1.
+
+## Stage 3.2 subscription and usage authority
+
+Subscription state is persisted per organization in `OrganizationSubscription`.
+The API resolves the effective plan from active subscription state, keeps
+pending checkout and period-end changes distinct from entitlements, and
+reconciles provider events by monotonic creation time plus event id. Product
+allowance accounting is recorded in `billing_usage_ledger` with a unique
+event key, logical operation id, reservation state, period bounds, and
+provenance. Row locking serializes concurrent reservations for the same
+organization; released reservations are not replayable under the same event
+key. Seats, non-archived document bytes, logical AI requests, and active
+workflow definitions are measured separately from the internal concurrent
+workflow execution safeguard. Sandbox transitions are deterministic and
+never grant live external operations or public inference.
+
+## Stage 3.3 administration and workspace lifecycle
+
+`Organization.lifecycle_status` is `active` or `suspended`. Membership
+authorization still resolves from the session user and path organization id.
+Suspended workspaces reject mutating member requests except leave and billing
+cancel/resume. Background workers and Intelligence Center detection skip
+suspended organizations. Permanent customer-data deletion is not implemented.
+
+Platform operators are a separate persisted identity (`platform_operators`).
+They are provisioned by an existing-account grant or by listing emails in
+`ATLAS_PLATFORM_OPERATOR_EMAILS`. Organization administrators never inherit
+this capability. Platform routes under `/api/v1/platform` expose aggregate
+metrics, a paginated directory, authorized metadata, health, and audited
+suspend/restore. Customer business records stay out of that directory.
+
+Audit events for workspace actions remain in `audit_events`. Platform
+administrative actions are stored in `platform_admin_events` with actor,
+target organization, reason, before/after state, and outcome.
+
+A persisted platform-operator row is authoritative. After `revoked_at` is
+set, bootstrap emails in `ATLAS_PLATFORM_OPERATOR_EMAILS` do not regrant
+access on that database. Remove the email from the environment as well so a
+fresh database does not bootstrap the grant again.
+
+## Stage 4.1 industry configuration
+
+Industry packs are versioned Pydantic documents in
+`app/domains/industry/catalog.py`. Applying a pack writes
+`organization_industry_state`, additive pipeline stages when none exist,
+tenant-scoped CRM field definitions, and detector-setting overlays. Pack
+application does not instantiate or activate Automation Studio workflows.
+Existing customized pipelines conflict rather than being replaced. Custom
+field values are JSON with a closed set of field types. Dashboard metrics use a
+closed `calculation_type` registry. The catalog ships `general-business`,
+`professional-services`, `real-estate`, and `digital-agency` at version 1.0.
+Incompatible pack switching is not supported. The public site and visitor
+demo present one interactive Harbor workspace plus screenshot walkthroughs of
+the industry packs. Additional packs can be added to the same registry without
+a second application.
 
 ```mermaid
 flowchart TD

@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 
+import { CustomerProfile } from "@/components/crm/customer-profile";
 import { ConfirmButton } from "@/components/confirm-button";
 import { Pager } from "@/components/pager";
 import { RequestError } from "@/components/request-error";
@@ -14,9 +15,9 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
-import { createCompany, deleteCompany, listCompanies, updateCompany } from "@/lib/records-api";
+import { ChevronRight } from "lucide-react";
+import { createCompany, getCompany, deleteCompany, listCompanies, restoreCompany, updateCompany } from "@/lib/records-api";
 import { blankToNull, type Company } from "@/lib/records";
 
 const schema = z.object({
@@ -46,18 +47,21 @@ function payload(values: FormValues) {
   };
 }
 
-export function CompaniesPanel({ organizationId }: { organizationId: string }) {
+type Navigate = (target: { tab: "companies" | "contacts" | "leads" | "inquiries" | "opportunities"; id: string | null }) => void;
+
+export function CompaniesPanel({ organizationId, selectedId: requestedId, onNavigate }: { organizationId: string; selectedId?: string | null; onNavigate: Navigate }) {
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
+  const [includeArchived, setIncludeArchived] = useState(false);
+  const [sort, setSort] = useState("name");
   const [open, setOpen] = useState(false);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selectedId = requestedId ?? null;
   const companies = useQuery({
-    queryKey: ["companies", organizationId, query, page],
-    queryFn: () => listCompanies(organizationId, { q: query, page }),
+    queryKey: ["companies", organizationId, query, page, includeArchived, sort],
+    queryFn: () => listCompanies(organizationId, { q: query, page, includeArchived, sort }),
   });
-
   useEffect(() => {
     const timer = window.setTimeout(() => {
       setQuery(search.trim());
@@ -66,18 +70,30 @@ export function CompaniesPanel({ organizationId }: { organizationId: string }) {
     return () => window.clearTimeout(timer);
   }, [search]);
 
-  const selected = companies.data?.items.find((item) => item.id === selectedId) ?? null;
+  const selectedInList = companies.data?.items.find((item) => item.id === selectedId);
+  const record = useQuery({
+    queryKey: ["companies", organizationId, "record", selectedId],
+    queryFn: () => getCompany(organizationId, selectedId ?? ""),
+    enabled: Boolean(selectedId && !selectedInList),
+  });
+  const fresh = selectedInList ?? record.data ?? null;
+  const selected = fresh;
 
   return (
-    <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(18rem,0.8fr)]">
-      <section className="rounded-[10px] bg-muted">
-        <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center">
+    <div className={selected ? "grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(20rem,0.8fr)]" : "min-w-0"}>
+      <section className="overflow-hidden rounded-xl border border-border bg-card shadow-[0_18px_60px_rgba(0,0,0,0.16)]">
+        <div className="flex flex-col gap-3 border-b border-border/80 bg-card/80 p-4 sm:flex-row sm:items-center">
           <Input
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             placeholder="Search companies"
             aria-label="Search companies"
           />
+          <label className="flex items-center gap-2 text-sm text-muted-foreground"><input type="checkbox" checked={includeArchived} onChange={(event) => setIncludeArchived(event.target.checked)} /> Show archived</label>
+          <select aria-label="Sort companies" className="h-10 rounded-md border border-input bg-background px-3 text-sm" value={sort} onChange={(event) => { setSort(event.target.value); setPage(1); }}>
+            <option value="name">Name</option>
+            <option value="updated">Recently updated</option>
+          </select>
           <Button type="button" onClick={() => setOpen(true)}>
             New company
           </Button>
@@ -97,42 +113,37 @@ export function CompaniesPanel({ organizationId }: { organizationId: string }) {
           <p className="px-4 pb-6 text-sm text-muted-foreground">No companies match this search.</p>
         ) : null}
         {companies.data && companies.data.items.length > 0 ? (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Name</TableHead>
-                <TableHead>Industry</TableHead>
-                <TableHead>Website</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {companies.data.items.map((company) => (
-                <TableRow
-                  key={company.id}
-                  className={company.id === selectedId ? "bg-accent/40" : undefined}
-                  onClick={() => setSelectedId(company.id)}
-                >
-                  <TableCell>
-                    <button type="button" className="text-left font-medium" onClick={() => setSelectedId(company.id)}>
-                      {company.name}
-                    </button>
-                  </TableCell>
-                  <TableCell>{company.industry ?? "—"}</TableCell>
-                  <TableCell>{company.website ?? "—"}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
+          <div className="crm-directory" role="table" aria-label="Companies">
+            <div className="crm-person crm-head" role="row"><span /><span>Company</span><span>Industry</span><span>Website</span><span /></div>
+            {companies.data.items.map((company) => (
+              <button
+                key={company.id}
+                type="button"
+                role="row"
+                className="crm-person"
+                aria-current={company.id === selectedId || undefined}
+                onClick={() => onNavigate({ tab: "companies", id: company.id })}
+              >
+                <span className="avatar avatar-blue avatar-md">{company.name.slice(0, 2).toUpperCase()}</span>
+                <span><strong>{company.name}</strong><small>{company.archived_at ? "Archived" : "Active"}</small></span>
+                <span>{company.industry ?? "—"}</span>
+                <span>{company.website ?? "—"}</span>
+                <ChevronRight size={14} />
+              </button>
+            ))}
+          </div>
         ) : null}
         {companies.data ? (
           <Pager page={companies.data.page} pageSize={companies.data.page_size} total={companies.data.total} onPage={setPage} />
         ) : null}
       </section>
+      {record.isError && !selectedInList ? <RequestError error={record.error} /> : null}
       <CompanyEditor
         organizationId={organizationId}
         company={selected}
+        onNavigate={onNavigate}
         onDeleted={() => {
-          setSelectedId(null);
+          onNavigate({ tab: "companies", id: null });
           void queryClient.invalidateQueries({ queryKey: ["companies", organizationId] });
         }}
         onSaved={() => void queryClient.invalidateQueries({ queryKey: ["companies", organizationId] })}
@@ -142,7 +153,7 @@ export function CompaniesPanel({ organizationId }: { organizationId: string }) {
         open={open}
         onOpenChange={setOpen}
         onCreated={(company) => {
-          setSelectedId(company.id);
+          onNavigate({ tab: "companies", id: company.id });
           void queryClient.invalidateQueries({ queryKey: ["companies", organizationId] });
         }}
       />
@@ -196,11 +207,13 @@ function CompanyDialog({
 function CompanyEditor({
   organizationId,
   company,
+  onNavigate,
   onSaved,
   onDeleted,
 }: {
   organizationId: string;
   company: Company | null;
+  onNavigate: Navigate;
   onSaved: () => void;
   onDeleted: () => void;
 }) {
@@ -216,6 +229,7 @@ function CompanyEditor({
       key={company.id}
       organizationId={organizationId}
       company={company}
+      onNavigate={onNavigate}
       onSaved={onSaved}
       onDeleted={onDeleted}
     />
@@ -225,11 +239,13 @@ function CompanyEditor({
 function CompanyEditorForm({
   organizationId,
   company,
+  onNavigate,
   onSaved,
   onDeleted,
 }: {
   organizationId: string;
   company: Company;
+  onNavigate: Navigate;
   onSaved: () => void;
   onDeleted: () => void;
 }) {
@@ -239,11 +255,13 @@ function CompanyEditorForm({
     onSuccess: onSaved,
   });
   const remove = useMutation({ mutationFn: () => deleteCompany(organizationId, company.id), onSuccess: onDeleted });
+  const restore = useMutation({ mutationFn: () => restoreCompany(organizationId, company.id), onSuccess: onDeleted });
 
   return (
-    <aside className="rounded-[10px] bg-muted p-6">
+    <aside className="rounded-[10px] bg-muted p-6" data-testid="crm-detail-companies" data-record-id={company.id} data-archived={company.archived_at ? "true" : "false"}>
       <h2 className="text-base font-semibold">{company.name}</h2>
       <p className="mt-1 text-sm text-muted-foreground">Updated {new Date(company.updated_at).toLocaleString()}</p>
+      <CustomerProfile organizationId={organizationId} companyId={company.id} onNavigate={onNavigate} />
       <div className="mt-4">
         <CompanyFields form={form} formId="company-edit" onSubmit={(values) => save.mutate(values)} />
       </div>
@@ -254,13 +272,11 @@ function CompanyEditorForm({
         <Button type="submit" form="company-edit" disabled={save.isPending}>
           {save.isPending ? "Saving…" : "Save"}
         </Button>
-        <ConfirmButton
-          label="Delete"
-          confirmLabel="Confirm delete"
-          pendingLabel="Deleting…"
-          pending={remove.isPending}
-          onConfirm={() => remove.mutate()}
-        />
+        {company.archived_at ? (
+          <Button type="button" variant="outline" disabled={restore.isPending} onClick={() => restore.mutate()}>{restore.isPending ? "Restoring…" : "Restore"}</Button>
+        ) : (
+          <ConfirmButton label="Archive" confirmLabel="Confirm archive" pendingLabel="Archiving…" pending={remove.isPending} onConfirm={() => remove.mutate()} />
+        )}
       </div>
     </aside>
   );

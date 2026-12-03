@@ -14,6 +14,7 @@ export type Company = {
   notes: string | null;
   created_at: string;
   updated_at: string;
+  archived_at: string | null;
 };
 
 export type CompanyInput = {
@@ -33,6 +34,7 @@ export type Contact = {
   title: string | null;
   created_at: string;
   updated_at: string;
+  archived_at: string | null;
 };
 
 export type ContactInput = {
@@ -66,6 +68,7 @@ export type Lead = {
   notes: string | null;
   created_at: string;
   updated_at: string;
+  archived_at: string | null;
 };
 
 export type LeadInput = {
@@ -73,6 +76,7 @@ export type LeadInput = {
   status?: LeadStatus;
   company_id?: string | null;
   contact_id?: string | null;
+  owner_user_id?: string | null;
   source?: string | null;
   notes?: string | null;
 };
@@ -85,6 +89,7 @@ export type Inquiry = {
   subject: string;
   body: string;
   created_at: string;
+  archived_at: string | null;
 };
 
 export type InquiryInput = {
@@ -112,6 +117,13 @@ export const documentStatuses = ["pending", "processing", "ready", "failed"] as 
 
 export type DocumentStatus = (typeof documentStatuses)[number];
 
+export const documentOrigins = ["operational", "demo"] as const;
+export type DocumentOrigin = (typeof documentOrigins)[number];
+
+export function documentOriginLabel(origin: DocumentOrigin): string {
+  return origin === "demo" ? "Demo" : "Operational";
+}
+
 export type KnowledgeDocument = {
   id: string;
   organization_id: string;
@@ -122,6 +134,8 @@ export type KnowledgeDocument = {
   byte_size: number;
   status: DocumentStatus;
   error_message: string | null;
+  archived_at?: string | null;
+  origin: DocumentOrigin;
   created_at: string;
   updated_at: string;
 };
@@ -141,6 +155,23 @@ export type Conversation = {
   title: string;
   created_at: string;
   updated_at: string;
+  archived_at?: string | null;
+};
+
+export type AssistantProposal = {
+  id: string;
+  kind: "follow_up" | "appointment" | "task";
+  status: "proposed" | "submitted" | "dismissed";
+  title: string;
+  summary: string;
+  result_label: string;
+  lead_id: string | null;
+  contact_id: string | null;
+  inquiry_id: string | null;
+  approval_id: string | null;
+  approval_status: string | null;
+  task_id: string | null;
+  run_id: string | null;
 };
 
 export type MessageSource = {
@@ -154,12 +185,21 @@ export type MessageSource = {
   record_id: string | null;
 };
 
+export type AssistantStep = {
+  tool_name: string;
+  status: "succeeded" | "failed" | "recovered";
+  duration_ms: number;
+  detail: string;
+};
+
 export type ChatMessage = {
   id: string;
   role: "user" | "assistant";
   content: string;
   created_at: string;
   sources: MessageSource[];
+  proposals?: AssistantProposal[];
+  steps?: AssistantStep[];
 };
 
 export type ConversationDetail = Conversation & {

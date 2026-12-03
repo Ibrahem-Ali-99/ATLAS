@@ -18,6 +18,7 @@ from n8n_contract import (
     ContractError,
     assert_imported,
     classify,
+    is_published,
     load_definitions,
 )
 
@@ -27,6 +28,7 @@ DEFAULT_ENV = ROOT / "infrastructure" / "staging" / ".env"
 FORBIDDEN_PROJECTS = {"atlas", "infrastructure", "titan", "legalstats"}
 SECRET_KEYS = {
     "STAGING_SECRET_KEY",
+    "STAGING_CREDENTIAL_ENCRYPTION_KEYS",
     "STAGING_POSTGRES_PASSWORD",
     "STAGING_N8N_ENCRYPTION_KEY",
     "STAGING_HOOK_SECRET",
@@ -90,7 +92,7 @@ def compose(
         "--project-directory",
         str(ROOT / "infrastructure"),
         "--env-file",
-        str(env_file),
+        env_file.resolve().as_posix(),
         "-f",
         str(COMPOSE_FILE),
         *args,
@@ -147,7 +149,9 @@ def export_workflows(project: str, env_file: Path, env: dict[str, str]) -> list[
             )
             if result.returncode == 0:
                 copied = compose(project, env_file, ["cp", f"n8n:{remote}", str(local)], env)
-                compose(project, env_file, ["exec", "-T", "-u", "node", "n8n", "rm", "-f", remote], env)
+                compose(
+                    project, env_file, ["exec", "-T", "-u", "node", "n8n", "rm", "-f", remote], env
+                )
                 if copied.returncode == 0 and local.is_file():
                     return parse_export(local)
             last = f"{result.stdout}\n{result.stderr}".strip()
@@ -192,9 +196,8 @@ def deactivate(
             "node",
             "n8n",
             "n8n",
-            "update:workflow",
+            "unpublish:workflow",
             f"--id={workflow_id}",
-            "--active=false",
         ],
         env,
     )
@@ -223,7 +226,11 @@ def main(argv: list[str] | None = None) -> int:
         for workflow in exported:
             name = workflow.get("name")
             workflow_id = workflow.get("id")
-            if name in imported_names and workflow.get("active") is True and isinstance(workflow_id, str):
+            if (
+                name in imported_names
+                and is_published(workflow)
+                and isinstance(workflow_id, str)
+            ):
                 deactivate(args.project, args.env_file, env, workflow_id)
         exported = export_workflows(args.project, args.env_file, env)
         active = assert_imported(exported)

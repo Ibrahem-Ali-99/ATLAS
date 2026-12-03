@@ -1,5 +1,7 @@
 # Staging backup and recovery
 
+Production backup, restore, and incident recovery are in [production.md](production.md). Staging uses the same archive format on its own Compose project.
+
 The backup is a logical Postgres dump plus the upload, model, and n8n directories. It is not a copy of the Postgres data volume. Ollama weights are not included. `nomic-embed-text:v1.5` is pulled again by the embedding provision command. Mailpit mail and Caddy certificates are not included. Let's Encrypt issues a new certificate when Caddy starts with the public name.
 
 The archive does not contain `infrastructure/staging/.env`. Keep that file, or the same values, in a password manager:
@@ -57,7 +59,15 @@ set +a
 python3 infrastructure/staging/backup.py
 ```
 
-On Windows, for a drill, set `ATLAS_BACKUP_PASSPHRASE` in the process environment and pass `--project`, `--env-file`, and `--backup-dir`.
+On Windows, initialize the user-scoped DPAPI store once:
+
+```powershell
+py -3 infrastructure\staging\backup.py --init-passphrase
+```
+
+The command writes only a DPAPI-protected blob below `%LOCALAPPDATA%\ATLAS`. It does not print the passphrase. Later backup and restore commands retrieve the same passphrase from that store. An explicitly supplied `ATLAS_BACKUP_PASSPHRASE` still takes precedence for a controlled drill.
+
+DPAPI is bound to the Windows user profile and machine protection keys. The blob is not a disaster-recovery copy: after losing the Windows profile or moving to another machine, retrieve the original passphrase from the operator's password manager and set it through the process environment, or initialize a new store and create a new backup. Do not copy the DPAPI blob as the only recovery material. The Linux deployment continues to use the root-only `/etc/atlas/backup.env` file.
 
 ## Restore onto a fresh host
 
@@ -80,3 +90,20 @@ python3 infrastructure/staging/restore.py \
 ## Drill
 
 `infrastructure/staging/accept_restore.py` builds a disposable project, uploads a document, creates a company and an n8n credential, backs up, deletes those volumes, restores onto new volumes, and checks the rows, file bytes, 768-wide vectors, login, organization isolation, and the n8n key. It does not attach to the `atlas` or `atlas-staging` projects.
+
+## Phase 4 local production drill
+
+On 29 Nov 2026, `infrastructure/production/drill_restore.py` completed against
+only `atlas-prod-drill`-owned resources. PostgreSQL became healthy without a
+published database port; the database reached Alembic head `20261129_0059`,
+was downgraded to `20261128_0058`, and was upgraded again. The encrypted archive
+restored a representative row and upload with matching SHA-256, and the drill
+reported `live_projects_unchanged=true`. The proof containers, volumes, network,
+and temporary environment were removed afterward. This verifies the procedure
+on a disposable dataset; it is not a production RPO/RTO guarantee.
+
+The Phase 6 data-bearing migration rehearsal used a separate disposable
+database at `20261126_0055`, inserted one representative organization and
+company, upgraded through `20261129_0059`, and confirmed both rows plus the
+login-throttle, public-inference, document-fingerprint, and 768-wide vector
+structures. The operational database and Harbor were not used.

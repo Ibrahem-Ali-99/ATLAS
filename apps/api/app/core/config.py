@@ -1,6 +1,9 @@
+import os
+import re
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal, Self
+from urllib.parse import urlsplit
 
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -43,16 +46,25 @@ class Settings(BaseSettings):
         env_file=ENV_FILE if ENV_FILE is not None and ENV_FILE.is_file() else None,
         env_file_encoding="utf-8",
         extra="ignore",
+        hide_input_in_errors=True,
     )
 
     environment: Literal["development", "test", "production"] = "development"
     public_demo: bool = False
-    secret_key: str
-    database_url: str
+    # Empty defaults keep the type checker aligned with BaseSettings while the
+    # validators still fail closed when required environment values are absent.
+    secret_key: str = ""
+    # Credential encryption is independently rotatable from the session key.
+    # ``credential_encryption_keys`` accepts comma-separated ``key_id=value``
+    # entries; the first entry is used for new seals.
+    credential_encryption_keys: str = ""
+    database_url: str = ""
     cors_origins: str = "http://127.0.0.1:3000,http://localhost:3000"
     cookie_secure: bool = False
     session_cookie_name: str = "atlas_session"
     session_ttl_hours: int = Field(default=12, ge=1, le=168)
+    self_service_registration_enabled: bool = False
+    email_verification_ttl_hours: int = Field(default=24, ge=1, le=168)
     log_level: str = "INFO"
     llm_provider: Literal["openai", "groq", "double"] = "openai"
     llm_base_url: str = "https://api.openai.com/v1"
@@ -60,6 +72,36 @@ class Settings(BaseSettings):
     llm_model: str = "gpt-4o-mini"
     llm_timeout_seconds: float = Field(default=120, ge=1, le=300)
     llm_max_output_tokens: int | None = Field(default=None, ge=1, le=32768)
+    # Anonymous website chat stays off until this is set. Workspace turns are separate.
+    public_inference_enabled: bool = False
+    public_inference_session_limit: int = Field(default=8, ge=0, le=100)
+    public_inference_global_limit: int = Field(default=200, ge=0, le=100_000)
+    public_inference_window_seconds: int = Field(default=3600, ge=60, le=86_400)
+    public_inference_max_input_chars: int = Field(default=4000, ge=200, le=20_000)
+    public_inference_max_output_tokens: int = Field(default=400, ge=32, le=2048)
+    public_inference_min_interval_seconds: float = Field(default=2, ge=0, le=60)
+    public_inference_max_concurrency: int = Field(default=2, ge=1, le=8)
+    public_inference_daily_limit: int = Field(default=500, ge=0, le=100_000)
+    public_inference_monthly_limit: int = Field(default=4_000, ge=0, le=1_000_000)
+    public_inference_session_tokens: int = Field(default=12_000, ge=0, le=2_000_000)
+    public_inference_hourly_tokens: int = Field(default=80_000, ge=0, le=20_000_000)
+    public_inference_daily_tokens: int = Field(default=400_000, ge=0, le=50_000_000)
+    public_inference_monthly_tokens: int = Field(default=2_000_000, ge=0, le=200_000_000)
+    public_inference_monthly_spend_usd: float = Field(default=5.0, ge=0, le=1_000)
+    # Separate from the workspace key. Paid public chat stays off until authorized.
+    public_llm_authorized: bool = False
+    public_llm_provider: Literal["groq", "openai"] = "groq"
+    public_llm_base_url: str = "https://api.groq.com/openai/v1"
+    public_llm_api_key: str = ""
+    public_llm_model: str = "openai/gpt-oss-20b"
+    public_llm_input_usd_per_million: float = Field(default=0.075, ge=0, le=1_000)
+    public_llm_output_usd_per_million: float = Field(default=0.30, ge=0, le=1_000)
+    public_embedding_authorized: bool = False
+    public_embedding_provider: Literal["openai"] = "openai"
+    public_embedding_base_url: str = "https://api.openai.com/v1"
+    public_embedding_api_key: str = ""
+    public_embedding_model: str = "text-embedding-3-small"
+    public_embedding_dimensions: int = 1536
     embedding_provider: Literal["openai", "ollama", "double"] = "openai"
     embedding_base_url: str = "https://api.openai.com/v1"
     embedding_api_key: str = ""
@@ -67,6 +109,7 @@ class Settings(BaseSettings):
     embedding_dimensions: int = 1536
     embedding_timeout_seconds: float = Field(default=60, ge=1, le=180)
     max_cosine_distance: float = Field(default=0.55, ge=0, le=2)
+    rag_vector_only_max_distance: float = Field(default=0.45, ge=0, le=2)
     max_upload_bytes: int = Field(default=10_485_760, ge=1, le=52_428_800)
     storage_dir: str = ""
     approval_ttl_hours: int = Field(default=24, ge=1, le=168)
@@ -79,7 +122,12 @@ class Settings(BaseSettings):
     smtp_port: int = Field(default=1025, ge=1, le=65535)
     smtp_from: str = "atlas@localhost"
     smtp_timeout_seconds: float = Field(default=5, ge=0.2, le=60)
+    smtp_live_hosts: str = ""
     calendar_mode: Literal["simulation"] = "simulation"
+    google_calendar_client_id: str = ""
+    google_calendar_client_secret: str = ""
+    google_calendar_redirect_uri: str = ""
+    google_calendar_web_origin: str = ""
     webhook_max_bytes: int = Field(default=65_536, ge=32, le=1_048_576)
     webhook_skew_seconds: int = Field(default=300, ge=30, le=3600)
     webhook_rate_limit: int = Field(default=30, ge=1, le=300)
@@ -94,6 +142,20 @@ class Settings(BaseSettings):
     llm_output_usd_per_million: float | None = None
     # Empty uses the active virtualenv interpreter. An explicit path is checked at startup.
     mcp_python: str = ""
+    billing_provider: Literal["sandbox", "stripe"] = "sandbox"
+    platform_operator_emails: str = ""
+    stripe_secret_key: str = ""
+    stripe_webhook_secret: str = ""
+    stripe_price_ids: str = ""
+    billing_public_url: str = ""
+    campaign_public_url: str = ""
+    campaign_link_secret: str = ""
+    campaign_live_enabled: bool = False
+    resend_campaign_webhook_secret: str = ""
+    inbox_webhook_secret: str = ""
+    whatsapp_webhook_verify_token: str = ""
+    whatsapp_webhook_app_secret: str = ""
+    whatsapp_live_enabled: bool = False
 
     @field_validator("database_url")
     @classmethod
@@ -148,6 +210,23 @@ class Settings(BaseSettings):
             raise ValueError("ATLAS_SECRET_KEY must be at least 32 characters")
         if self.environment == "production" and _placeholder_secret(self.secret_key):
             raise ValueError("ATLAS_SECRET_KEY placeholder is not allowed in production")
+        if self.environment == "production":
+            key_ids: set[str] = set()
+            for entry in self.credential_encryption_keys.split(","):
+                key_id, _, key = entry.partition("=")
+                if (
+                    not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", key_id)
+                    or key_id in key_ids
+                    or key_id == "legacy-secret-key"
+                    or len(key.strip()) < 32
+                    or key == self.secret_key
+                    or _placeholder_secret(key)
+                ):
+                    raise ValueError(
+                        "ATLAS_CREDENTIAL_ENCRYPTION_KEYS requires distinct key IDs and "
+                        "independent, random secrets in production"
+                    )
+                key_ids.add(key_id)
         if self.environment == "production" and not self.cookie_secure:
             raise ValueError("ATLAS_COOKIE_SECURE must be true in production")
         if self.email_mode == "live" and not self.email_live_enabled:
@@ -158,6 +237,29 @@ class Settings(BaseSettings):
             self.llm_provider == "double" or self.embedding_provider == "double"
         ):
             raise ValueError("Deterministic providers are not allowed in production")
+        public_key = self.public_llm_api_key.strip()
+        if public_key and public_key == self.llm_api_key.strip():
+            raise ValueError("ATLAS_PUBLIC_LLM_API_KEY must not reuse ATLAS_LLM_API_KEY")
+        if (
+            self.public_embedding_api_key.strip()
+            and self.public_embedding_api_key.strip() == self.embedding_api_key.strip()
+        ):
+            raise ValueError(
+                "ATLAS_PUBLIC_EMBEDDING_API_KEY must not reuse ATLAS_EMBEDDING_API_KEY"
+            )
+        if self.public_embedding_dimensions not in {768, 1536}:
+            raise ValueError("ATLAS_PUBLIC_EMBEDDING_DIMENSIONS must be 768 or 1536")
+        if self.public_llm_authorized:
+            if not self.public_llm_api_key.strip():
+                raise ValueError("ATLAS_PUBLIC_LLM_AUTHORIZED requires ATLAS_PUBLIC_LLM_API_KEY")
+            if self.public_llm_provider != "groq" or self.public_llm_model != "openai/gpt-oss-20b":
+                raise ValueError("Authorized public chat uses Groq openai/gpt-oss-20b")
+            if (urlsplit(self.public_llm_base_url).hostname or "").lower() != "api.groq.com":
+                raise ValueError("Authorized public chat must call api.groq.com")
+        if self.public_embedding_authorized and not self.public_embedding_api_key.strip():
+            raise ValueError(
+                "ATLAS_PUBLIC_EMBEDDING_AUTHORIZED requires ATLAS_PUBLIC_EMBEDDING_API_KEY"
+            )
         if self.public_demo:
             if self.email_mode != "sandbox" or self.email_live_enabled:
                 raise ValueError("ATLAS_PUBLIC_DEMO cannot send live email")
@@ -194,4 +296,6 @@ class Settings(BaseSettings):
 
 @lru_cache
 def get_settings() -> Settings:
+    if os.environ.get("ATLAS_MCP_ISOLATED_SETTINGS") == "1":
+        return Settings(_env_file=None)
     return Settings()

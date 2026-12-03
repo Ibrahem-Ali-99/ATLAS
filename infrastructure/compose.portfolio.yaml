@@ -1,0 +1,246 @@
+# Public portfolio demo. Production is infrastructure/compose.production.yaml.
+# This file does not publish Postgres, Mailpit, or the API.
+# It does not run n8n or a local generation service.
+# Visitor chat stays on the deterministic stand-in until Groq is explicitly authorized.
+# Visitor retrieval uses in-process semantic vectors over that visitor's library.
+# The database name is fixed. Do not point this stack at another workspace.
+
+name: atlas-portfolio
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  caddy:
+    image: caddy:2.10-alpine
+    environment:
+      ATLAS_SITE_HOST: ${PORTFOLIO_HOST:?Set PORTFOLIO_HOST}
+    ports:
+      - "${PORTFOLIO_HTTP_PORT:?Set PORTFOLIO_HTTP_PORT}:80"
+      - "${PORTFOLIO_HTTPS_PORT:?Set PORTFOLIO_HTTPS_PORT}:443"
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - private
+    depends_on:
+      api:
+        condition: service_healthy
+      web:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 10s
+    logging: *default-logging
+    deploy:
+      resources:
+        limits:
+          memory: 64M
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ../apps/web-rebuild
+      dockerfile: Dockerfile
+      args:
+        ATLAS_API_URL: http://api:8000
+        ATLAS_PUBLIC_SITE: "1"
+    environment:
+      ATLAS_PUBLIC_SITE: "1"
+    networks:
+      - private
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/login').then((response)=>process.exit(response.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    logging: *default-logging
+    deploy:
+      resources:
+        limits:
+          memory: 384M
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+  api:
+    build:
+      context: ../apps/api
+      dockerfile: Dockerfile
+    environment:
+      # Development keeps the workspace chat provider on the deterministic
+      # stand-in. Production rejects that provider. The public-demo flag still
+      # refuses the workspace model key, live email, and n8n. Paid visitor chat
+      # stays off until PORTFOLIO_PUBLIC_LLM_AUTHORIZED is true.
+      ATLAS_ENVIRONMENT: development
+      ATLAS_PUBLIC_DEMO: "true"
+      ATLAS_PUBLIC_INFERENCE_ENABLED: ${PORTFOLIO_PUBLIC_INFERENCE_ENABLED:-false}
+      ATLAS_PUBLIC_LLM_AUTHORIZED: ${PORTFOLIO_PUBLIC_LLM_AUTHORIZED:-false}
+      ATLAS_PUBLIC_LLM_PROVIDER: groq
+      ATLAS_PUBLIC_LLM_BASE_URL: https://api.groq.com/openai/v1
+      ATLAS_PUBLIC_LLM_API_KEY: ${PORTFOLIO_PUBLIC_LLM_API_KEY:-}
+      ATLAS_PUBLIC_LLM_MODEL: openai/gpt-oss-20b
+      ATLAS_PUBLIC_LLM_INPUT_USD_PER_MILLION: "0.075"
+      ATLAS_PUBLIC_LLM_OUTPUT_USD_PER_MILLION: "0.30"
+      ATLAS_PUBLIC_INFERENCE_SESSION_LIMIT: "8"
+      ATLAS_PUBLIC_INFERENCE_GLOBAL_LIMIT: "200"
+      ATLAS_PUBLIC_INFERENCE_DAILY_LIMIT: "500"
+      ATLAS_PUBLIC_INFERENCE_MONTHLY_LIMIT: "4000"
+      ATLAS_PUBLIC_INFERENCE_MONTHLY_SPEND_USD: "5"
+      ATLAS_PUBLIC_INFERENCE_WINDOW_SECONDS: "3600"
+      ATLAS_PUBLIC_INFERENCE_MAX_INPUT_CHARS: "2000"
+      ATLAS_PUBLIC_INFERENCE_MAX_OUTPUT_TOKENS: "256"
+      ATLAS_PUBLIC_INFERENCE_MIN_INTERVAL_SECONDS: "2"
+      ATLAS_PUBLIC_INFERENCE_MAX_CONCURRENCY: "2"
+      ATLAS_PUBLIC_EMBEDDING_AUTHORIZED: "false"
+      ATLAS_PUBLIC_EMBEDDING_API_KEY: ""
+      ATLAS_SECRET_KEY: ${PORTFOLIO_SECRET_KEY:?Set PORTFOLIO_SECRET_KEY}
+      ATLAS_CREDENTIAL_ENCRYPTION_KEYS: ${PORTFOLIO_CREDENTIAL_ENCRYPTION_KEYS:?Set PORTFOLIO_CREDENTIAL_ENCRYPTION_KEYS}
+      ATLAS_DATABASE_URL: postgresql+psycopg://${PORTFOLIO_POSTGRES_USER:-atlas}:${PORTFOLIO_POSTGRES_PASSWORD:?Set PORTFOLIO_POSTGRES_PASSWORD}@postgres:5432/atlas_portfolio
+      ATLAS_CORS_ORIGINS: ${PORTFOLIO_CORS_ORIGINS:?Set PORTFOLIO_CORS_ORIGINS}
+      ATLAS_COOKIE_SECURE: "true"
+      ATLAS_LOG_LEVEL: INFO
+      ATLAS_SESSION_TTL_HOURS: "4"
+      ATLAS_LOGIN_EMAIL_LIMIT: "5"
+      ATLAS_LOGIN_CLIENT_LIMIT: "120"
+      ATLAS_LOGIN_WINDOW_SECONDS: "900"
+      ATLAS_WEBHOOK_RATE_LIMIT: "10"
+      ATLAS_WEBHOOK_MAX_BYTES: "32768"
+      ATLAS_LLM_PROVIDER: double
+      ATLAS_LLM_BASE_URL: http://double.invalid/v1
+      ATLAS_LLM_API_KEY: ""
+      ATLAS_LLM_MODEL: double
+      ATLAS_LLM_MAX_OUTPUT_TOKENS: "256"
+      ATLAS_EMBEDDING_PROVIDER: double
+      ATLAS_EMBEDDING_BASE_URL: http://double.invalid/v1
+      ATLAS_EMBEDDING_API_KEY: ""
+      ATLAS_EMBEDDING_MODEL: double
+      ATLAS_EMBEDDING_DIMENSIONS: "1536"
+      ATLAS_MAX_UPLOAD_BYTES: "2097152"
+      ATLAS_STORAGE_DIR: /var/lib/atlas/portfolio-docs
+      ATLAS_PUBLIC_API_URL: http://api:8000
+      ATLAS_N8N_LEAD_WEBHOOK_URL: ""
+      ATLAS_EMAIL_MODE: sandbox
+      ATLAS_EMAIL_LIVE_ENABLED: "false"
+      ATLAS_CAMPAIGN_PUBLIC_URL: ${PORTFOLIO_CAMPAIGN_PUBLIC_URL:?Set PORTFOLIO_CAMPAIGN_PUBLIC_URL}
+      ATLAS_CAMPAIGN_LIVE_ENABLED: "false"
+      ATLAS_SMTP_HOST: mailpit
+      ATLAS_SMTP_PORT: "1025"
+      ATLAS_SMTP_FROM: atlas@localhost
+      ATLAS_CALENDAR_MODE: simulation
+      ATLAS_GOOGLE_CALENDAR_CLIENT_ID: ""
+      ATLAS_GOOGLE_CALENDAR_CLIENT_SECRET: ""
+      ATLAS_BILLING_PROVIDER: sandbox
+      ATLAS_STRIPE_SECRET_KEY: ""
+      ATLAS_STRIPE_WEBHOOK_SECRET: ""
+      ATLAS_WHATSAPP_LIVE_ENABLED: "false"
+      ATLAS_WHATSAPP_WEBHOOK_VERIFY_TOKEN: ""
+      ATLAS_WHATSAPP_WEBHOOK_APP_SECRET: ""
+      ATLAS_INBOX_WEBHOOK_SECRET: ""
+    volumes:
+      - portfolio_docs:/var/lib/atlas/portfolio-docs
+    networks:
+      - private
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mailpit:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/ready', timeout=4)",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 40s
+    logging: *default-logging
+    stop_grace_period: 30s
+    deploy:
+      resources:
+        limits:
+          memory: 768M
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+  postgres:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: ${PORTFOLIO_POSTGRES_USER:-atlas}
+      POSTGRES_PASSWORD: ${PORTFOLIO_POSTGRES_PASSWORD:?Set PORTFOLIO_POSTGRES_PASSWORD}
+      POSTGRES_DB: atlas_portfolio
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - private
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${PORTFOLIO_POSTGRES_USER:-atlas} -d atlas_portfolio"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    logging: *default-logging
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+  mailpit:
+    image: axllent/mailpit:v1.21
+    environment:
+      MP_DATABASE: /data/mailpit.db
+      MP_MAX_MESSAGES: "200"
+    volumes:
+      - mailpit_data:/data
+    networks:
+      - private
+    healthcheck:
+      test: ["CMD-SHELL", "/mailpit readyz"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 10s
+    logging: *default-logging
+    deploy:
+      resources:
+        limits:
+          memory: 64M
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+networks:
+  private:
+
+volumes:
+  caddy_data:
+  caddy_config:
+  portfolio_docs:
+  postgres_data:
+  mailpit_data:

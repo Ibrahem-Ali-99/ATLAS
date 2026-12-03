@@ -1,10 +1,29 @@
-# ATLAS AI
+# ATLAS 2.0
 
-ATLAS is an operations workspace for a consulting team that should not let a model change customer records on its own.
+ATLAS is a multi-tenant business workspace. It keeps customer records, documents, operational insights, and approved follow-up in one organization so a team can investigate a request and carry the next step through a controlled workflow.
 
-A salesperson receives an inquiry. ATLAS keeps the company, the documents, and the proposed next step in one organization. The assistant answers from retrieved passages and CRM rows. An agent can draft a lead update, an email, and a calendar hold, then stop. An admin approves the exact payload before anything is written. n8n, sandbox email, and a simulated calendar run only after that approval. A lead score is advisory and is trained on synthetic data.
+A workspace can receive an inquiry, file it against a company and lead, and ask the Assistant to answer from retrieved documents and CRM rows. The Intelligence Center raises rule-based findings from stored activity. Automation Studio runs a published visual workflow inside ATLAS. A consequential change, customer message, or external action stops for an administrator approval. Industry packs change pipeline labels, typed CRM fields, dashboard calculations, and recommended templates without creating a second product. General Business, Professional Services, Real Estate, and Digital Agency ship in the catalog.
 
-The implementation is one Next.js app and one FastAPI process, with PostgreSQL and pgvector. It is a portfolio system with a local demo, not a hosted production service. Live model calls and Langfuse export stay off until keys are configured. See `docs/deployment.md` for hosting, `docs/architecture.md` for the data flow, and `docs/demo.md` for the walkthrough.
+The implementation is one FastAPI process and the canonical Next.js client in `apps/web-rebuild`, with PostgreSQL and pgvector. `apps/web` remains a retained legacy client and is not the deployed product. Live model calls, live email, live billing, and external workflow delivery stay off until an operator configures them. Deterministic provider output is a qualification stand-in, not live model performance.
+
+Release identifier: `atlas-2.0.0-rc.1` (Git tag `v2.0.0-rc.1` on `main` when published). This is a release candidate, not a public commercial deployment.
+
+[Release candidate](docs/atlas-2-release.md) · [Historical candidate record](docs/release-candidate.md) · [Release handoff](docs/release-handoff.md) · [Capability matrix](docs/capability-matrix.md) · [Architecture](docs/architecture.md) · [Deployment](docs/deployment.md) · [Provider activation](docs/provider-activation.md)
+
+## Product overview
+
+Qualified interface captures for the current release are under `docs/evidence/stage-6/`. They show the workspace overview, CRM pipeline, grounded Assistant responses, Intelligence Center, Automation Studio, approvals, industry configuration, and sandbox billing on fictional data.
+
+## Operating modes
+
+| Mode | What it is for | Model behavior | External effects |
+| --- | --- | --- | --- |
+| Local developer | Host API and canonical web app, disposable fictional workspaces | Empty keys fail closed. `double` is the deterministic stand-in. A private provider works only when its key is set in the gitignored `.env`. | Sandbox billing and sandbox SMTP. Live email, WhatsApp, Stripe charges, public inference, and external workflow delivery stay off. |
+| Deterministic qualification | Tests, Playwright, and evaluation contracts | `double` and fixture data. No private credential is required. | No external side effects. Disposable databases only. |
+| Private production-like | `infrastructure/compose.production.yaml` on an owner-controlled host | Production refuses `double`. A connected model runs only when that host is configured with a provider. | No live operations by default. Public inference and paid billing remain disabled until explicitly configured. |
+| Restricted portfolio visitor | One fictional Harbor workspace per visitor session | Visitor chat uses the deterministic stand-in even if the process has a model key. | Public inference, paid billing, live email, WhatsApp, calendar bookings, and external workflow calls are disabled. |
+
+Do not point qualification commands at the operational database, Harbor data, or staging volumes.
 
 ## Stack
 
@@ -20,38 +39,25 @@ The implementation is one Next.js app and one FastAPI process, with PostgreSQL a
 - [uv](https://docs.astral.sh/uv/) and Python 3.12
 - Node.js 22 or newer
 
-## Setup
+## Local development
 
 From the repository root in PowerShell:
 
 ```powershell
 Copy-Item .env.example .env
 # Replace ATLAS_SECRET_KEY in .env with a random string of at least 32 characters.
-
-docker compose up -d postgres mailpit n8n
-cd apps\api
-uv sync
-uv run alembic upgrade head
-uv run python -m app.scripts.seed
-uv run uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
+uv sync --directory apps\api
+npm ci --prefix apps\web-rebuild
+.\scripts\start-dev.ps1
 ```
 
-In a second terminal:
+Open http://127.0.0.1:3000. This is the canonical local browser origin. The host API uses http://127.0.0.1:8000 and PostgreSQL is published on 127.0.0.1:5434. Use `.\scripts\diagnose-dev.ps1` for redacted port, Docker, Compose, and readiness diagnostics. Use `.\scripts\stop-dev.ps1` to stop only the ATLAS infrastructure services; it preserves volumes and databases. API docs are at http://127.0.0.1:8000/docs when `ATLAS_ENVIRONMENT` is not `production`.
 
-```powershell
-cd apps\web
-Copy-Item .env.example .env.local
-npm install
-npm run dev -- --hostname 127.0.0.1 --port 3000
-```
+`apps/web-rebuild` is the canonical product frontend and deployment client. `apps/web` is retained as a legacy development/test client while its useful coverage is migrated; it is not the staging, production, or portfolio image. Container startup, health checks, and a single-origin hosting layout are in `docs/deployment.md`. Do not start the Compose `api` or `web` services while the host processes above are using ports 8000 and 3000.
 
-Open http://127.0.0.1:3000. The page and `NEXT_PUBLIC_API_URL` must use the same loopback host (`127.0.0.1` or `localhost`); browsers treat those names as different sites, and the API only listens on IPv4 `127.0.0.1`. CORS allows both `http://127.0.0.1:3000` and `http://localhost:3000`. API docs are at http://127.0.0.1:8000/docs when `ATLAS_ENVIRONMENT` is not `production`.
+Normal development intentionally reserves host port 5434 to keep the application database separate from the default PostgreSQL port. Do not change only one of `POSTGRES_PORT` and `ATLAS_DATABASE_URL`; the startup script rejects a mismatch. The API container still reaches Postgres on the internal Docker port 5432.
 
-Container startup, health checks, and a single-origin hosting layout are in `docs/deployment.md`. Do not start the Compose `api` or `web` services while the host processes above are using ports 8000 and 3000.
-
-If another Postgres instance already owns host port 5432, set `POSTGRES_PORT` and the port in `ATLAS_DATABASE_URL` to a free port, then run `docker compose up -d postgres` again. The API container still reaches Postgres on the internal port 5432.
-
-Mailpit accepts sandbox SMTP on port 1025 and shows the mailbox at `http://127.0.0.1:8025`. n8n listens on port 5678. An API process on the host dispatches lead events to `http://127.0.0.1:5678/webhook/atlas-lead`. The Compose API service uses `http://n8n:5678/webhook/atlas-lead` on the Docker network. n8n calls the host API at `http://host.docker.internal:8000`. Import `infrastructure/n8n/lead-processing.json` and `infrastructure/n8n/follow-up.json`, then copy the ATLAS webhook key into `ATLAS_HOOK_KEY_ID` and `ATLAS_HOOK_SECRET` for the scheduled follow-up. The daily schedule and the manual trigger both enter the same signer. This n8n release starts `n8n execute` from a manual trigger, not from the schedule node. The webhook rate limit is counted inside each API process and is not shared across instances. Leave `ATLAS_EMAIL_MODE` as `sandbox` unless live delivery is explicitly enabled. Calendar bookings in this release use the simulation adapter and stay in ATLAS.
+Mailpit accepts sandbox SMTP on port 1025 and shows the mailbox at `http://127.0.0.1:8025`. n8n listens on port 5678. An API process on the host dispatches lead events to `http://127.0.0.1:5678/webhook/atlas-lead`. The Compose API service uses `http://n8n:5678/webhook/atlas-lead` on the Docker network. n8n calls the host API at `http://host.docker.internal:8000`. Import `infrastructure/n8n/lead-processing.json` and `infrastructure/n8n/follow-up.json`, then copy the ATLAS webhook key into `ATLAS_HOOK_KEY_ID` and `ATLAS_HOOK_SECRET` for the scheduled follow-up. The daily schedule and the manual trigger both enter the same signer. This n8n release starts `n8n execute` from a manual trigger, not from the schedule node. The webhook rate limit is counted inside each API process and is not shared across instances. Leave `ATLAS_EMAIL_MODE` as `sandbox` unless live delivery is explicitly enabled. ATLAS reserves appointments locally until a workspace connects Google Calendar. Approved Google appointments check availability and create a private event.
 
 The API container can be started with `docker compose up --build api` after `.env` exists. It runs migrations on startup and stores uploads in the `atlas_uploads` volume. The seed command stays manual because it resets the three synthetic passwords. It also inserts clearly synthetic CRM rows for Atlas Demo and Northwind.
 
@@ -63,7 +69,7 @@ Groq can serve chat without an OpenAI key. In the gitignored `.env`, set `ATLAS_
 
 Ollama can serve embeddings locally. Install it from https://ollama.com/download, then run `ollama serve` and `ollama pull nomic-embed-text`. On the host, set `ATLAS_EMBEDDING_PROVIDER=ollama`, `ATLAS_EMBEDDING_BASE_URL=http://127.0.0.1:11434/v1`, `ATLAS_EMBEDDING_MODEL=nomic-embed-text`, and `ATLAS_EMBEDDING_DIMENSIONS=768`. A container reaches Ollama on the host at `http://host.docker.internal:11434/v1`. Ollama does not use an API key. A stopped server returns `embedding_unavailable`. The API does not fall back to hash embeddings.
 
-`nomic-embed-text` returns 768 values. Those are stored in `chunks.embedding_768` with the model name. The 1536 column is left in place, so existing rows are not dropped or padded. Search compares a query only with chunks from the configured model and width. A 1536 row with no model name is the legacy index and is not compared with a 768 query. Switching models does not reindex on startup. Reindex each affected document from Knowledge. That rewrites its vectors and keeps the file and its metadata. Pending or processing documents are still resumed on startup, and a failed reindex keeps the earlier chunks when they exist.
+`nomic-embed-text` returns 768 values. Those are stored in `chunks.embedding_768` with the model name. The 1536 column is left in place, so existing rows are not dropped or padded. Search compares a query only with chunks from the configured model and width. A 1536 row with no model name is the legacy index and is not compared with a 768 query. Switching models does not reindex on startup. Build a replacement index in Integrations > Embeddings to switch the active model. The existing index stays searchable during the build. Pending or processing documents are still resumed on startup, and a failed reindex keeps the earlier chunks when they exist.
 
 `ATLAS_MAX_COSINE_DISTANCE` defaults to `0.55`. That value is pgvector cosine distance, equal to 1 - cosine similarity. Neighbors farther than that are dropped before ranking. A passage is cited when it shares a content word with the question, or when it shares no words and its distance is at or below 0.45. One shared word is enough, so an ambiguous question such as "public code" can still cite a brochure that contains those words. The 0.45 line was measured with `nomic-embed-text`: relevant paraphrases landed around 0.37–0.43, an exact code with no other wording around 0.47, and an unsupported home-address question around 0.48. It is not a universal boundary for every document or for 1536-wide OpenAI vectors. A weak paraphrase inside 0.45 can still be cited, and the model may answer from that passage. A question with no evidence is refused and does not call the model.
 
@@ -73,7 +79,7 @@ The assistant answers from retrieved document excerpts and from CRM records it i
 
 ## Agent runs and approvals
 
-From Agent Runs, choose an inquiry and start a run. The agent classifies it, searches company documents, and looks up the contact through a read-only MCP server bound to the current organization. It then stores proposed actions and pauses. An admin approves or rejects each one in Approvals. Resume the run to apply the approved payload. Rejected actions do not write. An approved customer response is sent through the configured email mode, which is sandbox SMTP unless live delivery is turned on, and stored as an email interaction. An approved appointment becomes a simulated calendar booking and a call interaction. Neither one runs before approval.
+From Agent Runs, choose an inquiry and start a run. The agent classifies it, searches company documents, and looks up the contact through a read-only MCP server bound to the current organization. It then stores proposed actions and pauses. An admin approves or rejects each one in Approvals. Resume the run to apply the approved payload. Rejected actions do not write. An approved customer response is sent through the configured email mode, which is sandbox SMTP unless live delivery is turned on, and stored as an email interaction. An approved appointment becomes an ATLAS reservation or a private Google Calendar event, and a CRM call interaction. Neither one runs before approval.
 
 `ATLAS_APPROVAL_TTL_HOURS` defaults to 24. Changing the stored payload after it was proposed invalidates that approval. An empty `ATLAS_LLM_API_KEY` fails the run with `llm_unconfigured` instead of inventing a classification.
 
@@ -103,20 +109,31 @@ uv run mypy
 uv run pytest
 ```
 
-Frontend checks, from `apps\web`. `next build` must run before `tsc` on a clean checkout because Next generates `next-env.d.ts` and `.next/types`.
+Canonical frontend checks, from `apps\web-rebuild`. `next build` must run before `tsc` on a clean checkout because Next generates `next-env.d.ts` and `.next/types`.
 
 ```powershell
-npm run lint
-npm run build
-npm run typecheck
-npm run e2e
+npm run test:unit --prefix apps\web-rebuild
+npm run lint --prefix apps\web-rebuild
+npm run build --prefix apps\web-rebuild
+npm run typecheck --prefix apps\web-rebuild
+npm run e2e --prefix apps\web-rebuild
 ```
 
-`npm run e2e` starts an API on port 8010 against the `atlas_e2e` database and the web dev server on port 3010. It does not call a paid model.
+The canonical Playwright suite starts an isolated API/database and does not call a paid model. The retained `apps\web` package has its own historical unit, lint, typecheck, build, and browser commands; CI keeps that coverage in a non-blocking job, but it is not the deployment client or the canonical release gate.
 
 ## Demonstration
 
-`uv run python -m app.scripts.seed` from `apps/api` creates Atlas Demo and Northwind and resets the three development passwords. It is idempotent. It refuses `ATLAS_ENVIRONMENT=production` and `ATLAS_PUBLIC_DEMO=true`. The walkthrough, including what is deterministic, sandbox, or simulated, is `docs/demo.md`.
+`uv run python -m app.scripts.seed` from `apps/api` creates the fictional General Business workspaces Atlas Demo and Northwind and resets the three development passwords. It is idempotent. It refuses `ATLAS_ENVIRONMENT=production` and `ATLAS_PUBLIC_DEMO=true`. It does not run during ordinary self-service registration. The walkthrough, including what is deterministic, sandbox, or simulated, is `docs/demo.md`.
+
+Optional fictional industry workspaces, also refused in production and public-demo mode:
+
+```powershell
+uv run --directory apps\api python -m app.scripts.seed_professional_services
+uv run --directory apps\api python -m app.scripts.seed_real_estate
+uv run --directory apps\api python -m app.scripts.seed_digital_agency
+```
+
+Those commands create Meridian Advisory (`owner@meridian.example`), Oakline Property Advisors (`owner@oakline.example`), and Pixelwright Studio (`owner@pixelwright.example`). Passwords come from `ATLAS_MERIDIAN_PASSWORD`, `ATLAS_OAKLINE_PASSWORD`, and `ATLAS_PIXELWRIGHT_PASSWORD`. The scripts do not print them. They are not required to start the application, and they must not be aimed at an operational database. Harbor visitor data is provisioned by the portfolio path and is not required for this local setup.
 
 ## Security boundaries in this release
 
@@ -129,16 +146,16 @@ npm run e2e
 - `ATLAS_PUBLIC_DEMO=true` refuses paid model keys, live email, an n8n URL, and the development seed.
 - Uploaded files must be PDF or TXT. Model artifacts are loaded only from the model directory, not from uploads.
 
-Webhook callbacks are rate limited inside each API process. The seeded passwords in `.env.example` are for local development. Playwright covers the signed-in workspace in `apps/web/e2e` with deterministic providers. That is not a penetration test. `docs/case-study.md` records the engineering limits.
+Webhook callbacks are rate limited inside each API process. The seeded passwords in `.env.example` are for local development. Playwright covers the canonical signed-in workspace in `apps/web-rebuild/e2e` with deterministic providers. The retained `apps/web/e2e` suite is historical/legacy coverage and is not a release gate. That is not a penetration test. `docs/case-study.md` records the engineering limits.
 
 ## Layout
 
 ```text
 apps/api          FastAPI application, migrations, and tests
-apps/web          Next.js dashboard
+apps/web-rebuild  Canonical Next.js dashboard and deployment client
+apps/web           Retained legacy Next.js client and migrated coverage
 infrastructure    Compose services and Postgres init SQL
 scripts           Seed wrapper and local quality checks
-.cursor           Engineering rules and the review skill
 .github           CI
 automation        Reserved
 evaluation        Reserved
