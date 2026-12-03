@@ -131,7 +131,11 @@ def main() -> int:
             for item in (detail.get("events") or [])
         ],
         "approvals": [
-            {"id": item.get("id"), "status": item.get("status"), "action_type": item.get("action_type")}
+            {
+                "id": item.get("id"),
+                "status": item.get("status"),
+                "action_type": item.get("action_type"),
+            }
             for item in (detail.get("approvals") or [])
         ],
     }

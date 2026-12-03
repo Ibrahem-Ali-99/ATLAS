@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import uuid
 from pathlib import Path
 
 import httpx
@@ -63,7 +62,8 @@ def main() -> int:
             }
         )
     out = Path(__file__).resolve().parents[4] / "var" / "review" / "assistant-transcript.json"
-    out.write_text(json.dumps({"model_env": "ATLAS_LLM_PROVIDER", "transcript": transcript}, indent=2), encoding="utf-8")
+    payload = {"model_env": "ATLAS_LLM_PROVIDER", "transcript": transcript}
+    out.write_text(json.dumps(payload, indent=2), encoding="utf-8")
     print(f"transcript={out}")
     return 0
 

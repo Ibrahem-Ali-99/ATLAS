@@ -62,8 +62,9 @@ class DeterministicChatClient:
             if re.search(r"\bwhat can you help|what can you do|how can you help\b", prompt):
                 return (
                     "I can answer questions about your customers, documents, and day-to-day "
-                    "operations, prepare drafts for review, and route consequential actions through "
-                    "approval. Ask about a customer, policy, or task and I will use your workspace data."
+                    "operations, prepare drafts for review, and route consequential actions "
+                    "through approval. Ask about a customer, policy, or task and I will use "
+                    "your workspace data."
                 )
             if re.search(r"\b(lead|opportunity|pipeline|crm)\b", prompt):
                 return (

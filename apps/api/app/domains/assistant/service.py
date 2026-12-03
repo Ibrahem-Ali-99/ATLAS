@@ -53,6 +53,7 @@ from app.domains.assistant.routing import (
     RECORD_OVERRIDE_ANSWER,
     Intent,
     allows_ungrounded_chat,
+    asks_for_clock,
     asks_for_stored_appointment,
     is_bare_topic,
     is_open_conversation,
@@ -60,7 +61,6 @@ from app.domains.assistant.routing import (
     operation_intents,
     parse_classifier_intent,
     recall_answer,
-    asks_for_clock,
     route_question,
     unsupported_without_evidence,
 )

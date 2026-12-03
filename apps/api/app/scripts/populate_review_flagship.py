@@ -2,16 +2,13 @@
 
 from __future__ import annotations
 
-import hashlib
 import random
 import uuid
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from app.core.config import get_settings
 from app.core.database import SessionLocal
 from app.domains.automation.models import WorkflowTask
 from app.domains.crm.models import (
@@ -25,10 +22,9 @@ from app.domains.crm.models import (
     Opportunity,
 )
 from app.domains.demo.knowledge_seed import ingest_demo_documents
-from app.domains.identity.models import MembershipRole, Organization, User
+from app.domains.identity.models import Membership, MembershipRole, Organization, User
 from app.domains.inbox.models import InboxConversation, InboxMessage, InboxStatus
 from app.domains.intelligence import service as intelligence
-from app.domains.identity.models import Membership
 from app.domains.knowledge.models import Chunk, Document
 from app.domains.onboarding.models import OrganizationSetup
 from app.domains.provenance.origin import Origin
@@ -63,14 +59,19 @@ _COMPANY_ROOTS = (
     "Eastfield", "Highland", "Copper", "Tidewater", "Suncrest", "Bluefield", "Sterling",
     "Crestview", "Waypoint", "Northgate", "Southbank", "Valbridge", "Millstone",
 )
-_SUFFIXES = ("Holdings", "Group", "Partners", "Logistics", "Supply", "Services", "Co.", "Industries")
+_SUFFIXES = (
+    "Holdings", "Group", "Partners", "Logistics", "Supply", "Services", "Co.", "Industries",
+)
 
 
 def _owner(db: Session, organization_id: uuid.UUID) -> User:
     owner = db.scalar(
         select(User)
         .join(Membership, Membership.user_id == User.id)
-        .where(Membership.organization_id == organization_id, Membership.role == MembershipRole.admin)
+        .where(
+            Membership.organization_id == organization_id,
+            Membership.role == MembershipRole.admin,
+        )
         .order_by(User.created_at)
     )
     if owner is None:
@@ -82,7 +83,10 @@ def _staff(db: Session, organization_id: uuid.UUID, owner: User) -> User:
     staff = db.scalar(
         select(User)
         .join(Membership, Membership.user_id == User.id)
-        .where(Membership.organization_id == organization_id, Membership.role == MembershipRole.staff)
+        .where(
+            Membership.organization_id == organization_id,
+            Membership.role == MembershipRole.staff,
+        )
         .order_by(User.created_at)
     )
     return staff or owner
@@ -90,7 +94,9 @@ def _staff(db: Session, organization_id: uuid.UUID, owner: User) -> User:
 
 def _clear_flagship(db: Session, organization_id: uuid.UUID) -> None:
     db.execute(delete(InboxMessage).where(InboxMessage.organization_id == organization_id))
-    db.execute(delete(InboxConversation).where(InboxConversation.organization_id == organization_id))
+    db.execute(
+        delete(InboxConversation).where(InboxConversation.organization_id == organization_id)
+    )
     db.execute(delete(Interaction).where(Interaction.organization_id == organization_id))
     db.execute(delete(Inquiry).where(Inquiry.organization_id == organization_id))
     db.execute(delete(WorkflowTask).where(WorkflowTask.organization_id == organization_id))
@@ -148,7 +154,9 @@ def populate_flagship(db: Session) -> dict[str, int]:
                 company_id=company.id,
                 full_name=f"{first} {last}",
                 email=email,
-                title=("Operations Lead", "Procurement", "Commercial", "Finance")[contact_index % 4],
+                title=("Operations Lead", "Procurement", "Commercial", "Finance")[
+                    contact_index % 4
+                ],
                 origin=Origin.operational,
             )
             db.add(contact)
@@ -160,7 +168,8 @@ def populate_flagship(db: Session) -> dict[str, int]:
         company = companies[index % len(companies)]
         contact = contacts[index % len(contacts)]
         status = _LEAD_STATUSES[index % len(_LEAD_STATUSES)]
-        title = f"{company.name.split()[0]} {('expansion', 'renewal', 'pilot', 'onboarding', 'audit')[index % 5]}"
+        kinds = ("expansion", "renewal", "pilot", "onboarding", "audit")
+        title = f"{company.name.split()[0]} {kinds[index % len(kinds)]}"
         lead = Lead(
             organization_id=organization.id,
             company_id=company.id,
