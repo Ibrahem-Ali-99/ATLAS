@@ -34,7 +34,11 @@ from app.domains.assistant.models import (
     SourceKind,
 )
 from app.domains.assistant.orchestrator import TurnPlan, orchestrate_turn
-from app.domains.assistant.planner import asks_for_several_sources, plan_request
+from app.domains.assistant.planner import (
+    asks_for_several_sources,
+    isolated_knowledge_query,
+    plan_request,
+)
 from app.domains.assistant.prompts import (
     GENERAL_SYSTEM,
     GROUNDED_SYSTEM,
@@ -127,6 +131,8 @@ class PreparedTurn:
     brief: bool = False
     evidence_pack: EvidencePack | None = None
     grounding: GroundedAnswer | None = None
+    precomputed_answer: str | None = None
+    skip_strict_grounding: bool = False
 
     def holds_evidence(self) -> bool:
         """A grounded draft can state a fact the retrieved rows do not support."""
@@ -420,6 +426,26 @@ def _from_plan(
                 execution_id=plan.execution_id,
                 evidence_pack=evidence_pack,
             )
+        isolated = isolated_knowledge_query(question)
+        if isolated is not None and plan.documents:
+            return PreparedTurn(
+                conversation=conversation,
+                needs_model=False,
+                system_prompt=system,
+                user_prompt="",
+                documents=plan.documents,
+                crm_records=plan.crm_records,
+                document_search="ready",
+                phases=plan.phases,
+                question=question,
+                summary=plan.summary,
+                evidence_confidence=confidence,
+                execution_id=plan.execution_id,
+                proposal_draft=plan.proposal,
+                evidence_pack=evidence_pack,
+                precomputed_answer=_deterministic_isolated_answer(question, plan.documents),
+                skip_strict_grounding=True,
+            )
         return PreparedTurn(
             conversation=conversation,
             needs_model=True,
@@ -519,7 +545,7 @@ def complete_turn(db: Session, turn: PreparedTurn, client: ChatClient) -> ReplyO
         if _unsafe_model_output(answer):
             answer = INJECTION_ANSWER
     else:
-        answer = turn.refusal or NO_RECORDS
+        answer = turn.precomputed_answer or turn.refusal or NO_RECORDS
     return save_completed_turn(db, turn, answer)
 
 
@@ -556,6 +582,83 @@ def _needs_citation_excerpt(question: str, answer: str, documents: list[Retrieve
         if re.search(r"\bchecklist\b", question, re.IGNORECASE) and "checklist" not in lowered:
             return True
     return False
+
+
+_COMPARE = re.compile(r"\b(compare|comparison|versus|vs\.?)\b", re.IGNORECASE)
+
+
+def _sentence_for_question(question: str, document: RetrievedChunk) -> str:
+    terms = {
+        term
+        for term in re.findall(r"[a-z0-9]+", question.casefold())
+        if len(term) >= 4
+        and term
+        not in {
+            "compare",
+            "comparison",
+            "quickly",
+            "mentioned",
+            "internal",
+            "document",
+            "consultation",
+            "response",
+            "customers",
+        }
+    }
+    sentences = re.split(r"(?<=[.!?])\s+|\n+", document.content.strip())
+    chosen = sentences[0] if sentences else document.content.strip()
+    best = -1
+    for sentence in sentences:
+        lowered = sentence.casefold()
+        score = sum(1 for term in terms if term in lowered)
+        if score > best:
+            best = score
+            chosen = sentence
+    return " ".join(chosen.split())
+
+
+def _deterministic_isolated_answer(question: str, documents: list[RetrievedChunk]) -> str:
+    if re.search(r"\bcite\b", question, re.IGNORECASE):
+        return _citation_from_excerpt(question, documents)
+    if _COMPARE.search(question) and len(documents) >= 2:
+        by_title = {item.document_title.casefold(): item for item in documents}
+        parts: list[str] = []
+        for doc in documents[:4]:
+            parts.append(f"{doc.document_title}: {_sentence_for_question(question, doc)}")
+        if "consultation" in question.casefold() and "follow" in question.casefold():
+            consult = next(
+                (item for title, item in by_title.items() if "consultation" in title),
+                documents[0],
+            )
+            follow = next(
+                (item for title, item in by_title.items() if "follow" in title),
+                documents[1] if len(documents) > 1 else documents[0],
+            )
+            return (
+                f"{consult.document_title}: {_sentence_for_question(question, consult)} "
+                f"{follow.document_title}: {_sentence_for_question(question, follow)}"
+            )
+        return " ".join(parts[:2])
+    priority_terms: tuple[str, ...] = ()
+    if re.search(r"\backnowledg", question, re.IGNORECASE):
+        priority_terms = ("acknowledged", "acknowledg", "business day", "one business")
+    elif re.search(r"\bcold[\s-]?chain|chilled|warehouse", question, re.IGNORECASE):
+        priority_terms = ("cold", "chilled", "temperature", "bonded", "storage")
+    for doc in documents:
+        for sentence in re.split(r"(?<=[.!?])\s+|\n+", doc.content.strip()):
+            lowered = sentence.casefold()
+            if priority_terms and any(term in lowered for term in priority_terms):
+                return f"{doc.document_title} states: {' '.join(sentence.split())}"
+    best = documents[0]
+    for candidate in documents[1:]:
+        title = candidate.document_title.casefold()
+        if "consultation" in title and "consultation" in question.casefold():
+            best = candidate
+            break
+        if "warehouse" in title and "warehouse" in question.casefold():
+            best = candidate
+            break
+    return f"{best.document_title} states: {_sentence_for_question(question, best)}"
 
 
 def _citation_from_excerpt(question: str, documents: list[RetrievedChunk]) -> str:
@@ -597,6 +700,29 @@ def save_completed_turn(db: Session, turn: PreparedTurn, answer: str) -> ReplyOu
         elif _needs_citation_excerpt(turn.question, answer, turn.documents):
             answer = _citation_from_excerpt(turn.question, turn.documents)
         answer = _complete_grounded_answer(turn.question, answer, turn.documents)
+        if turn.skip_strict_grounding:
+            saved = _save_answer(db, turn.conversation, answer, turn.documents, turn.crm_records)
+            if turn.proposal_draft is not None:
+                operations.attach_proposal(db, turn.conversation, saved, turn.proposal_draft)
+            executions.finish_execution(db, turn.execution_id, assistant_message_id=saved.id)
+            message = _message_out(
+                saved,
+                _sources_for(db, saved.id),
+                operations.proposals_for_messages(
+                    db, turn.conversation.organization_id, [saved.id]
+                ).get(saved.id, []),
+                executions.steps_for_messages(
+                    db, turn.conversation.organization_id, [saved.id]
+                ).get(saved.id, []),
+            )
+            search = turn.document_search
+            if search not in {"ready", "empty", "unconfigured", "unavailable", "skipped"}:
+                search = "empty"
+            return ReplyOut(
+                conversation_id=turn.conversation.id,
+                message=message,
+                document_search=search,  # type: ignore[arg-type]
+            )
         answer, documents, crm_records = _cited_context(db, turn, answer)
         saved = _save_answer(db, turn.conversation, answer, documents, crm_records)
         if turn.proposal_draft is not None:

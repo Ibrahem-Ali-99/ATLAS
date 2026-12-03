@@ -393,7 +393,8 @@ def enforce_workflow_definition_limit(db: Session, organization_id: uuid.UUID) -
         raise AppError(
             402,
             "entitlement_limit_reached",
-            "Your plan limit for active workflows has been reached",
+            f"Your plan allows {int(limit)} active workflows; {current} are active. "
+            "Deactivate another workflow or upgrade the subscription before activating this one.",
         )
 
 

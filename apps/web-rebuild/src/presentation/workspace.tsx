@@ -86,6 +86,19 @@ const navigation = [
 ];
 
 const ORG_KEY = "atlas.rebuild.organization";
+const RECORDING_SLUG = "atlas-demo";
+
+function defaultMembership(
+  memberships: Session["memberships"],
+  saved: string | null,
+): Session["memberships"][number] | undefined {
+  if (saved) {
+    const remembered = memberships.find((item) => item.organization_id === saved);
+    if (remembered) return remembered;
+  }
+  const flagship = memberships.find((item) => item.organization_slug === RECORDING_SLUG);
+  return flagship ?? memberships[0];
+}
 
 export function Workspace() {
   const [session, setSession] = useState<Session | null>(null);
@@ -111,7 +124,10 @@ export function Workspace() {
       .then((next) => {
         setSession(next);
         const saved = localStorage.getItem(ORG_KEY);
-        const membership = next.memberships.find((item) => item.organization_id === saved) ?? next.memberships[0];
+        const membership = defaultMembership(next.memberships, saved);
+        if (membership) {
+          localStorage.setItem(ORG_KEY, membership.organization_id);
+        }
         setOrganizationId(membership?.organization_id ?? null);
       })
       .catch((error: unknown) => {
@@ -140,7 +156,11 @@ export function Workspace() {
         onThemeChange={cycleTheme}
         onComplete={(next) => {
           setSession(next);
-          setOrganizationId(next.memberships[0]?.organization_id ?? null);
+          const membership = defaultMembership(next.memberships, localStorage.getItem(ORG_KEY));
+          if (membership) {
+            localStorage.setItem(ORG_KEY, membership.organization_id);
+          }
+          setOrganizationId(membership?.organization_id ?? null);
         }}
       />
     );
@@ -153,7 +173,11 @@ export function Workspace() {
         onThemeChange={cycleTheme}
         onComplete={(next) => {
           setSession(next);
-          setOrganizationId(next.memberships[0]?.organization_id ?? null);
+          const membership = defaultMembership(next.memberships, localStorage.getItem(ORG_KEY));
+          if (membership) {
+            localStorage.setItem(ORG_KEY, membership.organization_id);
+          }
+          setOrganizationId(membership?.organization_id ?? null);
         }}
       />
     );

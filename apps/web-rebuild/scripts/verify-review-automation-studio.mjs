@@ -38,6 +38,7 @@ if (flagshipMembership) {
   }, flagshipMembership.organization_id);
   await page.reload();
   await nav.waitFor({ timeout: 60_000 });
+  await page.getByText("Summit Lane Group", { exact: false }).first().waitFor({ timeout: 30_000 });
 }
 
 execSync("uv run python -m app.scripts.prepare_review_recording", {

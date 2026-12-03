@@ -70,7 +70,7 @@ FOLLOW_UP = {
         "acknowledged under our policy?"
     ),
     "min_len": 25,
-    "any_tokens": ("business day", "one business", "acknowledg", "consultation"),
+    "any_tokens": ("business day", "one business", "acknowledg"),
 }
 
 REASONING_MARKERS = (
