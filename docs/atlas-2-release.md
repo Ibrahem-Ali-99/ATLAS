@@ -24,7 +24,7 @@ Prerequisites used for the isolated qualification on this Windows host:
 - Python 3.12.13 and uv 0.12.1
 - Node.js v26.13.1 and npm 11.20.0
 
-A separate physical machine was not used. Reproduction from a fresh clone of this repository is an isolated clean-checkout qualification, not an independent machine certification.
+A separate physical machine was not used. The completed reproduction below is an isolated clean-checkout qualification on this host, not an independent machine certification.
 
 Ports for local developer mode:
 
@@ -121,10 +121,11 @@ uv run --directory apps\api python -m app.scripts.stage6_migration_rehearsal
 
 ## Qualification recorded for this candidate
 
-These commands were run on the release working tree before the final commit. GitHub CI on the pushed commit is the remote confirmation.
+These commands were run on the release working tree before implementation commit `47abb404309ec0c8cf0a85f0107d3957ad651e85`. The clean-checkout row was completed from that commit and is recorded here. GitHub CI on the pushed commit is the remote confirmation.
 
 | Check | Result |
 | --- | --- |
+| Clean checkout | Isolated `git clone --no-local` of `47abb404309ec0c8cf0a85f0107d3957ad651e85` into a temporary directory. The tree had no `node_modules` and no virtual environment. `uv sync --frozen` installed 111 packages. `npm ci` installed 386 packages and reported 0 vulnerabilities. A disposable database migrated to `20261203_0066`. `GET /api/v1/health` and `GET /api/v1/ready` returned 200 on port 8096. That database and the temporary tree were removed. |
 | Backend regression | 684 passed, 4 skipped, 0 failed |
 | Evaluation contracts | 10 passed |
 | Ruff check and format | Passed |
