@@ -90,4 +90,4 @@ Do not record the final showcase video in Stage 5.
 - No formal accessibility assessment or WCAG claim.
 - Automation Studio editing is not a supported phone-width workflow.
 - Unrestricted intelligence quality targets remain unmet.
-- Isolated production and portfolio Docker proofs remain Stage 6 work.
+- Isolated production and portfolio proofs for the ATLAS 2.0 candidate are recorded in `docs/atlas-2-release.md`.

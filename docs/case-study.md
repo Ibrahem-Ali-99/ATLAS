@@ -9,7 +9,7 @@ while the operational database used during qualification remains at
 `20261126_0055`. Stage 5 product-experience polish is documented in
 `docs/atlas-2-product-experience.md`. Intelligence thresholds, unrestricted public inference, live
 external operations, and enterprise certification are not claimed. See the
-[capability matrix](capability-matrix.md) and [release candidate](release-candidate.md)
+[capability matrix](capability-matrix.md) and [ATLAS 2.0 release record](atlas-2-release.md)
 for current evidence and limitations.
 
 Harbor & Co. is fictional. The operational problem is not. A team keeps inquiries in a mailbox, company facts in a shared drive, and follow-up in a CRM that people update differently. A draft is useful when it is tied to the right customer and when a person still chooses what gets written, booked, or changed.

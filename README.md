@@ -1,12 +1,25 @@
-# ATLAS AI
+# ATLAS 2.0
 
-ATLAS is an operations workspace for a consulting team that should not let a model change customer records on its own.
+ATLAS is a multi-tenant business workspace. It keeps customer records, documents, operational insights, and approved follow-up in one organization so a team can investigate a request and carry the next step through a controlled workflow.
 
-A salesperson receives an inquiry. ATLAS keeps the company, the documents, and the proposed next step in one organization. The assistant answers from retrieved passages and CRM rows. An agent can draft a lead update, an email, and a calendar hold, then stop. An admin approves the exact payload before anything is written. Customer replies and calendar requests execute only after administrator approval. External transports require configuration. A lead score is advisory and is trained on synthetic data.
+A workspace can receive an inquiry, file it against a company and lead, and ask the Assistant to answer from retrieved documents and CRM rows. The Intelligence Center raises rule-based findings from stored activity. Automation Studio runs a published visual workflow inside ATLAS. A consequential change, customer message, or external action stops for an administrator approval. Industry packs change pipeline labels, typed CRM fields, dashboard calculations, and recommended templates without creating a second product. General Business, Professional Services, Real Estate, and Digital Agency ship in the catalog.
 
-The implementation is one Next.js app and one FastAPI process, with PostgreSQL and pgvector. It is a portfolio system with a local demo, not a hosted production service. Live model calls and Langfuse export stay off until keys are configured. See `docs/deployment.md` for hosting, `docs/architecture.md` for the data flow, and `docs/demo.md` for the walkthrough.
+The implementation is one FastAPI process and the canonical Next.js client in `apps/web-rebuild`, with PostgreSQL and pgvector. `apps/web` remains a retained legacy client and is not the deployed product. Live model calls, live email, live billing, and external workflow delivery stay off until an operator configures them. Deterministic provider output is a qualification stand-in, not live model performance.
 
-[Release candidate](docs/release-candidate.md) · [Release handoff](docs/release-handoff.md) · [Capability matrix](docs/capability-matrix.md) · [Engineering handoff](docs/ATLAS_ENGINEERING_HANDOFF.md) · [Product readiness](docs/product-readiness.md) · [Product backlog](docs/product-completion-backlog.md) · [Provider activation](docs/provider-activation.md)
+Release identifier: `atlas-2.0.0-rc.1` on `feature/atlas-2-release`. This is a local release candidate, not a public deployment or a GitHub release.
+
+[Release candidate](docs/atlas-2-release.md) · [Historical candidate record](docs/release-candidate.md) · [Release handoff](docs/release-handoff.md) · [Capability matrix](docs/capability-matrix.md) · [Architecture](docs/architecture.md) · [Deployment](docs/deployment.md) · [Provider activation](docs/provider-activation.md)
+
+## Operating modes
+
+| Mode | What it is for | Model behavior | External effects |
+| --- | --- | --- | --- |
+| Local developer | Host API and canonical web app, disposable fictional workspaces | Empty keys fail closed. `double` is the deterministic stand-in. A private provider works only when its key is set in the gitignored `.env`. | Sandbox billing and sandbox SMTP. Live email, WhatsApp, Stripe charges, public inference, and external workflow delivery stay off. |
+| Deterministic qualification | Tests, Playwright, and evaluation contracts | `double` and fixture data. No private credential is required. | No external side effects. Disposable databases only. |
+| Private production-like | `infrastructure/compose.production.yaml` on an owner-controlled host | Production refuses `double`. A connected model runs only when that host is configured with a provider. | No live operations by default. Public inference and paid billing remain disabled until explicitly configured. |
+| Restricted portfolio visitor | One fictional Harbor workspace per visitor session | Visitor chat uses the deterministic stand-in even if the process has a model key. | Public inference, paid billing, live email, WhatsApp, calendar bookings, and external workflow calls are disabled. |
+
+Do not point qualification commands at the operational database, Harbor data, or staging volumes.
 
 ## Stack
 
@@ -106,7 +119,17 @@ The canonical Playwright suite starts an isolated API/database and does not call
 
 ## Demonstration
 
-`uv run python -m app.scripts.seed` from `apps/api` creates Atlas Demo and Northwind and resets the three development passwords. It is idempotent. It refuses `ATLAS_ENVIRONMENT=production` and `ATLAS_PUBLIC_DEMO=true`. The walkthrough, including what is deterministic, sandbox, or simulated, is `docs/demo.md`.
+`uv run python -m app.scripts.seed` from `apps/api` creates the fictional General Business workspaces Atlas Demo and Northwind and resets the three development passwords. It is idempotent. It refuses `ATLAS_ENVIRONMENT=production` and `ATLAS_PUBLIC_DEMO=true`. It does not run during ordinary self-service registration. The walkthrough, including what is deterministic, sandbox, or simulated, is `docs/demo.md`.
+
+Optional fictional industry workspaces, also refused in production and public-demo mode:
+
+```powershell
+uv run --directory apps\api python -m app.scripts.seed_professional_services
+uv run --directory apps\api python -m app.scripts.seed_real_estate
+uv run --directory apps\api python -m app.scripts.seed_digital_agency
+```
+
+Those commands create Meridian Advisory (`owner@meridian.example`), Oakline Property Advisors (`owner@oakline.example`), and Pixelwright Studio (`owner@pixelwright.example`). Passwords come from `ATLAS_MERIDIAN_PASSWORD`, `ATLAS_OAKLINE_PASSWORD`, and `ATLAS_PIXELWRIGHT_PASSWORD`. The scripts do not print them. They are not required to start the application, and they must not be aimed at an operational database. Harbor visitor data is provisioned by the portfolio path and is not required for this local setup.
 
 ## Security boundaries in this release
 

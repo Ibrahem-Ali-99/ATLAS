@@ -1,6 +1,6 @@
 # Release verification
 
-The automated command is `.\scripts\verify-release.ps1`. Run it from the repository root on `feature/atlas-product-readiness` only after `git status --porcelain` is empty. It refuses a dirty tree, uses disposable databases, writes the production builds to `.next-release-check`, and does not restart the API on port 8000 or the web app on port 3000. It does not send a message, create a charge, or create a tag.
+The automated command is `.\scripts\verify-release.ps1`. Run it from the repository root on `feature/atlas-2-release` (or the preserved `feature/atlas-product-readiness` branch) only after `git status --porcelain` is empty. It refuses a dirty tree, uses disposable databases, writes the production builds to `.next-release-check`, and does not restart the API on port 8000 or the web app on port 3000. It does not send a message, create a charge, or create a tag.
 
 The steps below are what that command runs. The counts in [release-checklist.md](release-checklist.md) were accepted on a dirty working tree and are not a substitute for this command.
 
@@ -15,7 +15,7 @@ git check-ignore -v .env apps/web/.env.local infrastructure/staging/.env var
 git ls-files -- "*.env" ".env" ".env.*" "**/.env" "**/.env.local"
 ```
 
-The branch is `feature/atlas-product-readiness`. `.env`, either frontend's local env, the staging env, and `var/` must be ignored. `git ls-files` may list `.env.example`. It must not list a filled env file, a database, or an upload.
+The branch must be `feature/atlas-2-release` or the preserved `feature/atlas-product-readiness` branch. `.env`, either frontend's local env, the staging env, and `var/` must be ignored. `git ls-files` may list `.env.example`. It must not list a filled env file, a database, or an upload.
 
 ## 2. Check dependency locks
 
@@ -33,7 +33,7 @@ Each command must exit 0. Do not refresh a lockfile unless a dependency declarat
 uv run --directory apps/api alembic heads
 ```
 
-The command must print one line ending in `(head)`. The current code head is `20261129_0059`; the operational database remains intentionally at `20261126_0055` until an owner-approved migration window. The API suite then upgrades `atlas_test` and upgrades, downgrades, and re-upgrades `atlas_migration_test`. The browser setup upgrades a new `atlas_e2e_*` database to the same head and drops it afterward.
+The command must print one line ending in `(head)`. The current code head is `20261203_0066`; the operational database remains intentionally at `20261126_0055` until an owner-approved migration window. Earlier qualification records that name `20261129_0059` describe that historical candidate, not the ATLAS 2.0 head. The API suite then upgrades `atlas_test` and upgrades, downgrades, and re-upgrades `atlas_migration_test`. The browser setup upgrades a new `atlas_e2e_*` database to the same head and drops it afterward.
 
 ## 4. Run the API suite
 

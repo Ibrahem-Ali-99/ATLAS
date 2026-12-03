@@ -1,5 +1,5 @@
+import { captureApprovedEvidence } from "./historical-evidence";
 import { expect, test, type Page } from "@playwright/test";
-import path from "node:path";
 
 const admin = { email: "admin@example.com", password: "change-me-admin" };
 
@@ -80,18 +80,18 @@ test("Intelligence Center refreshes deterministic findings and preserves review 
   await expect(firstInsight).toBeVisible();
   await firstInsight.click();
   await expect(page.getByRole("complementary", { name: "Insight details" })).toBeVisible();
-  await page.screenshot({ path: path.resolve(__dirname, "../../../docs/atlas-2-intelligence/insight-evidence.png"), fullPage: true });
+  await captureApprovedEvidence(page, "docs/atlas-2-intelligence/insight-evidence.png");
   await page.getByRole("complementary", { name: "Insight details" }).getByRole("button", { name: "Close insight details" }).click();
   await page.getByRole("button", { name: "Prepare draft" }).first().click();
   await expect(page.getByRole("complementary", { name: "Proposed action" })).toBeVisible();
   await expect(page.getByText("Approval-controlled proposal")).toBeVisible();
-  await page.screenshot({ path: path.resolve(__dirname, "../../../docs/atlas-2-intelligence/approval-proposal.png"), fullPage: true });
+  await captureApprovedEvidence(page, "docs/atlas-2-intelligence/approval-proposal.png");
   await page.getByRole("complementary", { name: "Proposed action" }).getByRole("button", { name: "Close proposal" }).click();
   await page.getByRole("button", { name: "Investigate" }).first().click();
   await expect(page.getByLabel("Ask ATLAS Assistant")).toBeVisible();
   await expect(page.getByText("ATLAS Assistant").first()).toBeVisible();
-  await page.screenshot({ path: path.resolve(__dirname, "../../../docs/atlas-2-intelligence/investigation-assistant.png"), fullPage: true });
-    await page.screenshot({ path: path.resolve(__dirname, "../../../docs/atlas-2-intelligence/intelligence-center.png"), fullPage: true });
+  await captureApprovedEvidence(page, "docs/atlas-2-intelligence/investigation-assistant.png");
+    await captureApprovedEvidence(page, "docs/atlas-2-intelligence/intelligence-center.png");
   } finally {
     await page.request.patch(`${seeded.base}/workflow-tasks/${seeded.taskId}`, { data: { status: "completed" }, headers: seeded.headers });
     await page.request.delete(`${seeded.base}/opportunities/${seeded.opportunityId}`, { headers: seeded.headers });

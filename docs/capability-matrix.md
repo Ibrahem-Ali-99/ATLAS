@@ -1,8 +1,40 @@
 # ATLAS capability matrix
 
-Status as of 29 November 2026. This matrix describes the implementation in the
-release candidate; a frontend control alone is not treated as proof of a
-complete lifecycle.
+## ATLAS 2.0 release candidate
+
+Status for `atlas-2.0.0-rc.1` on `feature/atlas-2-release`. A control in the
+interface is not proof of an unrestricted production capability. Commercial
+billing is sandbox-qualified. Unrestricted model intelligence remains unmet.
+
+| Capability | Classification | Boundary |
+| --- | --- | --- |
+| Dashboard | Implemented and qualified | Canonical workspace overview and analytics routes. Representative browser coverage is in the canonical Playwright suite. |
+| CRM | Implemented and qualified | Companies, contacts, leads, inquiries, interactions, and opportunities are tenant-scoped and covered by API regression plus representative browser flows. |
+| Inbox | Implemented and qualified | Organization-scoped inbox, assignment, archive, and approval boundaries. Live customer messaging is not enabled. |
+| Knowledge | Qualified within bounded deterministic scope | Ingestion, fingerprints, archive, and search are qualified. Connected embedding quality depends on the configured provider. |
+| Assistant | Qualified within bounded deterministic scope | Routing, grounding, citations, refusal, and CRM context are qualified with deterministic providers. This is not unrestricted model quality. |
+| Agent runs | Qualified within bounded deterministic scope | Runs pause for approval. Unrestricted autonomous execution is unsupported. |
+| Intelligence Center | Qualified within bounded deterministic scope | Eight proactive detector families over stored records. Detection is rule-based, not a model-quality claim. |
+| Automation Studio | Implemented and qualified | Nine executable templates, immutable published versions, durable runs, and approval-gated CRM mutations. External delivery and provider inference from a graph are unsupported. |
+| Legacy workflows | Implemented and qualified | The earlier two-path workflow model remains. It is not the visual editor. |
+| Approvals | Implemented and qualified | Admin decision, payload hash, and staff restriction. |
+| Analytics | Implemented and qualified | Stored metrics and opportunity export. Currencies are not combined. Production-scale reporting was not measured. |
+| Industry configuration | Implemented and qualified | Four packs: General Business, Professional Services, Real Estate, and Digital Agency. Packs do not auto-activate workflows. |
+| Self-service onboarding | Implemented and qualified | Opt-in registration, verification, and workspace provisioning. Disabled by default for operational deployments. |
+| Memberships | Implemented and qualified | Server-loaded membership, admin and staff roles, invitations, and revoked access. |
+| Billing and entitlements | Sandbox-qualified | Plan state, usage ledger, and quota enforcement. No live Stripe charge. |
+| Workspace administration | Implemented and qualified | Settings, members, suspension, and industry configuration for the signed-in workspace. |
+| Platform administration | Implemented and qualified | Separate persisted operator role, directory, and audited suspend/restore. |
+| Integrations | Provider-dependent | Adapters exist. Live email, WhatsApp, Google Calendar, n8n delivery, and paid inference are disabled by default. |
+| Restricted visitor experience | Restricted | One fictional Harbor workspace, session expiry, and disabled public inference, billing, and external operations. Other industries are screenshot walkthroughs. |
+| Deployment | Qualified within isolated proofs | Single-origin Compose for production-like and portfolio modes. No public host was created for this candidate. |
+| Backup and recovery | Qualified within isolated proofs | Encrypted disposable backup and restore. This is not an enterprise RPO/RTO certification. |
+
+## Historical matrix through 29 November 2026
+
+The table below is the earlier candidate record. It is not the ATLAS 2.0
+classification above. Later stage sections in this file remain part of the
+historical evidence trail.
 
 | Capability | Current status | Evidence and boundary |
 | --- | --- | --- |

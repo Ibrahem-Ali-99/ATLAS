@@ -1,11 +1,8 @@
-import path from "node:path";
-
+import { captureApprovedEvidence } from "./historical-evidence";
 import { expect, test, type Page } from "@playwright/test";
 
 const admin = { email: "admin@example.com", password: "change-me-admin" };
 const operator = { email: "operator@example.com", password: "change-me-operator" };
-const evidenceDir = path.resolve(__dirname, "../../../docs/evidence/stage-3-3");
-
 async function signIn(page: Page, account = admin): Promise<void> {
   await page.goto("/login");
   await page.getByLabel("Email address").fill(account.email);
@@ -101,27 +98,27 @@ test("resource limit, sandbox upgrade, and retry persist after reload", async ({
   await expect(page.getByRole("heading", { name: "Billing" })).toBeVisible();
   await expect(page.getByText("Usage dashboard")).toBeVisible();
   await expect(page.getByText("0 remaining", { exact: true })).toBeVisible();
-  await page.screenshot({ path: path.join(evidenceDir, "resource-limit-feedback.png"), fullPage: true });
+  await captureApprovedEvidence(page, "docs/evidence/stage-3-3/resource-limit-feedback.png");
   await page.locator(".plan-grid").getByRole("button", { name: "Select plan" }).first().click();
   await page.getByRole("button", { name: "Confirm" }).click();
   await expect(page.getByRole("main").getByText("Sandbox plan recorded as active.", { exact: true })).toBeVisible();
-  await page.screenshot({ path: path.join(evidenceDir, "sandbox-upgrade.png"), fullPage: true });
+  await captureApprovedEvidence(page, "docs/evidence/stage-3-3/sandbox-upgrade.png");
   const retried = await page.request.post(`${base}/workflow-definitions/${blockedId}/activate`, { headers });
   expect(retried.ok(), await retried.text()).toBeTruthy();
   await page.reload();
   await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("button", { name: "Billing" }).click();
   await expect(page.getByText("starter", { exact: true }).first()).toBeVisible();
-  await page.screenshot({ path: path.join(evidenceDir, "billing-usage.png"), fullPage: true });
+  await captureApprovedEvidence(page, "docs/evidence/stage-3-3/billing-usage.png");
 });
 
 test("workspace administration shows members and activity", async ({ page }) => {
   await signIn(page);
   await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("button", { name: "Settings" }).click();
   await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
-  await page.screenshot({ path: path.join(evidenceDir, "workspace-settings.png"), fullPage: true });
+  await captureApprovedEvidence(page, "docs/evidence/stage-3-3/workspace-settings.png");
   await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Members" }).click();
   await expect(page.getByText("Members and invitations")).toBeVisible();
-  await page.screenshot({ path: path.join(evidenceDir, "team-administration.png"), fullPage: true });
+  await captureApprovedEvidence(page, "docs/evidence/stage-3-3/team-administration.png");
   await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Activity" }).click();
   await expect(page.getByText("Administrative activity")).toBeVisible();
 });
@@ -157,18 +154,18 @@ test("a platform operator can inspect and restore a disposable workspace", async
   await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("button", { name: "Platform" }).click();
   await expect(page.getByRole("heading", { name: "Platform" })).toBeVisible();
   await expect(page.getByText("Organization directory")).toBeVisible();
-  await page.screenshot({ path: path.join(evidenceDir, "platform-overview.png"), fullPage: true });
+  await captureApprovedEvidence(page, "docs/evidence/stage-3-3/platform-overview.png");
   const directory = page.waitForResponse((response) => response.url().includes("/platform/organizations") && response.url().includes("northwind") && response.ok());
   await page.getByLabel("Search organizations").fill("northwind");
   await directory;
   await expect(page.getByRole("button", { name: /Northwind workspace/ }).first()).toBeVisible();
-  await page.screenshot({ path: path.join(evidenceDir, "organization-directory.png"), fullPage: true });
+  await captureApprovedEvidence(page, "docs/evidence/stage-3-3/organization-directory.png");
   await page.getByRole("button", { name: /Northwind workspace/ }).first().click();
   await expect(page.getByRole("button", { name: "Suspend workspace" })).toBeVisible();
-  await page.screenshot({ path: path.join(evidenceDir, "organization-details.png"), fullPage: true });
+  await captureApprovedEvidence(page, "docs/evidence/stage-3-3/organization-details.png");
   await page.getByRole("button", { name: "Suspend workspace" }).click();
   await expect(page.getByText("Workspace suspended")).toBeVisible();
   await page.getByRole("button", { name: "Restore workspace" }).click();
   await expect(page.getByText("Workspace restored")).toBeVisible();
-  await page.screenshot({ path: path.join(evidenceDir, "lifecycle-audit.png"), fullPage: true });
+  await captureApprovedEvidence(page, "docs/evidence/stage-3-3/lifecycle-audit.png");
 });

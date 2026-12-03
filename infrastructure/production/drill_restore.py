@@ -31,6 +31,8 @@ COMPOSE_FILE = ROOT / "infrastructure" / "compose.production.yaml"
 RESULT = ROOT / "var" / "production-drill" / "restore.json"
 PROJECT = "atlas-prod-drill"
 NETWORK = "atlas-prod-drill"
+COMPOSE_NETWORK = "atlas-prod-drill-private"
+NETWORK_OVERRIDE = ROOT / "var" / "production-drill" / "network.yml"
 PG_VOLUME = "atlas-prod-drill-pgdata"
 UPLOAD_VOLUME = "atlas-prod-drill-uploads"
 RESTORED_PG = "atlas-prod-drill-pgdata-restored"
@@ -66,30 +68,36 @@ def owned_remove(kind: str, name: str) -> None:
 
 
 def cleanup(secret: str) -> None:
-    subprocess.run(
+    command = [
+        "docker",
+        "compose",
+        "--project-name",
+        PROJECT,
+        "--project-directory",
+        str(COMPOSE_FILE.parent),
+        "-f",
+        str(COMPOSE_FILE),
+    ]
+    if NETWORK_OVERRIDE.exists():
+        command.extend(["-f", str(NETWORK_OVERRIDE)])
+    command.extend(
         [
-            "docker",
-            "compose",
-            "--project-name",
-            PROJECT,
-            "--project-directory",
-            str(COMPOSE_FILE.parent),
-            "-f",
-            str(COMPOSE_FILE),
             "--env-file",
             str(ROOT / "var" / "production-drill" / "compose.env"),
             "down",
             "-v",
             "--remove-orphans",
-        ],
-        capture_output=True,
-        check=False,
+        ]
     )
+    subprocess.run(command, capture_output=True, check=False)
     for name in (SOURCE, RESTORED):
         owned_remove("container", name)
     for name in (PG_VOLUME, UPLOAD_VOLUME, RESTORED_PG, RESTORED_UPLOADS):
         owned_remove("volume", name)
     owned_remove("network", NETWORK)
+    owned_remove("network", COMPOSE_NETWORK)
+    owned_remove("network", f"{PROJECT}_private")
+    NETWORK_OVERRIDE.unlink(missing_ok=True)
     env_file = ROOT / "var" / "production-drill" / "compose.env"
     if env_file.exists():
         env_file.write_text("", encoding="utf-8")
@@ -123,7 +131,20 @@ def wait_ready(container: str, secret: str) -> bool:
 
 def psql(container: str, sql: str, secret: str) -> str:
     result = run(
-        ["docker", "exec", "-i", container, "psql", "-U", "atlas", "-d", "atlas", "-At", "-v", "ON_ERROR_STOP=1"],
+        [
+            "docker",
+            "exec",
+            "-i",
+            container,
+            "psql",
+            "-U",
+            "atlas",
+            "-d",
+            "atlas",
+            "-At",
+            "-v",
+            "ON_ERROR_STOP=1",
+        ],
         secret,
         input=sql.encode(),
     )
@@ -186,10 +207,30 @@ def compose_env(password: str) -> str:
     return "".join(f"{key}={value}\n" for key, value in values.items())
 
 
+def create_owned_network(name: str, subnets: tuple[str, ...], password: str) -> None:
+    assert_owned(name)
+    errors: list[str] = []
+    for subnet in subnets:
+        result = run(["docker", "network", "create", "--subnet", subnet, name], password)
+        if result.returncode == 0:
+            return
+        errors.append(redact(result.stderr.decode("utf-8", "replace"), password)[-160:])
+    raise RuntimeError("network_failed " + " | ".join(errors))
+
+
 def prove_compose_postgres(password: str) -> dict[str, object]:
     env_path = ROOT / "var" / "production-drill" / "compose.env"
     env_path.parent.mkdir(parents=True, exist_ok=True)
     env_path.write_text(compose_env(password), encoding="utf-8")
+    NETWORK_OVERRIDE.write_text(
+        f"networks:\n  private:\n    external: true\n    name: {COMPOSE_NETWORK}\n",
+        encoding="utf-8",
+    )
+    create_owned_network(
+        COMPOSE_NETWORK,
+        ("10.254.248.0/24", "10.253.248.0/24", "10.252.248.0/24"),
+        password,
+    )
     command = [
         "docker",
         "compose",
@@ -199,6 +240,8 @@ def prove_compose_postgres(password: str) -> dict[str, object]:
         str(COMPOSE_FILE.parent),
         "-f",
         str(COMPOSE_FILE),
+        "-f",
+        str(NETWORK_OVERRIDE),
         "--env-file",
         str(env_path),
     ]
@@ -214,7 +257,13 @@ def prove_compose_postgres(password: str) -> dict[str, object]:
     status = ""
     while time.monotonic() < deadline:
         health = run(
-            ["docker", "inspect", "-f", "{{if .State.Health}}{{.State.Health.Status}}{{end}}", container],
+            [
+                "docker",
+                "inspect",
+                "-f",
+                "{{if .State.Health}}{{.State.Health.Status}}{{end}}",
+                container,
+            ],
             password,
         )
         status = health.stdout.decode().strip()
@@ -332,7 +381,11 @@ def restore_database(container: str, payload: bytes, password: str) -> None:
 
 
 def prove_dump_and_restore(password: str, passphrase: str, port: int) -> dict[str, object]:
-    run(["docker", "network", "create", NETWORK], password)
+    create_owned_network(
+        NETWORK,
+        ("10.254.247.0/24", "10.253.247.0/24", "10.252.247.0/24"),
+        password,
+    )
     start_postgres(SOURCE, PG_VOLUME, port, password)
     url = f"postgresql+psycopg://atlas:{password}@127.0.0.1:{port}/atlas"
     alembic("upgrade head", url, password)

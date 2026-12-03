@@ -1,8 +1,5 @@
-import path from "node:path";
-
+import { captureApprovedEvidence } from "./historical-evidence";
 import { expect, test, type Page } from "@playwright/test";
-
-const evidenceDir = path.resolve(__dirname, "../../../docs/evidence/stage-4-2");
 
 async function latestMailToken(page: Page, email: string): Promise<string> {
   const apiOrigin = new URL(page.url()).origin.replace(/:\d+$/, `:${process.env.ATLAS_E2E_API_PORT ?? "8012"}`);
@@ -44,7 +41,7 @@ test("real estate pack selection persists into CRM and dashboard", async ({ page
   await page.getByLabel("Company or workspace name").fill("Oakline Qualification");
   await page.getByLabel("Industry").fill("Real estate");
   await page.getByRole("radio", { name: /Real Estate/ }).check();
-  await page.screenshot({ path: path.join(evidenceDir, "industry-catalog.png"), fullPage: true });
+  await captureApprovedEvidence(page, "docs/evidence/stage-4-2/industry-catalog.png");
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByLabel("Default timezone").fill("Africa/Cairo");
   await page.getByLabel("Grow customers and sales").check();
@@ -52,12 +49,12 @@ test("real estate pack selection persists into CRM and dashboard", async ({ page
   await expect(page.getByText("Real Estate", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Create workspace" }).click();
   await expect(page.getByRole("heading", { level: 1, name: /Good morning/ })).toBeVisible({ timeout: 30_000 });
-  await page.screenshot({ path: path.join(evidenceDir, "real-estate-dashboard.png"), fullPage: true });
+  await captureApprovedEvidence(page, "docs/evidence/stage-4-2/real-estate-dashboard.png");
   await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("button", { name: "CRM" }).click();
   await page.getByRole("navigation", { name: "CRM sections" }).getByRole("button", { name: "Opportunities" }).click();
   await page.getByRole("button", { name: "Kanban view" }).click();
   await expect(page.getByText("Viewing scheduled")).toBeVisible();
-  await page.screenshot({ path: path.join(evidenceDir, "real-estate-pipeline.png"), fullPage: true });
+  await captureApprovedEvidence(page, "docs/evidence/stage-4-2/real-estate-pipeline.png");
   await page.getByRole("navigation", { name: "CRM sections" }).getByRole("button", { name: "Leads" }).click();
   await page.getByRole("button", { name: "New lead" }).click();
   await page.getByRole("dialog").getByLabel("Name").fill("Garden City buyer");
@@ -66,14 +63,14 @@ test("real estate pack selection persists into CRM and dashboard", async ({ page
   await page.getByRole("table", { name: "Leads records" }).getByText("Garden City buyer").click();
   await expect(page.getByRole("heading", { name: "Industry fields" })).toBeVisible();
   await expect(page.getByText("Inquiry type")).toBeVisible();
-  await page.screenshot({ path: path.join(evidenceDir, "real-estate-fields.png"), fullPage: true });
+  await captureApprovedEvidence(page, "docs/evidence/stage-4-2/real-estate-fields.png");
   await page.getByRole("button", { name: "Close record details" }).first().click();
   await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("button", { name: "Workflows" }).click();
   await page.getByRole("button", { name: "Open Automation Studio" }).click();
   await expect(page.getByRole("heading", { name: "Visual workflow builder" })).toBeVisible();
   await page.getByLabel("Search templates").fill("viewing");
   await expect(page.getByRole("button", { name: /Viewing coordination task/ })).toBeVisible();
-  await page.screenshot({ path: path.join(evidenceDir, "real-estate-automation.png"), fullPage: true });
+  await captureApprovedEvidence(page, "docs/evidence/stage-4-2/real-estate-automation.png");
   const session = await page.request.get("/api/v1/auth/me").then((response) => response.json());
   const organizationId = session.memberships[0].organization_id;
   const industry = await page.request.get(`/api/v1/organizations/${organizationId}/industry`).then((response) => response.json());
@@ -82,7 +79,7 @@ test("real estate pack selection persists into CRM and dashboard", async ({ page
   expect(catalog.items.map((item: { id: string }) => item.id)).toEqual(expect.arrayContaining(["general-business", "professional-services", "real-estate", "digital-agency"]));
   await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("button", { name: "Intelligence" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Intelligence Center" })).toBeVisible();
-  await page.screenshot({ path: path.join(evidenceDir, "real-estate-intelligence.png"), fullPage: true });
+  await captureApprovedEvidence(page, "docs/evidence/stage-4-2/real-estate-intelligence.png");
 });
 
 test("digital agency pack selection persists into CRM and dashboard", async ({ page }) => {
@@ -98,12 +95,12 @@ test("digital agency pack selection persists into CRM and dashboard", async ({ p
   await expect(page.getByText("Digital Agency", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Create workspace" }).click();
   await expect(page.getByRole("heading", { level: 1, name: /Good morning/ })).toBeVisible({ timeout: 30_000 });
-  await page.screenshot({ path: path.join(evidenceDir, "digital-agency-dashboard.png"), fullPage: true });
+  await captureApprovedEvidence(page, "docs/evidence/stage-4-2/digital-agency-dashboard.png");
   await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("button", { name: "CRM" }).click();
   await page.getByRole("navigation", { name: "CRM sections" }).getByRole("button", { name: "Opportunities" }).click();
   await page.getByRole("button", { name: "Kanban view" }).click();
   await expect(page.getByText("Proposal sent")).toBeVisible();
-  await page.screenshot({ path: path.join(evidenceDir, "digital-agency-pipeline.png"), fullPage: true });
+  await captureApprovedEvidence(page, "docs/evidence/stage-4-2/digital-agency-pipeline.png");
   await page.getByRole("navigation", { name: "CRM sections" }).getByRole("button", { name: "Companies" }).click();
   await page.getByRole("button", { name: "New company" }).click();
   await page.getByRole("dialog").getByLabel("Name").fill("Meadow and Co");
@@ -112,14 +109,14 @@ test("digital agency pack selection persists into CRM and dashboard", async ({ p
   await page.getByRole("table", { name: "Companies records" }).getByText("Meadow and Co").click();
   await expect(page.getByRole("heading", { name: "Industry fields" })).toBeVisible();
   await expect(page.getByText("Account type")).toBeVisible();
-  await page.screenshot({ path: path.join(evidenceDir, "digital-agency-fields.png"), fullPage: true });
+  await captureApprovedEvidence(page, "docs/evidence/stage-4-2/digital-agency-fields.png");
   await page.getByRole("button", { name: "Close record details" }).first().click();
   await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("button", { name: "Workflows" }).click();
   await page.getByRole("button", { name: "Open Automation Studio" }).click();
   await expect(page.getByRole("heading", { name: "Visual workflow builder" })).toBeVisible();
   await page.getByLabel("Search templates").fill("onboarding");
   await expect(page.getByRole("button", { name: /Client onboarding checklist/ })).toBeVisible();
-  await page.screenshot({ path: path.join(evidenceDir, "digital-agency-automation.png"), fullPage: true });
+  await captureApprovedEvidence(page, "docs/evidence/stage-4-2/digital-agency-automation.png");
   const session = await page.request.get("/api/v1/auth/me").then((response) => response.json());
   const organizationId = session.memberships[0].organization_id;
   const industry = await page.request.get(`/api/v1/organizations/${organizationId}/industry`).then((response) => response.json());
@@ -129,5 +126,5 @@ test("digital agency pack selection persists into CRM and dashboard", async ({ p
   expect(again.state.pack_id).toBe("digital-agency");
   await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("button", { name: "Intelligence" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Intelligence Center" })).toBeVisible();
-  await page.screenshot({ path: path.join(evidenceDir, "digital-agency-intelligence.png"), fullPage: true });
+  await captureApprovedEvidence(page, "docs/evidence/stage-4-2/digital-agency-intelligence.png");
 });

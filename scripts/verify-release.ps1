@@ -21,8 +21,9 @@ function Invoke-ReleaseStep {
 
 $branch = git rev-parse --abbrev-ref HEAD
 if ($LASTEXITCODE -ne 0) { throw "git rev-parse failed" }
-if ($branch -ne "feature/atlas-product-readiness") {
-  throw "Release verification runs on feature/atlas-product-readiness. Current branch: $branch"
+$allowedBranches = @("feature/atlas-2-release", "feature/atlas-product-readiness")
+if ($allowedBranches -notcontains $branch) {
+  throw "Release verification runs only on an explicit release branch ($($allowedBranches -join ', ')). Current branch: $branch"
 }
 
 $dirty = git status --porcelain

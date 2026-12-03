@@ -1,6 +1,89 @@
 # Architecture
 
-ATLAS is a modular monolith. The platform provides the workspace shell, CRM, document retrieval, and a read-only assistant. An inquiry agent pauses for human approval before it writes CRM records. Automation uses n8n-triggered workflows, signed webhooks, sandbox email, and a calendar adapter.
+ATLAS 2.0 is a modular monolith. One FastAPI process owns identity, CRM, knowledge, the Assistant, Intelligence Center detection, Automation Studio execution, approvals, billing entitlements, and industry configuration. The canonical client is `apps/web-rebuild`. PostgreSQL with pgvector is the system of record. n8n, live email, WhatsApp, Google Calendar, Stripe, and a connected chat model are optional integrations. They are not required to install the product, and the default configuration does not enable live external operations.
+
+An inquiry can be investigated from retrieved documents and CRM rows. A consequential CRM write, customer message, or external action stops on a stored approval. Automation Studio executes a published graph inside the API. The legacy workflow tables and the optional n8n callback path remain for the earlier lead and follow-up flows. Where a stage note below says a runtime was not enabled yet, the later stage section is the current behavior.
+
+## Current topology
+
+```mermaid
+flowchart LR
+  browser[Browser]
+  web[Next.js canonical client]
+  api[FastAPI modular monolith]
+  db[(PostgreSQL and pgvector)]
+  files[Upload storage]
+  browser --> web
+  web -->|same origin /api| api
+  api --> db
+  api --> files
+```
+
+Optional integrations sit beside that core. A missing provider fails closed. It does not become part of the mandatory install.
+
+```mermaid
+flowchart TD
+  api[FastAPI]
+  llm[Private chat or embedding provider]
+  smtp[Sandbox or approved email]
+  stripe[Sandbox billing provider]
+  n8n[Optional n8n]
+  calendar[Optional calendar provider]
+  api -.-> llm
+  api -.-> smtp
+  api -.-> stripe
+  api -.-> n8n
+  api -.-> calendar
+```
+
+Identity and tenant authorization:
+
+```mermaid
+flowchart TD
+  cookie[HttpOnly session cookie]
+  user[User row]
+  membership[Membership in the path organization]
+  role[Admin or staff role]
+  operator[Platform operator row]
+  cookie --> user
+  user --> membership
+  membership --> role
+  user --> operator
+```
+
+A path organization id is a lookup key. The server loads the membership for the authenticated user. Platform operator authority is a separate persisted row. A workspace administrator does not inherit it.
+
+Intelligence and evidence:
+
+```mermaid
+flowchart LR
+  question[Assistant question]
+  retrieval[Tenant retrieval]
+  evidence[Document and CRM evidence]
+  answer[Grounded answer or refusal]
+  detector[Rule-based detectors]
+  insight[Intelligence Center insight]
+  question --> retrieval --> evidence --> answer
+  records[Stored CRM and tasks] --> detector --> insight
+```
+
+Deterministic qualification uses the `double` provider. A private provider is used only when configured. Detector output is rule-based. Neither one is an unrestricted model-quality claim.
+
+Automation Studio and approval:
+
+```mermaid
+flowchart TD
+  template[Governed template]
+  draft[Draft graph]
+  published[Immutable published version]
+  run[Durable run]
+  approval[Approval for a consequential step]
+  result[Persisted business result]
+  template --> draft --> published --> run
+  run --> approval --> result
+```
+
+Billing enforcement reads the organization subscription and the usage ledger. Sandbox mode does not create a live charge. Industry configuration writes tenant-scoped pack state, typed CRM fields, and dashboard calculations. Applying a pack does not activate a workflow.
 
 ## Backend
 
@@ -10,7 +93,7 @@ n8n is an external workflow runner. It receives lead events and calls ATLAS webh
 
 Webhook signing secrets are sealed with a key derived from `ATLAS_SECRET_KEY` before they are stored. The create response returns the secret once. Later reads, including the automations snapshot, do not include it. Rotating `ATLAS_SECRET_KEY` makes an existing sealed secret unreadable until the integration key is created again. A value stored before sealing still verifies, and it should be replaced.
 
-The webhook rate limit counts requests in the API process that received them. The default is 30 requests per minute for each integration key. Failed logins are counted the same way: 8 per email and 40 per direct client address inside 15 minutes. Neither counter is shared with another process. The login address is the TCP peer, not `X-Forwarded-For`.
+The webhook rate limit counts requests in the API process that received them. The default is 30 requests per minute for each integration key and is not shared with another process. Login throttles are stored in PostgreSQL since migration `20261129_0059`, so they survive a process restart. The login address is the TCP peer, not `X-Forwarded-For`.
 
 `ATLAS_PUBLIC_DEMO=true` refuses a paid model key, live email, an n8n URL, and the development seed. The seed also refuses `ATLAS_ENVIRONMENT=production` because it resets the example passwords.
 
@@ -61,7 +144,7 @@ The Stage 2.1 Automation Studio is a separate tenant-scoped design surface in
 FastAPI Automation Studio API. PostgreSQL owns draft and published version
 records; the server registry and validator are authoritative. Legacy
 `workflow_definitions` remain intact and are exposed only as read-only
-compatibility data. No graph runtime is enabled in Stage 2.1.
+compatibility data. Stage 2.1 did not enable a graph runtime. Stage 2.2, documented below, is the current bounded runtime.
 
 ## Engineering standards
 

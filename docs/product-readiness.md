@@ -1,5 +1,9 @@
 # ATLAS product readiness — Phase 1.1
 
+The current ATLAS 2.0 release candidate is `docs/atlas-2-release.md`. The sections below are historical qualification records. They are not restated as the current candidate, and earlier unmet thresholds remain unmet.
+
+# ATLAS product readiness — Phase 1.1 historical record
+
 Status date: 2026-11-28  
 Phase: Static analysis and CI qualification
 Branch: `feature/atlas-product-readiness`  

@@ -1,8 +1,5 @@
-import path from "node:path";
-
+import { captureApprovedEvidence } from "./historical-evidence";
 import { expect, test, type Page } from "@playwright/test";
-
-const evidenceDir = path.resolve(__dirname, "../../../docs/evidence/stage-4-1");
 
 async function latestMailToken(page: Page, email: string): Promise<string> {
   const apiOrigin = new URL(page.url()).origin.replace(/:\d+$/, `:${process.env.ATLAS_E2E_API_PORT ?? "8012"}`);
@@ -39,7 +36,7 @@ test("professional services pack selection persists into CRM and dashboard", asy
   await page.getByLabel("Company or workspace name").fill("Meridian Qualification");
   await page.getByLabel("Industry").fill("Professional services");
   await page.getByRole("radio", { name: /Professional Services/ }).check();
-  await page.screenshot({ path: path.join(evidenceDir, "industry-selection.png"), fullPage: true });
+  await captureApprovedEvidence(page, "docs/evidence/stage-4-1/industry-selection.png");
   await page.getByRole("button", { name: "Continue" }).click();
   await page.getByLabel("Default timezone").fill("Africa/Cairo");
   await page.getByLabel("Grow customers and sales").check();
@@ -47,12 +44,12 @@ test("professional services pack selection persists into CRM and dashboard", asy
   await expect(page.getByText("Professional Services", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Create workspace" }).click();
   await expect(page.getByRole("heading", { level: 1, name: /Good morning/ })).toBeVisible({ timeout: 30_000 });
-  await page.screenshot({ path: path.join(evidenceDir, "configured-dashboard.png"), fullPage: true });
+  await captureApprovedEvidence(page, "docs/evidence/stage-4-1/configured-dashboard.png");
   await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("button", { name: "CRM" }).click();
   await page.getByRole("navigation", { name: "CRM sections" }).getByRole("button", { name: "Opportunities" }).click();
   await page.getByRole("button", { name: "Kanban view" }).click();
   await expect(page.getByText("Proposal sent")).toBeVisible();
-  await page.screenshot({ path: path.join(evidenceDir, "crm-pipeline.png"), fullPage: true });
+  await captureApprovedEvidence(page, "docs/evidence/stage-4-1/crm-pipeline.png");
   await page.getByRole("navigation", { name: "CRM sections" }).getByRole("button", { name: "Companies" }).click();
   await page.getByRole("button", { name: "New company" }).click();
   await page.getByRole("dialog").getByLabel("Name").fill("Northbridge Logistics");
@@ -60,14 +57,14 @@ test("professional services pack selection persists into CRM and dashboard", asy
   await expect(page.getByRole("table", { name: "Companies records" }).getByText("Northbridge Logistics")).toBeVisible();
   await page.getByRole("table", { name: "Companies records" }).getByText("Northbridge Logistics").click();
   await expect(page.getByRole("heading", { name: "Industry fields" })).toBeVisible();
-  await page.screenshot({ path: path.join(evidenceDir, "industry-fields.png"), fullPage: true });
+  await captureApprovedEvidence(page, "docs/evidence/stage-4-1/industry-fields.png");
   await page.getByRole("button", { name: "Close record details" }).first().click();
   await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("button", { name: "Workflows" }).click();
   await page.getByRole("button", { name: "Open Automation Studio" }).click();
   await expect(page.getByRole("heading", { name: "Visual workflow builder" })).toBeVisible();
   await page.getByLabel("Search templates").fill("onboarding");
   await expect(page.getByRole("button", { name: /Client onboarding checklist/ })).toBeVisible();
-  await page.screenshot({ path: path.join(evidenceDir, "automation-template.png"), fullPage: true });
+  await captureApprovedEvidence(page, "docs/evidence/stage-4-1/automation-template.png");
   const session = await page.request.get("/api/v1/auth/me").then((response) => response.json());
   const organizationId = session.memberships[0].organization_id;
   const industry = await page.request.get(`/api/v1/organizations/${organizationId}/industry`).then((response) => response.json());

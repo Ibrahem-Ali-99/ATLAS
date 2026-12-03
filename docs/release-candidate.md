@@ -1,10 +1,18 @@
 # ATLAS release candidate
 
+The current candidate is [ATLAS 2.0 release candidate](atlas-2-release.md):
+`atlas-2.0.0-rc.1` on `feature/atlas-2-release`, migration head
+`20261203_0066`. The record below is the historical 29 November 2026 candidate.
+It is preserved as evidence. It is not the current head, template count, or
+qualification result.
+
+## Historical candidate `atlas-rc-2026.11.29`
+
 Release candidate identifier: `atlas-rc-2026.11.29`  
 Source branch: `feature/atlas-product-readiness`  
 Release-candidate source commit: `b0b1cb34670b6f25ae08b8afca4547e22306a0c2`
 Canonical frontend: `apps/web-rebuild`  
-Code head: `20261129_0059`  
+Code head at that date: `20261129_0059`  
 Operational database: preserved at `20261126_0055`
 
 This is a local release-preparation record, not a Git tag, GitHub release, hosted
