@@ -48,9 +48,7 @@ class DeterministicChatClient:
                 first_row = section.partition("\n")[2].split("\n", 1)[0]
                 if first_row.startswith("- ") and ": " in first_row:
                     return first_row.split(": ", 1)[1]
-            return (
-                "I could not find enough verified workspace evidence to answer that safely."
-            )
+            return "I could not find enough verified workspace evidence to answer that safely."
         if "You are the ATLAS assistant." in system and "CONVERSATION is earlier chat" in system:
             prompt = user.rsplit("QUESTION:", 1)[-1].strip().lower()
             if re.search(r"\b(hello|hi|hey|good morning|good afternoon)\b", prompt):
