@@ -15,7 +15,7 @@ No application code, database, commit, or remote branch was changed. This docume
 
 ## 1. Repository baseline
 
-The checkpoint is clean with respect to tracked source changes, but the working tree is not clean. Existing user-owned changes include modified demo screenshots and untracked `.cursor/mcp.json`, `analytics-debug.zip`, multiple `.next-*` build directories, `apps/web/review`, `apps/web/ui-shots`, and `review`. These were preserved and must not be swept into an implementation commit without explicit review.
+The checkpoint is clean with respect to tracked source changes, but the working tree is not clean. Existing user-owned changes include modified demo screenshots and untracked local tooling artifacts, `analytics-debug.zip`, multiple `.next-*` build directories, `apps/web/review`, `apps/web/ui-shots`, and `review`. These were preserved and must not be swept into an implementation commit without explicit review.
 
 The repository is a monorepo with:
 

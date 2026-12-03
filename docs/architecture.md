@@ -148,7 +148,7 @@ compatibility data. Stage 2.1 did not enable a graph runtime. Stage 2.2, documen
 
 ## Engineering standards
 
-Cursor rules in `.cursor/rules` record the boundaries above. The review procedure is `.cursor/skills/engineering-review/SKILL.md`. Ruff, mypy, pytest, ESLint, the Next.js build, TypeScript, and gitleaks run in `.github/workflows/ci.yml` and `scripts/check.ps1`. The canonical browser walkthrough is `npm run e2e` in `apps/web-rebuild`; retained legacy checks run separately in `apps/web`. Deployment, the demo script, and the case study are in `docs/deployment.md`, `docs/demo.md`, and `docs/case-study.md`.
+Ruff, mypy, pytest, ESLint, the Next.js build, TypeScript, and gitleaks run in `.github/workflows/ci.yml` and `scripts/check.ps1`. The canonical browser walkthrough is `npm run e2e` in `apps/web-rebuild`; retained legacy checks run separately in `apps/web`. Deployment, the demo script, and the case study are in `docs/deployment.md`, `docs/demo.md`, and `docs/case-study.md`.
 
 ## Diagrams
 

@@ -1,6 +1,6 @@
-# Public portfolio deployment
+# Restricted public visitor deployment
 
-This is the public Upwork demonstration: one fictional workspace a visitor can open in a browser. It is not the customer production stack in [production.md](production.md). No server, domain, or paid account was purchased for this procedure.
+This stack serves a bounded public visitor experience: one fictional workspace a visitor can open in a browser. It is not the customer production stack in [production.md](production.md). No server, domain, or paid account was purchased for this procedure.
 
 The public website and the signed-in application stay on one origin. Caddy sends `/api` and `/api/*` to the API and every other path to the Next.js app. That app is the replacement client in `apps/web-rebuild`. The image is built with `ATLAS_PUBLIC_SITE=1`, so `/` is the presentation, `/demo` and `/case-study` explain the session, and `/login` opens the workspace. Do not put the website on a second host. The session cookie is HttpOnly and SameSite=Lax, and a browser will not send it across sites. The earlier client in `apps/web` is not the image this file builds.
 

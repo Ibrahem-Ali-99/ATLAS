@@ -5,7 +5,7 @@
 > service, or publication is authorized. See [release-candidate.md](release-candidate.md)
 > and [release-handoff.md](release-handoff.md) for the closure record.
 
-Prepared 27 November 2026. This is the gate for the public Upwork site. It does not purchase a host, a domain, or a paid model. It does not publish the site. Personal acceptance comes before either of those.
+Prepared 27 November 2026. This is the release gate for the restricted public visitor deployment. It does not purchase a host, a domain, or a paid model. It does not publish the site. Operator acceptance comes before either of those.
 
 The procedure is [portfolio-deployment.md](portfolio-deployment.md). The private provider demonstration stays on [harbor-demonstration.md](harbor-demonstration.md) and is not this stack.
 
@@ -65,7 +65,7 @@ The procedure is [portfolio-deployment.md](portfolio-deployment.md). The private
 - A hostname and DNS. Not purchased.
 - The virtual machine. Not rented.
 - No local model pull. This stack does not run Ollama.
-- Personal acceptance of the pictures and the copy.
+- Operator acceptance of the pictures and the copy.
 - A clean `.\scripts\verify-release.ps1` on a tree with no other session's uncommitted files. That script runs the `apps/web-rebuild` browser suite. The retired `apps/web` browser failures are recorded in [release-verification.md](release-verification.md) and are not a gate.
 - The private Harbor WhatsApp callback still cannot move onto this public host. Meta allows one callback URL per app. That demonstration stays on the Harbor review.
 

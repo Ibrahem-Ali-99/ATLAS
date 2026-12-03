@@ -152,7 +152,6 @@ apps/web-rebuild  Canonical Next.js dashboard and deployment client
 apps/web           Retained legacy Next.js client and migrated coverage
 infrastructure    Compose services and Postgres init SQL
 scripts           Seed wrapper and local quality checks
-.cursor           Engineering rules and the review skill
 .github           CI
 automation        Reserved
 evaluation        Reserved

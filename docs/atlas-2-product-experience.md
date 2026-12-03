@@ -1,4 +1,4 @@
-# ATLAS 2.0 Stage 5 — Product experience and portfolio presentation
+# ATLAS 2.0 Stage 5 — Product experience qualification
 
 Status date: 2026-12-03
 Branch: `feature/atlas-2-product-experience`
@@ -67,23 +67,9 @@ Hero LCP image on `/site` uses `priority` so the first product shot is eager.
 Stored under `docs/evidence/stage-5/` from the canonical Playwright run. Earlier
 Stage 3 and Stage 4 captures were not overwritten.
 
-## Proposed Stage 6 showcase sequence
+## Documented product walkthrough
 
-1. Product landing (`product-landing.png`)
-2. Demo walkthroughs (`demo-walkthroughs.png`)
-3. Sign-in (`sign-in.png`)
-4. Workspace dashboard (`workspace-dashboard.png`)
-5. CRM (`crm-pipeline.png`)
-6. Assistant grounded reply (`assistant.png`)
-7. Intelligence Center (`intelligence-center.png`)
-8. Automation Studio templates and editor (`automation-studio.png`, `automation-studio-editor.png`)
-9. Approvals (`approvals.png`)
-10. Industry settings (`workspace-settings.png`)
-11. Billing sandbox (`billing-usage.png`)
-12. Platform operator surface (`platform-administration.png`)
-13. Technical case study (`case-study.png`)
-
-Do not record the final showcase video in Stage 5.
+Stage 6 captured a condensed evidence set under `docs/evidence/stage-6/` from the release candidate. The screens cover landing, workspace overview, CRM, grounded Assistant responses, Intelligence Center, Automation Studio, execution inspection, industry configuration, sandbox billing, and the technical case study.
 
 ## Remaining limitations
 

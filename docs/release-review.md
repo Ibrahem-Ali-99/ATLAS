@@ -12,7 +12,7 @@ Reviewed on 23 November 2026. This is a code and release review of draft pull re
 | Merge state at review | `MERGEABLE`, `CLEAN`, draft |
 | `main` protection | Not configured. GitHub returned "Branch not protected". There is no required review and no required status check. |
 
-The working tree at review time had only untracked `.cursor/mcp.json` and `apps/web/ui-shots/`. Neither is in the pull request. Playwright rewrote `apps/web/tsconfig.json` and `docs/demo/screenshots/` during this review; those files were restored before this document was added. No `.env`, database dump, or credential file is in the diff.
+The working tree at review time had only untracked local editor configuration and `apps/web/ui-shots/`. Neither is in the pull request. Playwright rewrote `apps/web/tsconfig.json` and `docs/demo/screenshots/` during this review; those files were restored before this document was added. No `.env`, database dump, or credential file is in the diff.
 
 The five CI jobs on the reviewed head passed in pull-request run [45078896796](https://github.com/Ibrahem-Ali-99/ATLAS/actions/runs/45078896796) and push run [45078892125](https://github.com/Ibrahem-Ali-99/ATLAS/actions/runs/45078892125): `api`, `web`, `browser`, `containers`, `secrets`.
 
