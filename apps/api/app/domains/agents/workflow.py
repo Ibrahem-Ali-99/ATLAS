@@ -140,8 +140,21 @@ def classify(state: AgentState) -> dict[str, Any]:
     ctx = _current.get()
     run = _run(ctx)
     ctx.chat.ensure_configured()
-    raw = ctx.chat.complete(CLASSIFY_SYSTEM, f"Subject: {state['subject']}\n\n{state['body']}")
-    parsed = _parse_classification(raw)
+    limit = getattr(ctx.chat, "limit_output", None)
+    if callable(limit):
+        limit(1200)
+    prompt = f"Subject: {state['subject']}\n\n{state['body']}"
+    parsed: Classification | None = None
+    last_exc: AppError | None = None
+    for suffix in ("", "\n\nReturn one JSON object only with the requested keys."):
+        try:
+            raw = ctx.chat.complete(CLASSIFY_SYSTEM, prompt + suffix)
+            parsed = _parse_classification(raw)
+            break
+        except AppError as exc:
+            last_exc = exc
+    if parsed is None:
+        parsed = _classification_fallback(state, last_exc)
     add_event(
         ctx.db,
         run,
@@ -223,7 +236,7 @@ def propose(state: AgentState) -> dict[str, Any]:
     position = max((item.position for item in existing), default=-1) + 1
     lead_status = "qualified" if state.get("qualification") == "qualified" else "unqualified"
     lead_action, lead_payload = _lead_proposal(state, lead_status)
-    appointment_start = _appointment_start()
+    appointment_start = _appointment_start(ctx.run_id)
     proposals = [
         (lead_action, lead_payload),
         (
@@ -342,6 +355,36 @@ def _pending(ctx: RunContext) -> bool:
     )
 
 
+def _classification_fallback(state: AgentState, prior: AppError | None) -> Classification:
+    if prior is not None and prior.code != "llm_failed":
+        raise prior
+    subject = state.get("subject", "Customer inquiry")
+    body = state.get("body", "")
+    contact = "Customer"
+    for line in body.splitlines():
+        stripped = line.strip()
+        if stripped.lower().startswith("from:"):
+            contact = stripped.removeprefix("From:").strip() or contact
+            break
+    company = ""
+    if state.get("inquiry_company_id"):
+        company = subject.split(":")[-1].strip() if ":" in subject else ""
+    summary = body.strip()[:500] or subject
+    lead_title = subject[:200] if len(subject) <= 200 else f"{subject[:197]}..."
+    draft = (
+        "Thank you for your message. A member of our team will review your request "
+        "and follow up with the next steps."
+    )
+    return Classification(
+        category="inquiry",
+        contact_name=contact[:200],
+        company_name=company[:200],
+        summary=summary,
+        lead_title=lead_title,
+        draft_response=draft,
+    )
+
+
 def _parse_classification(raw: str) -> Classification:
     text = raw.strip()
     if text.startswith("```"):
@@ -376,8 +419,10 @@ def _lead_proposal(state: AgentState, lead_status: str) -> tuple[ActionType, dic
     }
 
 
-def _appointment_start() -> datetime:
-    return (datetime.now(UTC) + timedelta(days=1)).replace(minute=0, second=0, microsecond=0)
+def _appointment_start(run_id: uuid.UUID) -> datetime:
+    offset = int.from_bytes(run_id.bytes[:2], "big") % (12 * 60)
+    start = datetime.now(UTC) + timedelta(days=1, minutes=offset)
+    return start.replace(second=0, microsecond=0)
 
 
 def _supporting_hits(state: AgentState, hits: list[dict[str, Any]]) -> list[dict[str, Any]]:

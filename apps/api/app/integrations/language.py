@@ -199,7 +199,10 @@ class OpenAICompatibleChatClient:
 
     def complete(self, system: str, user: str) -> str:
         chunks = list(self.stream(system, user))
-        return "".join(chunks).strip()
+        text = "".join(chunks).strip()
+        if text:
+            return text
+        return self._complete_blocking(system, user)
 
     def stream(self, system: str, user: str) -> Iterator[str]:
         self.ensure_configured()
@@ -298,8 +301,47 @@ class OpenAICompatibleChatClient:
                 delta_raw = choice.get("delta")
                 delta = delta_raw if isinstance(delta_raw, dict) else {}
                 text = delta.get("content")
+                if not isinstance(text, str) or not text:
+                    reasoning = delta.get("reasoning")
+                    if isinstance(reasoning, str):
+                        text = reasoning
                 if isinstance(text, str) and text:
                     yield text
+
+    def _complete_blocking(self, system: str, user: str) -> str:
+        self.ensure_configured()
+        body: dict[str, Any] = {
+            "model": self._settings.llm_model,
+            "stream": False,
+            "messages": [
+                {"role": "system", "content": system},
+                {"role": "user", "content": user},
+            ],
+        }
+        output_limit = self._output_limit
+        if output_limit is None:
+            output_limit = self._settings.llm_max_output_tokens
+        if output_limit is not None:
+            body["max_tokens"] = output_limit
+        _set_reasoning(body, self._settings.llm_model, self._reasoning_effort)
+        if "json" in system.lower():
+            body["response_format"] = {"type": "json_object"}
+        response = _post_chat(self, body)
+        _raise_for_provider_status(response.status_code, kind="llm")
+        try:
+            payload = response.json()
+        except json.JSONDecodeError as exc:
+            raise AppError(
+                502, "llm_failed", "The language model returned an unexpected response"
+            ) from exc
+        if not isinstance(payload, dict):
+            raise AppError(502, "llm_failed", "The language model returned an unexpected response")
+        _log_usage("llm_usage", payload, self._settings.llm_provider)
+        self.last_usage = _usage_pair(payload)
+        text = _choice_text(payload)
+        if not text:
+            raise AppError(502, "llm_failed", "The language model returned an empty answer")
+        return text
 
     def complete_with_tools(
         self,
@@ -368,6 +410,21 @@ def _post_chat(client: OpenAICompatibleChatClient, body: dict[str, Any]) -> http
         raise AppError(503, "llm_unavailable", "The language model could not be reached.") from exc
 
 
+def _choice_text(payload: dict[str, Any]) -> str:
+    choices = payload.get("choices")
+    if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+        return ""
+    message = choices[0].get("message")
+    if not isinstance(message, dict):
+        return ""
+    parts: list[str] = []
+    for key in ("content", "reasoning"):
+        value = message.get(key)
+        if isinstance(value, str) and value:
+            parts.append(value)
+    return "".join(parts).strip()
+
+
 def _tool_result(payload: dict[str, Any]) -> ModelToolResult:
     if isinstance(payload.get("error"), dict):
         raise AppError(502, "llm_failed", "The language model returned an unexpected response")
@@ -377,8 +434,7 @@ def _tool_result(payload: dict[str, Any]) -> ModelToolResult:
     message = choices[0].get("message")
     if not isinstance(message, dict):
         raise AppError(502, "llm_failed", "The language model returned an unexpected response")
-    content = message.get("content")
-    text = content.strip() if isinstance(content, str) and content.strip() else None
+    text = _choice_text(payload) or None
     calls: list[ModelToolCall] = []
     raw_calls = message.get("tool_calls")
     if isinstance(raw_calls, list):
