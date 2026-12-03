@@ -132,7 +132,7 @@ def seed_sample_crm(
             "approved agent workflows. Company facts are answered from retrieved evidence."
         ),
     )
-    _company(
+    northwind_company = _company(
         db,
         northwind,
         name="Northwind Traders",
@@ -140,7 +140,7 @@ def seed_sample_crm(
         industry="Wholesale",
         notes="Wholesale partner with a separate workspace relationship.",
     )
-    _lead(
+    northwind_lead = _lead(
         db,
         northwind,
         None,
@@ -150,6 +150,14 @@ def seed_sample_crm(
         status=LeadStatus.new,
         source="Internal",
         notes="Initial catalog refresh discussion.",
+    )
+    _inquiry(
+        db,
+        northwind,
+        northwind_company,
+        northwind_lead,
+        subject="Request for warehousing rates",
+        body="Please send the service sheet for cold storage.",
     )
 
 
