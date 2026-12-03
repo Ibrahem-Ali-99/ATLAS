@@ -36,8 +36,23 @@ export function PlatformWorkspace({ onToast }: { onToast: (message: string) => v
     });
   }, [query]);
   useEffect(() => {
-    refresh().catch((error: unknown) => onToast(failureMessage(error)));
-  }, [onToast, refresh]);
+    let cancelled = false;
+    Promise.all([
+      loadPlatformOverview(),
+      loadPlatformOrganizations(query),
+      loadPlatformEvents(),
+      loadPlatformHealth(),
+    ]).then(([nextOverview, directory, nextEvents, nextHealth]) => {
+      if (cancelled) return;
+      setOverview(nextOverview);
+      setItems(directory.items);
+      setEvents(nextEvents);
+      setHealth(nextHealth.components);
+    }).catch((error: unknown) => {
+      if (!cancelled) onToast(failureMessage(error));
+    });
+    return () => { cancelled = true; };
+  }, [onToast, query]);
   const open = (id: string) => {
     void loadPlatformOrganization(id).then(setSelected).catch((error: unknown) => onToast(failureMessage(error)));
   };

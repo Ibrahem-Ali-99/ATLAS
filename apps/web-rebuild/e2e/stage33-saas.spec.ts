@@ -159,7 +159,7 @@ test("a platform operator can inspect and restore a disposable workspace", async
   await expect(page.getByText("Organization directory")).toBeVisible();
   await page.screenshot({ path: path.join(evidenceDir, "platform-overview.png"), fullPage: true });
   await page.getByLabel("Search organizations").fill("northwind");
-  await expect(page.getByText("northwind", { exact: false }).first()).toBeVisible();
+  await expect(page.getByRole("button", { name: /Northwind/ }).first()).toBeVisible();
   await page.screenshot({ path: path.join(evidenceDir, "organization-directory.png"), fullPage: true });
   await page.getByRole("button", { name: /Northwind/ }).first().click();
   await expect(page.getByRole("button", { name: "Suspend workspace" })).toBeVisible();
