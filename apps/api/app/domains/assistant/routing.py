@@ -28,7 +28,7 @@ _INQUIRIES = re.compile(
 )
 _LEADS = re.compile(
     r"\b(leads that need attention|leads need attention|which leads need|"
-    r"what leads need|open leads)\b"
+    r"what leads need|open leads|customers need attention|which customers need)\b"
 )
 _INVENTORY = re.compile(
     r"\b(what information do you have|what do you have access to|"
@@ -45,6 +45,14 @@ _RECALL = re.compile(
 )
 _GREETING = re.compile(
     r"^(hi|hello|hey|thanks|thank you|good morning|good afternoon|how are you)\b"
+)
+_EDUCATIONAL = re.compile(
+    r"\b(what is the difference between|difference between a|define|what is a|what is an)\b"
+    r".{0,80}\b(lead|opportunity|pipeline|inquiry|contact)\b"
+)
+_CLOCK = re.compile(
+    r"\b(what(?:'s| is) the time|what time is it|current time|what(?:'s| is) the date|"
+    r"today(?:'s| is)? date|what day is it)\b"
 )
 _REFERENCE = re.compile(
     r"\b(that|this|the) (company|document|file|brochure|lead|inquiry|record)\b|"
@@ -265,6 +273,10 @@ def operation_intents(question: str) -> list[Intent]:
     return found
 
 
+def asks_for_clock(question: str) -> bool:
+    return bool(_CLOCK.search(normalize_question(question)))
+
+
 def route_question(question: str, *, has_history: bool) -> Intent:
     text = normalize_question(question)
     if is_prompt_injection(text):
@@ -299,6 +311,10 @@ def route_question(question: str, *, has_history: bool) -> Intent:
         return Intent.capability
     if _RECALL.search(text):
         return Intent.recall
+    if _EDUCATIONAL.search(text):
+        return Intent.general
+    if _CLOCK.search(text):
+        return Intent.general
     if _GREETING.search(text):
         return Intent.greeting
     if is_bare_topic(text):

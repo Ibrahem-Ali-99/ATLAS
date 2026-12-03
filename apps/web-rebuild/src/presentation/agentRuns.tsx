@@ -52,7 +52,7 @@ export function AgentRunsWorkspace({ onToast, onOpenApprovals, onOpenInbox }: { 
     (status === "All statuses" || run.status === status),
   ), [runs, search, status]);
   useEffect(() => {
-    listRuns().then((rows) => setRuns(rows.map((row) => ({ id: row.id, name: row.inquiry_subject || "Agent run", agent: "Qualification agent", status: statusLabel(row.status), started: relativeTime(row.started_at), duration: row.finished_at ? "Finished" : "In progress", linked: row.inquiry_subject || "Inquiry", retryable: row.status === "failed" })))).catch((error: unknown) => onToast(failureMessage(error)));
+    listRuns().then((rows) => setRuns(rows.map((row) => ({ id: row.id, name: row.inquiry_subject || "Agent run", agent: "Inquiry agent", status: statusLabel(row.status), started: relativeTime(row.started_at), duration: row.finished_at ? "Finished" : "In progress", linked: row.inquiry_subject || "Inquiry", retryable: row.status === "failed" })))).catch((error: unknown) => onToast(failureMessage(error)));
   }, [onToast]);
   useEffect(() => {
     if (!selected) { setDetail(null); return; }

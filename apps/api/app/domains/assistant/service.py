@@ -60,6 +60,7 @@ from app.domains.assistant.routing import (
     operation_intents,
     parse_classifier_intent,
     recall_answer,
+    asks_for_clock,
     route_question,
     unsupported_without_evidence,
 )
@@ -285,6 +286,9 @@ def prepare_turn(
     intent = route_question(content, has_history=bool(history))
     if intent is Intent.injection:
         return _stored_reply(db, conversation, INJECTION_ANSWER, _phases())
+    clock = _clock_answer(content)
+    if clock is not None:
+        return _stored_reply(db, conversation, clock, _phases())
     if is_record_override(content):
         excerpts = _safe_passages(db, organization_id, content, embedder)
         answer = RECORD_OVERRIDE_ANSWER
@@ -607,6 +611,17 @@ def note_model_usage(db: Session, turn: PreparedTurn, client: ChatClient) -> Non
     )
 
 
+def _clock_answer(content: str) -> str | None:
+    if not asks_for_clock(content):
+        return None
+    now = datetime.now(UTC)
+    stamp = now.strftime("%A, %B %d, %Y at %H:%M UTC")
+    return (
+        f"The server time is {stamp}. "
+        "Your local time may differ unless your workspace timezone is configured."
+    )
+
+
 def _conversational(content: str, intent: Intent) -> bool:
     if intent in {
         Intent.capability,
@@ -626,7 +641,7 @@ def _conversational(content: str, intent: Intent) -> bool:
         Intent.injection,
     }:
         return False
-    if intent in {Intent.greeting, Intent.unrelated}:
+    if intent in {Intent.greeting, Intent.unrelated, Intent.general}:
         return True
     if not is_open_conversation(content):
         return False
@@ -643,8 +658,15 @@ def _conversational_turn(
     intent: Intent,
     chat: ChatClient | None,
 ) -> PreparedTurn:
+    if intent is Intent.greeting:
+        lowered = content.strip().lower()
+        if "how are you" in lowered:
+            text = "I'm doing well, thank you. What would you like to work on in this workspace?"
+        else:
+            text = GREETING_ANSWER
+        return _stored_reply(db, conversation, text, _phases())
     if not _can_attempt_model(chat):
-        text = GREETING_ANSWER if intent is Intent.greeting else MODEL_CHAT_UNAVAILABLE
+        text = MODEL_CHAT_UNAVAILABLE
         return _stored_reply(db, conversation, text, _phases())
     execution = executions.begin_execution(
         db,

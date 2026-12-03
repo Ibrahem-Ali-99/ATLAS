@@ -14,6 +14,25 @@ import {
 } from "@/data/resources";
 import { Badge, Button } from "./components";
 
+const SERVICE_LABELS: Record<string, string> = {
+  database: "Database",
+  automation_worker: "Automation worker",
+  public_inference: "Public inference",
+  live_billing: "Billing provider",
+  live_email: "Live email",
+};
+
+function serviceLabel(name: string) {
+  return SERVICE_LABELS[name] ?? name.replaceAll("_", " ").replace(/\b\w/g, (char) => char.toUpperCase());
+}
+
+function healthTone(state: string): "green" | "amber" | "neutral" | "purple" {
+  if (state === "healthy" || state === "active") return "green";
+  if (state === "degraded" || state === "unknown") return "amber";
+  if (state === "disabled") return "neutral";
+  return "purple";
+}
+
 export function PlatformWorkspace({ onToast }: { onToast: (message: string) => void }) {
   const [overview, setOverview] = useState<PlatformOverview | null>(null);
   const [query, setQuery] = useState("");
@@ -41,8 +60,6 @@ export function PlatformWorkspace({ onToast }: { onToast: (message: string) => v
   useEffect(() => {
     const generation = ++directoryGeneration.current;
     let cancelled = false;
-    // Overview accounting reads every workspace. Apply the directory as soon as
-    // its own response arrives so a slow overview cannot hide the current search.
     loadPlatformOrganizations(query)
       .then((directory) => {
         if (!cancelled && generation === directoryGeneration.current) setItems(directory.items);
@@ -77,7 +94,7 @@ export function PlatformWorkspace({ onToast }: { onToast: (message: string) => v
       .catch((error: unknown) => onToast(failureMessage(error)));
   };
   return (
-    <main className="module-main settings-main">
+    <main className="module-main settings-main platform-main">
       <div className="module-heading">
         <div>
           <div className="eyebrow"><span className="live-dot" /> Platform operations</div>
@@ -88,20 +105,27 @@ export function PlatformWorkspace({ onToast }: { onToast: (message: string) => v
       </div>
       {overview ? (
         <section className="settings-card">
-          <ul className="entitlement-list">
-            <li>Organizations <Badge>{overview.organization_count}</Badge> <small>{overview.active_organizations} active · {overview.suspended_organizations} suspended</small></li>
-            <li>Registered accounts <Badge>{overview.registered_accounts}</Badge> <small>{overview.verified_accounts} verified</small></li>
-            <li>Memberships <Badge>{overview.membership_count}</Badge></li>
-            <li>Pending approvals <Badge>{overview.pending_approvals}</Badge> <small>{overview.active_workflow_definitions} active workflow definitions</small></li>
+          <div className="settings-card-title"><strong>Workspace summary</strong></div>
+          <ul className="stat-list">
+            <li><span className="stat-label">Organizations</span><span className="stat-value"><Badge>{overview.organization_count}</Badge><small>{overview.active_organizations} active · {overview.suspended_organizations} suspended</small></span></li>
+            <li><span className="stat-label">Registered accounts</span><span className="stat-value"><Badge>{overview.registered_accounts}</Badge><small>{overview.verified_accounts} verified</small></span></li>
+            <li><span className="stat-label">Memberships</span><span className="stat-value"><Badge>{overview.membership_count}</Badge></span></li>
+            <li><span className="stat-label">Pending approvals</span><span className="stat-value"><Badge>{overview.pending_approvals}</Badge><small>{overview.active_workflow_definitions} active workflow definitions</small></span></li>
           </ul>
         </section>
       ) : null}
-      {overview ? <p className="subtle-copy">{overview.sandbox_recurring_value_note}</p> : null}
+      {overview?.sandbox_recurring_value_note ? <p className="subtle-copy">{overview.sandbox_recurring_value_note}</p> : null}
       <section className="settings-card">
         <div className="settings-card-title"><HeartPulse size={17} /><div><strong>Service health</strong><p>Configuration presence is not treated as a healthy live provider.</p></div></div>
-        <ul className="entitlement-list">
+        <ul className="health-list">
           {health.map((item) => (
-            <li key={item.name}><Badge>{item.state}</Badge> {item.name}<small> {item.detail}</small></li>
+            <li key={item.name} className="health-row">
+              <div className="health-row-copy">
+                <strong>{serviceLabel(item.name)}</strong>
+                <small>{item.detail}</small>
+              </div>
+              <Badge tone={healthTone(item.state)}>{item.state}</Badge>
+            </li>
           ))}
         </ul>
       </section>
@@ -110,10 +134,13 @@ export function PlatformWorkspace({ onToast }: { onToast: (message: string) => v
           <div className="settings-card-title"><Building2 size={17} /><div><strong>Organization directory</strong><p>Bounded search over administrative metadata only.</p></div></div>
           <label className="module-search"><Search size={15} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search name or slug" aria-label="Search organizations" /></label>
         </div>
-        <div className="member-list">
+        <div className="directory-list">
           {items.map((item) => (
-            <button key={item.id} className="member-row" aria-label={`${item.name} workspace`} onClick={() => open(item.id)}>
-              <span><strong>{item.name}</strong><small>{item.slug} · {item.plan_code} · {item.lifecycle_status}</small></span>
+            <button key={item.id} type="button" className="directory-row" aria-label={`${item.name} workspace`} onClick={() => open(item.id)}>
+              <span className="directory-row-copy">
+                <strong>{item.name}</strong>
+                <small>{item.slug} · {item.plan_code} · {item.lifecycle_status}</small>
+              </span>
               <Badge tone={item.lifecycle_status === "suspended" ? "amber" : "green"}>{item.lifecycle_status}</Badge>
             </button>
           ))}
@@ -122,8 +149,8 @@ export function PlatformWorkspace({ onToast }: { onToast: (message: string) => v
       {selected ? (
         <section className="settings-card">
           <div className="settings-card-title"><Shield size={17} /><div><strong>{selected.name}</strong><p>Authorized metadata, usage, and lifecycle controls.</p></div></div>
-          <p>Plan {selected.entitled_plan_code} · seats {selected.seats} · status {selected.lifecycle_status}</p>
-          {(selected.restrictions || []).map((item) => <p key={item}>{item}</p>)}
+          <p className="detail-copy">Plan {selected.entitled_plan_code} · seats {selected.seats} · status {selected.lifecycle_status}</p>
+          {(selected.restrictions || []).map((item) => <p key={item} className="detail-copy">{item}</p>)}
           <label className="field"><span>Administrative reason</span><input value={reason} onChange={(event) => setReason(event.target.value)} /></label>
           <div className="settings-card-footer">
             {selected.lifecycle_status === "active" ? <Button variant="danger" onClick={() => act(true)}>Suspend workspace</Button> : <Button variant="primary" onClick={() => act(false)}>Restore workspace</Button>}
@@ -132,9 +159,9 @@ export function PlatformWorkspace({ onToast }: { onToast: (message: string) => v
       ) : null}
       <section className="settings-card">
         <div className="settings-card-title"><strong>Administrative history</strong></div>
-        <ul className="entitlement-list">
+        <ul className="plain-list record-list">
           {events.map((item) => (
-            <li key={item.id}>{item.action}<small> {item.reason}</small></li>
+            <li key={item.id}><strong>{item.action}</strong><small>{item.reason}</small></li>
           ))}
         </ul>
       </section>

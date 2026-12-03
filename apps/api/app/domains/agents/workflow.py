@@ -346,6 +346,10 @@ def _parse_classification(raw: str) -> Classification:
     text = raw.strip()
     if text.startswith("```"):
         text = text.removeprefix("```json").removeprefix("```").removesuffix("```").strip()
+    start = text.find("{")
+    end = text.rfind("}")
+    if start >= 0 and end > start:
+        text = text[start : end + 1]
     try:
         return Classification.model_validate_json(text)
     except ValidationError as exc:

@@ -29,6 +29,7 @@ import {
   Megaphone,
   Menu,
   MessageSquareText,
+  Monitor,
   Moon,
   MoreHorizontal,
   Plus,
@@ -64,6 +65,7 @@ import { PlatformWorkspace } from "@/presentation/platform";
 import { SettingsWorkspace } from "@/presentation/settings";
 import { SelfServiceOnboarding } from "@/presentation/self-service-onboarding";
 import { WorkflowsWorkspace } from "@/presentation/workflows";
+import { applyTheme, readStoredPreference, resolveTheme, type ResolvedTheme, type ThemePreference } from "@/lib/theme";
 
 const navigation = [
   { label: "Overview", icon: LayoutDashboard },
@@ -88,12 +90,23 @@ const ORG_KEY = "atlas.rebuild.organization";
 export function Workspace() {
   const [session, setSession] = useState<Session | null>(null);
   const [ready, setReady] = useState(false);
-  const [theme, setTheme] = useState<"light" | "dark">("light");
+  const [themePreference, setThemePreference] = useState<ThemePreference>("system");
+  const [resolvedTheme, setResolvedTheme] = useState<ResolvedTheme>("light");
   const [organizationId, setOrganizationId] = useState<string | null>(null);
 
   useEffect(() => {
-    const stored = localStorage.getItem("atlas-theme");
-    setTheme(stored === "dark" || (!stored && window.matchMedia("(prefers-color-scheme: dark)").matches) ? "dark" : "light");
+    const preference = readStoredPreference();
+    setThemePreference(preference);
+    setResolvedTheme(resolveTheme(preference));
+    applyTheme(preference);
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const onSystemThemeChange = () => {
+      if (readStoredPreference() === "system") {
+        setResolvedTheme(resolveTheme("system"));
+        applyTheme("system");
+      }
+    };
+    media.addEventListener("change", onSystemThemeChange);
     getSession()
       .then((next) => {
         setSession(next);
@@ -105,12 +118,17 @@ export function Workspace() {
         if (!(error instanceof ApiError) || error.status !== 401) setReady(true);
       })
       .finally(() => setReady(true));
+    return () => media.removeEventListener("change", onSystemThemeChange);
   }, []);
 
   useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    localStorage.setItem("atlas-theme", theme);
-  }, [theme]);
+    applyTheme(themePreference);
+    setResolvedTheme(resolveTheme(themePreference));
+  }, [themePreference]);
+
+  const cycleTheme = () => {
+    setThemePreference((current) => (current === "system" ? "light" : current === "light" ? "dark" : "system"));
+  };
 
   if (!ready) {
     return <main className="module-loading" role="status"><LoaderCircle size={20} /><span>Loading account…</span></main>;
@@ -118,8 +136,8 @@ export function Workspace() {
   if (!session) {
     return (
       <SignIn
-        theme={theme}
-        onThemeChange={() => setTheme(theme === "light" ? "dark" : "light")}
+        theme={resolvedTheme}
+        onThemeChange={cycleTheme}
         onComplete={(next) => {
           setSession(next);
           setOrganizationId(next.memberships[0]?.organization_id ?? null);
@@ -131,8 +149,8 @@ export function Workspace() {
     return (
       <SelfServiceOnboarding
         session={session}
-        theme={theme}
-        onThemeChange={() => setTheme(theme === "light" ? "dark" : "light")}
+        theme={resolvedTheme}
+        onThemeChange={cycleTheme}
         onComplete={(next) => {
           setSession(next);
           setOrganizationId(next.memberships[0]?.organization_id ?? null);
@@ -142,15 +160,17 @@ export function Workspace() {
   }
   const membership = session.memberships.find((item) => item.organization_id === organizationId) ?? session.memberships[0];
   if (!membership) {
-    return <SignIn theme={theme} onThemeChange={() => setTheme(theme === "light" ? "dark" : "light")} onComplete={setSession} />;
+    return <SignIn theme={resolvedTheme} onThemeChange={cycleTheme} onComplete={setSession} />;
   }
   return (
     <Shell
       session={session}
       organizationId={membership.organization_id}
       organizationName={membership.organization_name}
-      theme={theme}
-      onThemeChange={() => setTheme(theme === "light" ? "dark" : "light")}
+      theme={resolvedTheme}
+      themePreference={themePreference}
+      onThemeChange={cycleTheme}
+      onThemePreferenceChange={setThemePreference}
       onOrganization={(id) => {
         localStorage.setItem(ORG_KEY, id);
         setOrganizationId(id);
@@ -168,15 +188,19 @@ function Shell({
   organizationId,
   organizationName,
   theme,
+  themePreference,
   onThemeChange,
+  onThemePreferenceChange,
   onOrganization,
   onSignOut,
 }: {
   session: Session;
   organizationId: string;
   organizationName: string;
-  theme: "light" | "dark";
+  theme: ResolvedTheme;
+  themePreference: ThemePreference;
   onThemeChange: () => void;
+  onThemePreferenceChange: (preference: ThemePreference) => void;
   onOrganization: (id: string) => void;
   onSignOut: () => void;
 }) {
@@ -317,8 +341,13 @@ function Shell({
               <span>Search workspace</span>
               <kbd><Command size={11} /> K</kbd>
             </button>
-            <Button variant="ghost" size="icon" aria-label={`Switch to ${theme === "light" ? "dark" : "light"} theme`} onClick={onThemeChange}>
-              {theme === "light" ? <Moon size={17} /> : <Sun size={17} />}
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={`Theme: ${themePreference}. Activate to change appearance.`}
+              onClick={onThemeChange}
+            >
+              {themePreference === "system" ? <Monitor size={17} /> : theme === "light" ? <Moon size={17} /> : <Sun size={17} />}
             </Button>
             <Button variant="ghost" size="icon" aria-label="Open approvals" className="notification-button" onClick={() => navigate("Approvals")}>
               <Bell size={17} />
@@ -357,7 +386,15 @@ function Shell({
         {activeNav === "Integrations" ? <IntegrationsWorkspace onToast={setToast} /> : null}
         {activeNav === "Billing" ? <BillingWorkspace onToast={setToast} /> : null}
         {activeNav === "Platform" ? <PlatformWorkspace onToast={setToast} /> : null}
-        {activeNav === "Settings" ? <SettingsWorkspace initialSection={settingsSection} onToast={setToast} onSessionExpired={() => void signOut()} /> : null}
+        {activeNav === "Settings" ? (
+          <SettingsWorkspace
+            initialSection={settingsSection}
+            themePreference={themePreference}
+            onThemePreferenceChange={onThemePreferenceChange}
+            onToast={setToast}
+            onSessionExpired={() => void signOut()}
+          />
+        ) : null}
         {toast ? <div className="toast" role="status"><CheckCircle2 size={16} />{toast}</div> : null}
         <WorkspaceSearch open={searchOpen} onClose={() => setSearchOpen(false)} onNavigate={navigate} onRecord={openCrm} />
       </div>
@@ -569,8 +606,8 @@ function Overview({
           <section className="panel pipeline-panel">
             <div className="panel-header">
               <div>
-                <h2>Opportunity pipeline</h2>
-                <p>{data.leadsTotal} leads · {data.pipeline.length} stages in this workspace</p>
+                <h2>Lead pipeline</h2>
+                <p>{data.leadsTotal} leads by status · opportunity values live in CRM</p>
               </div>
               <button className="text-button" onClick={() => setDrilldown("Active leads")}>View pipeline <ArrowRight size={14} /></button>
             </div>

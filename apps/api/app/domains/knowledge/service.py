@@ -515,7 +515,11 @@ def ingest_document(
         db.execute(
             update(Chunk)
             .where(Chunk.document_id == document.id)
-            .values(search_vector=func.to_tsvector("english", Chunk.content))
+            .values(
+                search_vector=func.to_tsvector(
+                    "english", func.concat(document.title, "\n", Chunk.content)
+                )
+            )
         )
         document.status = DocumentStatus.ready
         document.error_message = None

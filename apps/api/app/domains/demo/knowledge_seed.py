@@ -6,7 +6,7 @@ import hashlib
 import uuid
 from pathlib import Path
 
-from sqlalchemy import select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -50,6 +50,7 @@ def ingest_demo_documents(
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(payload)
         document.storage_path = str(path)
+        indexed_text = f"{title}\n\n{body}"
         chunk = Chunk(
             organization_id=organization_id,
             document_id=document.id,
@@ -59,3 +60,9 @@ def ingest_demo_documents(
         )
         store_chunk_embedding(chunk, hash_embedding(body, settings.embedding_dimensions), settings)
         db.add(chunk)
+        db.flush()
+        db.execute(
+            update(Chunk)
+            .where(Chunk.id == chunk.id)
+            .values(search_vector=func.to_tsvector("english", indexed_text))
+        )

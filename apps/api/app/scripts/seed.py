@@ -63,7 +63,7 @@ def assert_seed_allowed() -> None:
 
 def seed_identity(db: Session, settings: SeedSettings) -> None:
     assert_seed_allowed()
-    atlas = upsert_organization(db, name="Atlas Demo", slug="atlas-demo")
+    atlas = upsert_organization(db, name="Summit Lane Group", slug="atlas-demo")
     northwind = upsert_organization(db, name="Northwind", slug="northwind")
     admin = upsert_user(
         db,
