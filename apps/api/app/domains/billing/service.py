@@ -382,9 +382,14 @@ def enforce_limit(db: Session, organization_id: uuid.UUID, key: str, additional:
 
 def enforce_workflow_definition_limit(db: Session, organization_id: uuid.UUID) -> None:
     subscription = get_subscription(db, organization_id, lock=True)
-    plan = plan_for(db, entitlement_plan_code(subscription))
+    plan_code = entitlement_plan_code(subscription)
+    plan = plan_for(db, plan_code)
+    entitlements = plan.entitlements if isinstance(plan.entitlements, dict) else {}
+    limit = entitlements.get("active_workflows")
+    if limit is None or int(limit) < 1:
+        limit = PLAN_DEFINITIONS.get(plan_code, PLAN_DEFINITIONS["free"])["active_workflows"]
     current = usage(db, organization_id).get("active_workflows", 0)
-    if current >= int(plan.entitlements.get("active_workflows", 0)):
+    if current + 1 > int(limit):
         raise AppError(
             402,
             "entitlement_limit_reached",

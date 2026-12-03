@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.domains.identity.models import Organization
+from app.domains.assistant.planner import isolated_knowledge_query, plan_request
 from app.domains.knowledge.retrieval import decompose_query, search_chunks
 from app.integrations.language import OpenAICompatibleEmbeddingClient
 
@@ -44,3 +45,23 @@ def test_named_warehouse_overview_beats_cold_chain_policy_match(
     if not rows:
         pytest.skip("review knowledge not provisioned")
     assert rows[0].document_title.casefold().startswith("warehouse")
+
+
+def test_isolated_cite_query_avoids_thread_pollution() -> None:
+    question = "Cite one internal document that mentions onboarding checklist steps."
+    query = isolated_knowledge_query(question)
+    assert query is not None
+    assert "onboarding" in query and "checklist" in query
+    decision = plan_request(question, [("user", "Are there any overdue tasks I should look at first?")])
+    assert decision.tools == [("search_knowledge", {"query": query})]
+
+
+def test_policy_follow_up_uses_stripped_document_query() -> None:
+    question = (
+        "You mentioned cold-chain handling — how quickly must consultations be "
+        "acknowledged under our policy?"
+    )
+    query = isolated_knowledge_query(question)
+    assert query is not None
+    assert "consultation" in query.casefold()
+    assert "cold" not in query.casefold()

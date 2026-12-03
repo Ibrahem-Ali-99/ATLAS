@@ -1,3 +1,4 @@
+import { execSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,6 +9,7 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../
 const outDir = path.join(repoRoot, "var", "review");
 
 const base = process.env.ATLAS_REVIEW_WEB_URL ?? "http://127.0.0.1:3020";
+const apiBase = process.env.ATLAS_API_URL ?? "http://127.0.0.1:8020";
 const { email, password } = reviewOwnerCredentials();
 
 mkdirSync(path.join(outDir, "screenshots"), { recursive: true });
@@ -22,6 +24,27 @@ await page.getByLabel("Password").fill(password);
 await page.getByRole("button", { name: "Sign in", exact: true }).click();
 await nav.waitFor({ timeout: 60_000 });
 
+const cookies = await page.context().cookies();
+const sessionCookie = cookies.find((item) => item.name === "session")?.value ?? "";
+const csrfCookie = cookies.find((item) => item.name === "csrf_token")?.value ?? "";
+const me = await page.request.get(`${apiBase}/api/v1/auth/me`, {
+  headers: { Cookie: `session=${sessionCookie}`, "X-CSRF-Token": csrfCookie },
+});
+const memberships = (await me.json()).memberships ?? [];
+const flagshipMembership = memberships.find((item) => item.organization_slug === "atlas-demo");
+if (flagshipMembership) {
+  await page.evaluate((organizationId) => {
+    localStorage.setItem("atlas.rebuild.organization", organizationId);
+  }, flagshipMembership.organization_id);
+  await page.reload();
+  await nav.waitFor({ timeout: 60_000 });
+}
+
+execSync("uv run python -m app.scripts.prepare_review_recording", {
+  cwd: path.join(repoRoot, "apps", "api"),
+  stdio: "inherit",
+});
+
 await nav.getByRole("button", { name: "Workflows" }).click();
 await page.getByRole("button", { name: "Open Automation Studio" }).click();
 await page.getByRole("button", { name: "New from template" }).click();
@@ -31,9 +54,10 @@ await page.getByRole("button", { name: "Create workflow" }).click();
 await page.getByRole("heading", { level: 2, name: "Node registry" }).waitFor({ timeout: 60_000 });
 await page.getByRole("button", { name: "Publish" }).click();
 await page
-  .getByText("Immutable version published", { exact: false })
-  .first()
-  .waitFor({ timeout: 30_000 });
+  .getByText("Immutable version published. Activate it when ready to execute.", {
+    exact: true,
+  })
+  .waitFor({ timeout: 60_000 });
 const activate = page.getByRole("button", { name: "Activate", exact: true });
 await activate.waitFor({ state: "visible", timeout: 30_000 });
 let enabled = false;
@@ -45,9 +69,33 @@ for (let attempt = 0; attempt < 30; attempt += 1) {
 if (!enabled) {
   throw new Error("Activate remained disabled after publish");
 }
+const studioWorkflow = await page
+  .getByLabel("Automation Studio workflow")
+  .inputValue()
+  .catch(() => "");
+const activateResponse = page.waitForResponse(
+  (response) =>
+    response.url().includes("/activate") &&
+    response.request().method() === "POST" &&
+    response.status() !== 0,
+  { timeout: 60_000 },
+);
 await activate.click();
-const statusBadge = page.locator(".studio-toolbar-status").getByText(/^active$/i);
-await statusBadge.waitFor({ timeout: 60_000 });
+const response = await activateResponse;
+const body = await response.json().catch(() => ({}));
+if (!response.ok()) {
+  await page.screenshot({
+    path: path.join(outDir, "screenshots", "automation-studio-activate-failed.png"),
+    fullPage: true,
+  });
+  throw new Error(
+    `Activate API ${response.status()}: ${JSON.stringify(body).slice(0, 400)}`,
+  );
+}
+await page
+  .getByText("Workflow activated. New events can now create durable runs.", { exact: true })
+  .waitFor({ timeout: 30_000 })
+  .catch(() => page.getByText("Durable execution enabled", { exact: true }).waitFor({ timeout: 30_000 }));
 await page.getByRole("button", { name: "Run now" }).click();
 await page.getByText("succeeded", { exact: true }).last().waitFor({ timeout: 90_000 });
 

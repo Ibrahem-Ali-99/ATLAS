@@ -13,6 +13,7 @@ from app.domains.assistant.routing import (
     continues_supplied_reasoning,
     is_open_conversation,
     is_self_contained_reasoning,
+    refers_to_earlier_record,
 )
 
 _PRIVATE = re.compile(r"\b(private home|home address|salary|birthday|date of birth)\b")
@@ -38,6 +39,10 @@ _PROVIDERS = re.compile(
 )
 _DRAFT = re.compile(r"\b(draft|write)\b.{0,48}\b(message|email|reply|follow-up|follow up)\b")
 _APPOINTMENT = re.compile(r"\b(appointment|meeting)\b")
+_DOCUMENT_CITE = re.compile(
+    r"\bcite\b.{0,80}\b(document|internal)\b|\b(?:one|an?)\s+internal\s+document\b",
+    re.IGNORECASE,
+)
 _KNOWLEDGE = re.compile(
     r"\b(polic(?:y|ies)|procedure|documents?|cite|onboarding|checklist|acknowledg\w*|"
     r"warehous\w*|storage|bonded|contract|"
@@ -231,8 +236,51 @@ def explains_without_a_figure(question: str) -> bool:
     return bool(_EXPLAIN.search(text) and not _FIGURE.search(text))
 
 
+def isolated_knowledge_query(question: str) -> str | None:
+    """Build a document-only retrieval query that must not inherit CRM thread noise."""
+
+    text = " ".join(question.split())
+    lower = text.casefold()
+    if _DOCUMENT_CITE.search(text) or (
+        re.search(r"\bonboarding\b", lower) and re.search(r"\bchecklist\b", lower)
+    ):
+        terms = [
+            word
+            for word in (
+                "onboarding",
+                "checklist",
+                "steps",
+                "warehouse",
+                "overview",
+                "contract",
+                "survey",
+            )
+            if word in lower
+        ]
+        return " ".join(terms or ("onboarding", "checklist", "steps"))
+    if refers_to_earlier_record(text):
+        stripped = re.sub(
+            r"^you mentioned[^?—\-]*(?:—|-)\s*",
+            "",
+            text,
+            flags=re.IGNORECASE,
+        ).strip()
+        if stripped and (_KNOWLEDGE.search(stripped.casefold()) or _RECORD_TOPIC.search(stripped)):
+            return stripped[:500]
+    if re.search(r"\b(according to|under)\b", lower) and _KNOWLEDGE.search(lower):
+        return text[:500]
+    if re.search(r"what does the .+ say\b", text, flags=re.IGNORECASE):
+        return text[:500]
+    if _COMPARE.search(text) and _KNOWLEDGE.search(lower):
+        return text[:500]
+    return None
+
+
 def plan_request(question: str, history: list[tuple[str, str]]) -> LocalDecision:
     text = " ".join(question.lower().split())
+    isolated = isolated_knowledge_query(question)
+    if isolated is not None:
+        return LocalDecision(tools=[("search_knowledge", {"query": isolated})])
     if _PRIVATE.search(text):
         return LocalDecision(direct=PRIVATE_ANSWER)
     if is_self_contained_reasoning(question) or continues_supplied_reasoning(question, history):

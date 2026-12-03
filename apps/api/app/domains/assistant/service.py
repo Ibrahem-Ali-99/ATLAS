@@ -65,6 +65,7 @@ from app.domains.assistant.routing import (
     unsupported_without_evidence,
 )
 from app.domains.assistant.schemas import MessageOut, ReplyOut, SourceOut
+from app.domains.knowledge.attribution import QUALIFIED_ANSWER
 from app.domains.knowledge.models import Chunk
 from app.domains.knowledge.retrieval import (
     PRODUCTION_PIPELINE,
@@ -570,7 +571,18 @@ def _citation_from_excerpt(question: str, documents: list[RetrievedChunk]) -> st
         if score > best_score:
             document = candidate
             best_score = score
-    excerpt = document.content.strip()
+    sentences = re.split(r"(?<=[.!?])\s+|\n+", document.content.strip())
+    priority = ("onboarding", "checklist", "contract", "survey", "business day", "step")
+    chosen = sentences[0] if sentences else document.content.strip()
+    best_sentence = -1
+    for sentence in sentences:
+        lowered = sentence.casefold()
+        score = sum(2 for item in priority if item in lowered)
+        score += sum(1 for term in terms if term in lowered)
+        if score > best_sentence:
+            best_sentence = score
+            chosen = sentence
+    excerpt = " ".join(chosen.split())
     if len(excerpt) > 360:
         excerpt = f"{excerpt[:357].rstrip()}…"
     return f"{document.document_title} states: {excerpt}"
@@ -580,7 +592,9 @@ def save_completed_turn(db: Session, turn: PreparedTurn, answer: str) -> ReplyOu
     if turn.refusal is not None:
         message = _latest_assistant(db, turn.conversation.id)
     else:
-        if _needs_citation_excerpt(turn.question, answer, turn.documents):
+        if turn.documents and re.search(r"\bcite\b", turn.question, re.IGNORECASE):
+            answer = _citation_from_excerpt(turn.question, turn.documents)
+        elif _needs_citation_excerpt(turn.question, answer, turn.documents):
             answer = _citation_from_excerpt(turn.question, turn.documents)
         answer = _complete_grounded_answer(turn.question, answer, turn.documents)
         answer, documents, crm_records = _cited_context(db, turn, answer)
@@ -1456,6 +1470,13 @@ def _cited_context(
         ),
     )
     turn.grounding = grounded
+    if (
+        grounded.final_response.strip().startswith(QUALIFIED_ANSWER)
+        and turn.documents
+        and re.search(r"\bcite\b", turn.question, re.IGNORECASE)
+    ):
+        excerpt = _citation_from_excerpt(turn.question, turn.documents)
+        return excerpt, turn.documents[:3], turn.crm_records
     cited_ids = set(grounded.citation_evidence_ids)
     cited_sources = {item.source_id for item in pack.items if item.evidence_id in cited_ids}
     kept_documents = [

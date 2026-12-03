@@ -26,24 +26,26 @@ def main() -> int:
     from app.core.database import SessionLocal
     from app.domains.automation.models import AutomationStudioWorkflow, WorkflowDefinition
     from app.domains.billing.models import UsageLedgerEntry
-    from app.domains.billing.service import change_subscription
+    from app.domains.billing.service import change_subscription, usage
     from app.domains.identity.models import Membership, MembershipRole, Organization, User
+    from app.scripts.review_client import review_owner_credentials
 
     db = SessionLocal()
     try:
+        owner_email, _password = review_owner_credentials()
+        owner = db.scalar(select(User).where(User.email == owner_email))
         organization = db.scalar(select(Organization).where(Organization.slug == "atlas-demo"))
-        if organization is None:
-            raise RuntimeError("atlas-demo not found")
-        owner = db.scalar(
-            select(User)
-            .join(Membership, Membership.user_id == User.id)
-            .where(
+        if owner is None or organization is None:
+            raise RuntimeError("review flagship workspace missing")
+        membership = db.scalar(
+            select(Membership).where(
+                Membership.user_id == owner.id,
                 Membership.organization_id == organization.id,
                 Membership.role == MembershipRole.admin,
             )
         )
-        if owner is None:
-            raise RuntimeError("review owner membership missing")
+        if membership is None:
+            raise RuntimeError("review owner is not an admin on atlas-demo")
         change_subscription(db, organization.id, owner.id, "starter", "monthly")
         active = db.scalars(
             select(AutomationStudioWorkflow)
@@ -53,7 +55,7 @@ def main() -> int:
             )
             .order_by(AutomationStudioWorkflow.updated_at.desc())
         ).all()
-        for workflow in active[1:]:
+        for workflow in active:
             workflow.status = "disabled"
         legacy = db.scalars(
             select(WorkflowDefinition).where(
@@ -71,8 +73,10 @@ def main() -> int:
                 UsageLedgerEntry.state == "completed",
             )
         )
+        entitlements = usage(db, organization.id)
         print(
-            f"plan=starter active_workflows_kept={min(1, len(active))} "
+            f"plan=starter active_workflows_disabled={len(active)} "
+            f"active_workflows_now={entitlements.get('active_workflows')} "
             f"ai_requests_completed={used}"
         )
         db.commit()

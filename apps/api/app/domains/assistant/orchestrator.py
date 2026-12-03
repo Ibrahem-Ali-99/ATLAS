@@ -27,6 +27,7 @@ from app.domains.assistant.planner import (
     answer_uses_results,
     compose_answer,
     explains_without_a_figure,
+    isolated_knowledge_query,
     plan_request,
     requested_count,
 )
@@ -98,9 +99,10 @@ def orchestrate_turn(
     context = _context(db, conversation, embedder)
     decision = plan_request(question, history)
     structured_request = plan_structured_request(question, history)
+    isolated = isolated_knowledge_query(question)
     try:
         needs_model_plan = False
-        if chat is not None:
+        if chat is not None and isolated is None:
             needs_model_plan = (
                 _tool_client(chat)
                 and not decision.general
@@ -391,6 +393,13 @@ def _fill_knowledge(
     wants_documents = any(name == "search_knowledge" for name, _arguments in decision.tools)
     if not wants_documents or any(outcome.documents for outcome in outcomes):
         return outcomes
+    isolated = isolated_knowledge_query(question)
+    if isolated is not None:
+        if any(outcome.name == "search_knowledge" for outcome in outcomes):
+            return outcomes
+        return outcomes + [
+            _run_one(db, execution, context, "search_knowledge", {"query": isolated})
+        ]
     if any(outcome.name == "search_knowledge" for outcome in outcomes) and not history:
         return outcomes
     from app.domains.assistant.rewrite import rewrite_question
