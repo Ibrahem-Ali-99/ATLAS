@@ -32,7 +32,12 @@ def seed_from_environ() -> dict[str, str]:
     return {key: os.environ.get(key, "") for key in SEED_KEYS}
 
 
-def apply_demo(project: str, env_file: Path, seed: dict[str, str]) -> None:
+def apply_demo(
+    project: str,
+    env_file: Path,
+    seed: dict[str, str],
+    extra_files: list[Path] | None = None,
+) -> None:
     assert_project(project)
     missing = [key for key in SEED_KEYS if not seed.get(key, "").strip()]
     if missing:
@@ -51,7 +56,7 @@ def apply_demo(project: str, env_file: Path, seed: dict[str, str]) -> None:
         **seed,
     }
     command = [
-        *compose_command(project, env_file),
+        *compose_command(project, env_file, extra_files),
         "run",
         "--rm",
         "--no-deps",
@@ -87,7 +92,10 @@ def apply_demo(project: str, env_file: Path, seed: dict[str, str]) -> None:
         ]
         detail = " ".join(safe)[-240:] or f"exit {completed.returncode}"
         raise SystemExit(detail)
-    restarted = subprocess.run([*compose_command(project, env_file), "restart", "api"], check=False)
+    restarted = subprocess.run(
+        [*compose_command(project, env_file, extra_files), "restart", "api"],
+        check=False,
+    )
     if restarted.returncode != 0:
         raise SystemExit("The records were written, but the API did not restart to index them.")
 

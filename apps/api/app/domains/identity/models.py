@@ -72,11 +72,20 @@ class Organization(Base):
             "slug ~ '^[a-z0-9]+(?:-[a-z0-9]+)*$'",
             name="ck_organizations_slug",
         ),
+        CheckConstraint(
+            "lifecycle_status IN ('active', 'suspended')",
+            name="ck_organizations_lifecycle_status",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     name: Mapped[str] = mapped_column(String(200), nullable=False)
     slug: Mapped[str] = mapped_column(String(80), nullable=False)
+    lifecycle_status: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="active", server_default="active"
+    )
+    suspended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    suspension_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

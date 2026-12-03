@@ -32,7 +32,7 @@ def main() -> None:
     from alembic import command
     from app.core.config import get_settings
     from app.core.database import SessionLocal
-    from app.domains.identity.models import Organization, User
+    from app.domains.identity.models import Membership, MembershipRole, Organization, User
     from app.domains.integrations.models import IntegrationConfig
     from app.domains.knowledge.models import Chunk, Document, DocumentStatus
     from app.domains.provenance.origin import Origin
@@ -105,6 +105,42 @@ def main() -> None:
                 },
             )
         )
+        from datetime import UTC, datetime
+
+        from app.core.security import hash_password
+        from app.domains.platform.models import PlatformOperator
+
+        operator_email = "operator@example.com"
+        operator = db.scalar(select(User).where(User.email == operator_email))
+        if operator is None:
+            operator = User(
+                email=operator_email,
+                full_name="Platform Operator",
+                password_hash=hash_password("change-me-operator"),
+                is_active=True,
+                email_verified_at=datetime.now(UTC),
+            )
+            db.add(operator)
+            db.flush()
+        if db.get(PlatformOperator, operator.id) is None:
+            db.add(PlatformOperator(user_id=operator.id, reason="Disposable e2e platform operator"))
+        if (
+            atlas is not None
+            and db.scalar(
+                select(Membership.id).where(
+                    Membership.user_id == operator.id,
+                    Membership.organization_id == atlas.id,
+                )
+            )
+            is None
+        ):
+            db.add(
+                Membership(
+                    user_id=operator.id,
+                    organization_id=atlas.id,
+                    role=MembershipRole.staff,
+                )
+            )
         db.commit()
     finally:
         db.close()

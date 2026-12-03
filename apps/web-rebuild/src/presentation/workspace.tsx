@@ -34,6 +34,7 @@ import {
   Plus,
   Search,
   Settings,
+  Shield,
   Sun,
   Users,
   Workflow,
@@ -59,6 +60,7 @@ import { IntegrationsWorkspace } from "@/presentation/integrations";
 import { IntelligenceSummary, IntelligenceWorkspace } from "@/presentation/intelligence";
 import { KnowledgeWorkspace } from "@/presentation/knowledge";
 import { MonitoringWorkspace } from "@/presentation/monitoring";
+import { PlatformWorkspace } from "@/presentation/platform";
 import { SettingsWorkspace } from "@/presentation/settings";
 import { SelfServiceOnboarding } from "@/presentation/self-service-onboarding";
 import { WorkflowsWorkspace } from "@/presentation/workflows";
@@ -271,7 +273,10 @@ function Shell({
           )}
         </div>
         <nav className="sidebar-nav" aria-label="Primary navigation">
-          {navigation.map(({ label, icon: Icon, count }, index) => (
+          {(session.platform_operator
+            ? [...navigation.slice(0, -1), { label: "Platform", icon: Shield }, navigation[navigation.length - 1]]
+            : navigation
+          ).map(({ label, icon: Icon, count }, index) => (
             <div key={label}>
               {index === 0 && !collapsed && <p className="nav-section">Work</p>}
               {label === "Monitoring" && !collapsed && <p className="nav-section">Manage</p>}
@@ -291,6 +296,9 @@ function Shell({
         </div>
       </aside>
       <div className="main-column">
+        {membership?.organization_lifecycle_status === "suspended" ? (
+          <div className="review-callout" role="status"><AlertCircle size={17} /><span><strong>This workspace is suspended</strong><p>Existing records remain visible. New work is blocked until an operator restores the workspace.</p></span></div>
+        ) : null}
         <header className="topbar">
           <div className="topbar-left">
             <Button className="mobile-menu" variant="ghost" size="icon" aria-label="Open navigation" onClick={() => { setCollapsed(false); setSidebarOpen(true); }}>
@@ -347,6 +355,7 @@ function Shell({
         {activeNav === "Monitoring" ? <MonitoringWorkspace onToast={setToast} /> : null}
         {activeNav === "Integrations" ? <IntegrationsWorkspace onToast={setToast} /> : null}
         {activeNav === "Billing" ? <BillingWorkspace onToast={setToast} /> : null}
+        {activeNav === "Platform" ? <PlatformWorkspace onToast={setToast} /> : null}
         {activeNav === "Settings" ? <SettingsWorkspace onToast={setToast} onSessionExpired={() => void signOut()} /> : null}
         {toast ? <div className="toast" role="status"><CheckCircle2 size={16} />{toast}</div> : null}
         <WorkspaceSearch open={searchOpen} onClose={() => setSearchOpen(false)} onNavigate={navigate} onRecord={openCrm} />

@@ -24,6 +24,7 @@ from project import compose_command  # noqa: E402
 from smoke import problems as smoke_problems  # noqa: E402
 
 PROJECT = "atlas-portfolio-proof"
+NETWORK = f"{PROJECT}-private"
 REPORT = ROOT / "var" / "portfolio-proof" / "result.json"
 
 
@@ -62,6 +63,21 @@ def snapshot(prefix: str) -> dict[str, str]:
         )
         found[name] = inspected.stdout.strip()
     return found
+
+
+def create_private_network() -> bool:
+    """Create the proof network outside Docker's exhausted default pools."""
+
+    for subnet in ("10.254.249.0/24", "10.253.249.0/24", "10.252.249.0/24"):
+        created = subprocess.run(
+            ["docker", "network", "create", "--subnet", subnet, NETWORK],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        if created.returncode == 0:
+            return True
+    return False
 
 
 def wait_healthy(service: str, timeout: int) -> bool:
@@ -142,17 +158,31 @@ def main() -> int:
         ),
         encoding="utf-8",
     )
+    override = proof_dir / "network.yml"
+    override.write_text(
+        "networks:\n"
+        "  private:\n"
+        "    external: true\n"
+        f"    name: {NETWORK}\n",
+        encoding="utf-8",
+    )
+    compose = [*compose_command(PROJECT, env_file), "-f", str(override)]
     result: dict[str, object] = {
         "http_port": http_port,
         "https_port": https_port,
         "preflight": problems(read_env(env_file)) == [],
     }
     started = False
+    network_created = False
     try:
         if not result["preflight"]:
             return 1
+        network_created = create_private_network()
+        if not network_created:
+            result["network_error"] = "Could not create an isolated proof network"
+            return 1
         up = subprocess.run(
-            [*compose_command(PROJECT, env_file), "up", "-d", "--build"],
+            [*compose, "up", "-d", "--build"],
             cwd=ROOT,
             check=False,
         )
@@ -200,7 +230,7 @@ def main() -> int:
             return 1
         developer = read_env(ROOT / ".env")
         seed = {key: developer.get(key, "") for key in SEED_KEYS}
-        apply_demo(PROJECT, env_file, seed)
+        apply_demo(PROJECT, env_file, seed, extra_files=[override])
         ready = False
         status = ""
         for _ in range(24):
@@ -225,7 +255,7 @@ def main() -> int:
         sql("UPDATE companies SET name = 'Removed proof' WHERE name = 'Harbor & Co.'")
         _, renamed = sql("SELECT count(*) FROM companies WHERE name = 'Removed proof'")
         result["renamed_before_restore"] = renamed
-        restore_archive(PROJECT, env_file, archive)
+        restore_archive(PROJECT, env_file, archive, extra_files=[override])
         result["api_healthy_after_restore"] = wait_healthy("api", 180)
         _, restored = sql("SELECT count(*) FROM companies WHERE name = 'Harbor & Co.'")
         _, removed = sql("SELECT count(*) FROM companies WHERE name = 'Removed proof'")
@@ -259,11 +289,14 @@ def main() -> int:
         result["live_projects_unchanged"] = watched == []
         if started:
             subprocess.run(
-                [*compose_command(PROJECT, env_file), "down", "-v", "--remove-orphans"],
+                [*compose, "down", "-v", "--remove-orphans"],
                 cwd=ROOT,
                 check=False,
             )
+        if network_created:
+            subprocess.run(["docker", "network", "rm", NETWORK], check=False, capture_output=True)
         env_file.unlink(missing_ok=True)
+        override.unlink(missing_ok=True)
         REPORT.parent.mkdir(parents=True, exist_ok=True)
         REPORT.write_text(json.dumps(result, indent=2), encoding="utf-8")
         print(json.dumps({key: value for key, value in result.items() if key != "owned_names"}))

@@ -53,6 +53,8 @@ router = APIRouter(prefix="/auth")
 
 
 def _auth_response(db: DbSession, user: User, session: UserSession) -> AuthResponse:
+    from app.domains.platform.service import is_platform_operator
+
     memberships = [
         membership_out(organization, membership.role, membership.id)
         for organization, membership in list_memberships(db, user.id)
@@ -65,6 +67,7 @@ def _auth_response(db: DbSession, user: User, session: UserSession) -> AuthRespo
         demo=demo,
         demo_expires_at=session.expires_at if demo else None,
         onboarding_required=not bool(memberships),
+        platform_operator=is_platform_operator(db, user),
     )
 
 

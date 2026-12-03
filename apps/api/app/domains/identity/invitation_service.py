@@ -11,6 +11,7 @@ from app.core.security import hash_password, verify_password
 from app.domains.audit.service import record_event
 from app.domains.billing.service import enforce_limit
 from app.domains.identity.invitation_models import InvitationRole, OrganizationInvitation
+from app.domains.identity.lifecycle import refuse_inactive_workspace
 from app.domains.identity.models import Membership, MembershipRole, Organization, User
 from app.domains.identity.service import normalize_email
 
@@ -24,6 +25,10 @@ def _hash_token(token: str) -> str:
 def create_invitation(
     db: Session, organization_id: uuid.UUID, actor_id: uuid.UUID, email: str
 ) -> tuple[OrganizationInvitation, str]:
+    organization = db.get(Organization, organization_id)
+    if organization is None:
+        raise AppError(404, "not_found", "Resource not found")
+    refuse_inactive_workspace(organization)
     normalized = normalize_email(email)
     existing = db.scalar(select(User).where(User.email == normalized).with_for_update())
     if (
@@ -41,7 +46,8 @@ def create_invitation(
         OrganizationInvitation.organization_id == organization_id,
         OrganizationInvitation.email == normalized,
         OrganizationInvitation.accepted_at.is_(None),
-    ).update({OrganizationInvitation.accepted_at: now}, synchronize_session=False)
+        OrganizationInvitation.revoked_at.is_(None),
+    ).update({OrganizationInvitation.revoked_at: now}, synchronize_session=False)
     token = secrets.token_urlsafe(32)
     invitation = OrganizationInvitation(
         organization_id=organization_id,
@@ -77,8 +83,8 @@ def resend_invitation(
     )
     if invitation is None:
         raise AppError(404, "invitation_not_found", "Invitation not found")
-    if invitation.accepted_at is not None:
-        raise AppError(409, "invitation_closed", "This invitation has already been accepted")
+    if invitation.accepted_at is not None or invitation.revoked_at is not None:
+        raise AppError(409, "invitation_closed", "This invitation is no longer open")
     existing = db.scalar(select(User).where(User.email == invitation.email))
     if (
         existing is not None
@@ -116,10 +122,20 @@ def accept_invitation(
         .with_for_update()
     )
     now = datetime.now(UTC)
-    if invitation is None or invitation.accepted_at is not None or invitation.expires_at <= now:
+    if (
+        invitation is None
+        or invitation.accepted_at is not None
+        or invitation.revoked_at is not None
+        or invitation.expires_at <= now
+    ):
         raise AppError(400, "invalid_invitation", "This invitation is invalid or expired")
+    organization = db.get(Organization, invitation.organization_id)
+    if organization is None:
+        raise AppError(400, "invalid_invitation", "This invitation is invalid or expired")
+    refuse_inactive_workspace(organization)
     user = db.scalar(select(User).where(User.email == invitation.email).with_for_update())
     if user is None:
+        enforce_limit(db, organization.id, "seats")
         user = User(
             email=invitation.email,
             full_name=full_name.strip(),
@@ -137,6 +153,8 @@ def accept_invitation(
             "invitation_account_mismatch",
             "Sign in with the invited account password",
         )
+    else:
+        enforce_limit(db, organization.id, "seats")
     membership = db.scalar(
         select(Membership).where(
             Membership.user_id == user.id, Membership.organization_id == invitation.organization_id
@@ -150,13 +168,39 @@ def accept_invitation(
         )
     )
     invitation.accepted_at = now
-    organization = db.get(Organization, invitation.organization_id)
-    if organization is None:
-        raise AppError(400, "invalid_invitation", "This invitation is invalid or expired")
-    # Invitations do not reserve seats. Acceptance is the atomic seat boundary;
-    # the subscription row lock serializes competing acceptances.
-    enforce_limit(db, organization.id, "seats")
+    # Seat consumption is checked against the locked subscription before the membership row
+    # is inserted so concurrent acceptances cannot exceed the allowance.
     record_event(db, organization.id, "organization_invitation_accepted", {"user_id": str(user.id)})
     db.commit()
     db.refresh(user)
     return user, organization
+
+
+def revoke_invitation(
+    db: Session, organization_id: uuid.UUID, actor_id: uuid.UUID, invitation_id: uuid.UUID
+) -> OrganizationInvitation:
+    invitation = db.scalar(
+        select(OrganizationInvitation)
+        .where(
+            OrganizationInvitation.id == invitation_id,
+            OrganizationInvitation.organization_id == organization_id,
+        )
+        .with_for_update()
+    )
+    if invitation is None:
+        raise AppError(404, "invitation_not_found", "Invitation not found")
+    if invitation.accepted_at is not None:
+        raise AppError(409, "invitation_closed", "This invitation has already been accepted")
+    if invitation.revoked_at is not None:
+        return invitation
+    invitation.revoked_at = datetime.now(UTC)
+    record_event(
+        db,
+        organization_id,
+        "organization_invitation_revoked",
+        {"invitation_id": str(invitation.id)},
+        actor_id=actor_id,
+    )
+    db.commit()
+    db.refresh(invitation)
+    return invitation

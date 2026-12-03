@@ -371,7 +371,14 @@ def publish_studio_workflow(
 def activate_studio_workflow(
     workflow_id: uuid.UUID, admin: CsrfAdmin, db: DbSession
 ) -> dict[str, Any]:
-    row = _get_workflow(db, admin, workflow_id)
+    current = _get_workflow(db, admin, workflow_id)
+    row = db.scalar(
+        select(AutomationStudioWorkflow)
+        .where(AutomationStudioWorkflow.id == current.id)
+        .with_for_update()
+    )
+    if row is None:
+        raise AppError(404, "workflow_not_found", "Workflow not found")
     if row.published_version is None:
         raise AppError(409, "published_version_required", "Publish a version before activation")
     version = db.scalar(

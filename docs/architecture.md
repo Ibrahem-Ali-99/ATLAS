@@ -148,6 +148,25 @@ workflow definitions are measured separately from the internal concurrent
 workflow execution safeguard. Sandbox transitions are deterministic and
 never grant live external operations or public inference.
 
+## Stage 3.3 administration and workspace lifecycle
+
+`Organization.lifecycle_status` is `active` or `suspended`. Membership
+authorization still resolves from the session user and path organization id.
+Suspended workspaces reject mutating member requests except leave and billing
+cancel/resume. Background workers and Intelligence Center detection skip
+suspended organizations. Permanent customer-data deletion is not implemented.
+
+Platform operators are a separate persisted identity (`platform_operators`).
+They are provisioned by an existing-account grant or by listing emails in
+`ATLAS_PLATFORM_OPERATOR_EMAILS`. Organization administrators never inherit
+this capability. Platform routes under `/api/v1/platform` expose aggregate
+metrics, a paginated directory, authorized metadata, health, and audited
+suspend/restore. Customer business records stay out of that directory.
+
+Audit events for workspace actions remain in `audit_events`. Platform
+administrative actions are stored in `platform_admin_events` with actor,
+target organization, reason, before/after state, and outcome.
+
 ```mermaid
 flowchart TD
   inquiry[Inquiry]

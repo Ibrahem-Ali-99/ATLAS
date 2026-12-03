@@ -1303,10 +1303,13 @@ def prepare_proposal(
 
 
 def run_all_organizations(db: Session) -> int:
+    from app.domains.identity.lifecycle import workspace_is_active
     from app.domains.identity.models import Organization
 
     count = 0
     for organization_id in db.scalars(select(Organization.id)).all():
+        if not workspace_is_active(db, organization_id):
+            continue
         run_detection(db, organization_id, trigger="periodic")
         count += 1
     return count

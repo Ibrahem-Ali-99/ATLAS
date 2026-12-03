@@ -70,6 +70,7 @@ class MembershipOut(BaseModel):
     organization_name: str
     organization_slug: str
     role: MembershipRole
+    organization_lifecycle_status: str = "active"
 
 
 class OrganizationOut(BaseModel):
@@ -77,6 +78,7 @@ class OrganizationOut(BaseModel):
     name: str
     slug: str
     role: MembershipRole
+    lifecycle_status: str = "active"
 
 
 class OrganizationCreateResponse(BaseModel):
@@ -96,6 +98,7 @@ class AuthResponse(BaseModel):
     demo: bool = False
     demo_expires_at: datetime | None = None
     onboarding_required: bool = False
+    platform_operator: bool = False
 
 
 class OrganizationAccessResponse(BaseModel):
@@ -156,6 +159,7 @@ class InvitationStatusOut(BaseModel):
     role: Literal["staff"]
     expires_at: datetime
     accepted_at: datetime | None
+    revoked_at: datetime | None = None
     created_at: datetime
 
 
@@ -184,6 +188,7 @@ def membership_out(
         organization_name=organization.name,
         organization_slug=organization.slug,
         role=role,
+        organization_lifecycle_status=organization.lifecycle_status,
     )
 
 
@@ -193,6 +198,7 @@ def organization_out(organization: Organization, role: MembershipRole) -> Organi
         name=organization.name,
         slug=organization.slug,
         role=role,
+        lifecycle_status=organization.lifecycle_status,
     )
 
 

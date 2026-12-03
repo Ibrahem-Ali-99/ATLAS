@@ -317,3 +317,101 @@ def leave(member: CsrfMember, db: DbSession) -> None:
         actor_id=member.user.id,
     )
     db.commit()
+
+
+@router.get("/{organization_id}/administration")
+def workspace_administration(context: Member, db: DbSession) -> dict[str, object]:
+    from app.domains.audit.models import AuditEvent
+    from app.domains.billing.service import entitlement_plan_code, get_subscription, usage
+    from app.domains.integrations.models import IntegrationConfig
+    from app.domains.platform.service import subscription_limit
+
+    subscription = get_subscription(db, context.organization.id)
+    used = usage(db, context.organization.id)
+    events = list(
+        db.scalars(
+            select(AuditEvent)
+            .where(AuditEvent.organization_id == context.organization.id)
+            .order_by(AuditEvent.created_at.desc())
+            .limit(20)
+        ).all()
+    )
+    integrations = list(
+        db.scalars(
+            select(IntegrationConfig).where(
+                IntegrationConfig.organization_id == context.organization.id
+            )
+        ).all()
+    )
+    restrictions: list[str] = []
+    if context.organization.lifecycle_status == "suspended":
+        restrictions.append("This workspace is suspended. New work is blocked.")
+    for key, consumed in used.items():
+        allowed = subscription_limit(db, context.organization.id, key)
+        if consumed >= allowed:
+            restrictions.append(
+                f"The {key.replace('_', ' ')} allowance is exhausted ({consumed}/{allowed})."
+            )
+    if subscription.scheduled_plan_code:
+        restrictions.append("A plan change is scheduled for the current billing period end.")
+    if subscription.cancel_at_period_end:
+        restrictions.append("Cancellation is scheduled for the current billing period end.")
+    return {
+        "organization": organization_out(context.organization, context.membership.role),
+        "lifecycle_status": context.organization.lifecycle_status,
+        "suspension_reason": context.organization.suspension_reason,
+        "subscription": {
+            "plan_code": subscription.plan_code,
+            "entitled_plan_code": entitlement_plan_code(subscription),
+            "status": str(subscription.status.value)
+            if hasattr(subscription.status, "value")
+            else str(subscription.status),
+            "billing_interval": subscription.billing_interval,
+            "cancels_at_period_end": subscription.cancel_at_period_end,
+            "scheduled_plan_code": subscription.scheduled_plan_code,
+        },
+        "usage": used,
+        "restrictions": restrictions,
+        "integrations": [
+            {
+                "type": item.integration_type.value
+                if hasattr(item.integration_type, "value")
+                else str(item.integration_type),
+                "provider": item.provider,
+                "status": item.status.value if hasattr(item.status, "value") else str(item.status),
+            }
+            for item in integrations
+        ],
+        "audit": [
+            {
+                "id": str(item.id),
+                "action": item.action,
+                "created_at": item.created_at.isoformat(),
+                "actor_id": str(item.actor_id) if item.actor_id else None,
+            }
+            for item in events
+        ],
+        "permanent_deletion_supported": False,
+    }
+
+
+@router.get("/{organization_id}/audit-events")
+def workspace_audit_events(admin: Admin, db: DbSession) -> list[dict[str, object]]:
+    from app.domains.audit.models import AuditEvent
+
+    events = db.scalars(
+        select(AuditEvent)
+        .where(AuditEvent.organization_id == admin.organization.id)
+        .order_by(AuditEvent.created_at.desc())
+        .limit(50)
+    ).all()
+    return [
+        {
+            "id": str(item.id),
+            "action": item.action,
+            "created_at": item.created_at.isoformat(),
+            "actor_id": str(item.actor_id) if item.actor_id else None,
+            "details": item.details,
+        }
+        for item in events
+    ]

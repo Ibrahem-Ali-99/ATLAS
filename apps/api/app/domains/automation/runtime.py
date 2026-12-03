@@ -1180,8 +1180,13 @@ def run_pending(db: Session, *, limit: int = 50, worker_id: str = "automation-pr
             .with_for_update(skip_locked=True)
         )
     )
+    from app.domains.identity.lifecycle import workspace_is_active
+
     count = 0
     for run_id in ids:
+        run = db.get(AutomationStudioRun, run_id)
+        if run is not None and not workspace_is_active(db, run.organization_id):
+            continue
         count += 1
         execute_run(db, run_id, worker_id=worker_id)
     return count

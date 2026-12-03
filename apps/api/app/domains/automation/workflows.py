@@ -205,6 +205,10 @@ def dispatch_scheduled(db: Session) -> None:
         .with_for_update(skip_locked=True)
     ).all()
     for definition in definitions:
+        from app.domains.identity.lifecycle import workspace_is_active
+
+        if not workspace_is_active(db, definition.organization_id):
+            continue
         scheduled_at = definition.next_run_at or now
         key = hashlib.sha256(
             f"schedule:{definition.id}:{scheduled_at.isoformat()}".encode()

@@ -78,4 +78,4 @@ external operations remain outside the acceptance boundary.
 | Execution debugging | Available | Immutable pinned graph, persisted step input/output/error, attempts, and approval references |
 | Run history filters | Available | Tenant-scoped server-side state and trigger filters with bounded polling |
 | External actions and provider inference | Not available | Internal tasks/drafts only; no paid/public inference or live delivery |
-| Stage 3.3 work | Not started | Stage 3.2 stops after bounded subscription and usage qualification |
+| Stage 3.3 work | Implemented in sandbox qualification | Workspace administration, invitation revoke, workspace suspend/restore, restricted platform operators, parallel quota tests, and integrated resource-limit-to-upgrade coverage. Commercial billing remains sandbox-only. |

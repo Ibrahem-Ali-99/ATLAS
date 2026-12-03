@@ -143,6 +143,7 @@ class Settings(BaseSettings):
     # Empty uses the active virtualenv interpreter. An explicit path is checked at startup.
     mcp_python: str = ""
     billing_provider: Literal["sandbox", "stripe"] = "sandbox"
+    platform_operator_emails: str = ""
     stripe_secret_key: str = ""
     stripe_webhook_secret: str = ""
     stripe_price_ids: str = ""

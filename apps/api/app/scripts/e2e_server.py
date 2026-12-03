@@ -109,6 +109,7 @@ def main() -> None:
     os.environ["ATLAS_PUBLIC_EMBEDDING_AUTHORIZED"] = "false"
     os.environ["ATLAS_PUBLIC_EMBEDDING_API_KEY"] = ""
     os.environ["ATLAS_SELF_SERVICE_REGISTRATION_ENABLED"] = "true"
+    os.environ["ATLAS_BILLING_PROVIDER"] = "sandbox"
     os.environ["ATLAS_N8N_LEAD_WEBHOOK_URL"] = ""
     web_port = os.environ.get("ATLAS_E2E_WEB_PORT", "3010")
     os.environ["ATLAS_CORS_ORIGINS"] = f"http://127.0.0.1:{web_port},http://localhost:{web_port}"

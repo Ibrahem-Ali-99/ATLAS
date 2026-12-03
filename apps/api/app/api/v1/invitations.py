@@ -12,6 +12,7 @@ from app.domains.identity.invitation_service import (
     accept_invitation,
     create_invitation,
     resend_invitation,
+    revoke_invitation,
 )
 from app.domains.identity.schemas import (
     InvitationAccept,
@@ -84,6 +85,16 @@ def resend(invitation_id: uuid.UUID, admin: CsrfAdmin, db: DbSession) -> Invitat
     refuse_visitor_organization(admin.organization)
     invitation, token = resend_invitation(db, admin.organization.id, admin.user.id, invitation_id)
     return _invitation_response(invitation, token)
+
+
+@router.post(
+    "/organizations/{organization_id}/invitations/{invitation_id}/revoke",
+    response_model=InvitationStatusOut,
+)
+def revoke(invitation_id: uuid.UUID, admin: CsrfAdmin, db: DbSession) -> InvitationStatusOut:
+    refuse_visitor_organization(admin.organization)
+    invitation = revoke_invitation(db, admin.organization.id, admin.user.id, invitation_id)
+    return InvitationStatusOut.model_validate(invitation)
 
 
 @router.post("/invitations/accept", response_model=dict[str, object], status_code=201)

@@ -41,9 +41,11 @@ def assert_project(name: str) -> str:
     return name
 
 
-def compose_command(project: str, env_file: Path) -> list[str]:
+def compose_command(
+    project: str, env_file: Path, extra_files: list[Path] | None = None
+) -> list[str]:
     assert_project(project)
-    return [
+    command = [
         "docker",
         "compose",
         "--project-name",
@@ -53,3 +55,6 @@ def compose_command(project: str, env_file: Path) -> list[str]:
         "--env-file",
         str(env_file),
     ]
+    for extra in extra_files or []:
+        command.extend(["-f", str(extra)])
+    return command

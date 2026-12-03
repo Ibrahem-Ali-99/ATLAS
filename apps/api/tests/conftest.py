@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 
 import pytest
@@ -55,10 +56,21 @@ def clean_tables() -> None:
                 "agent_events, approvals, agent_runs, audit_events, "
                 "interactions, inquiries, leads, contacts, companies, "
                 "organization_invitations, email_verification_tokens, "
-                "organization_provisioning_requests, sessions, memberships, users, organizations, "
+                "organization_provisioning_requests, platform_admin_events, platform_operators, "
+                "sessions, memberships, users, organizations, "
                 "login_rate_limits RESTART IDENTITY CASCADE"
             )
         )
+        from app.domains.billing.service import PLAN_DEFINITIONS
+
+        for code, definition in PLAN_DEFINITIONS.items():
+            connection.execute(
+                text(
+                    "UPDATE subscription_plans SET entitlements = CAST(:entitlements AS jsonb) "
+                    "WHERE code = :code"
+                ),
+                {"entitlements": json.dumps(definition), "code": code},
+            )
 
 
 @pytest.fixture

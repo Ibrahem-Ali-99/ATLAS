@@ -25,6 +25,7 @@ from app.domains.knowledge import models as knowledge_models  # noqa: F401
 from app.domains.knowledge import reindex_models  # noqa: F401
 from app.domains.ml import models as ml_models  # noqa: F401
 from app.domains.observability import models as observability_models  # noqa: F401
+from app.domains.platform import models as platform_models  # noqa: F401
 
 config = context.config
 

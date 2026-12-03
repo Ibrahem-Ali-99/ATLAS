@@ -33,7 +33,7 @@ export function SignIn({
     document.documentElement.dataset.theme = theme;
   }, [theme]);
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
+    const params = new URLSearchParams(window.location.search || window.location.hash.replace(/^#/, ""));
     setToken(params.get("token") || "");
   }, []);
 

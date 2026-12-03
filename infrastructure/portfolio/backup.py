@@ -128,7 +128,12 @@ def create_backup(project: str, destination: Path) -> Path:
     return destination
 
 
-def restore_archive(project: str, env_file: Path, archive: Path) -> None:
+def restore_archive(
+    project: str,
+    env_file: Path,
+    archive: Path,
+    extra_files: list[Path] | None = None,
+) -> None:
     assert_project(project)
     if not archive.is_file():
         raise BackupFailed("archive")
@@ -143,7 +148,7 @@ def restore_archive(project: str, env_file: Path, archive: Path) -> None:
                 raise BackupFailed("archive")
             packed.extractall(work, filter="data")
         database = postgres_container(project)
-        compose = compose_command(project, env_file)
+        compose = compose_command(project, env_file, extra_files)
         stopped = subprocess.run([*compose, "stop", "api", "web"], check=False)
         if stopped.returncode != 0:
             raise BackupFailed("stop")

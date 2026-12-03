@@ -42,6 +42,10 @@ def run_once(*, evaluate_intelligence: bool = False) -> int:
             ).all()
         )
         for intent_id, organization_id in pending:
+            from app.domains.identity.lifecycle import workspace_is_active
+
+            if not workspace_is_active(session, organization_id):
+                continue
             try:
                 dispatch_intent(session, organization_id, intent_id)
             except Exception:
@@ -55,6 +59,10 @@ def run_once(*, evaluate_intelligence: bool = False) -> int:
             .limit(50)
         ).all()
         for run_id, organization_id in workflows:
+            from app.domains.identity.lifecycle import workspace_is_active
+
+            if not workspace_is_active(session, organization_id):
+                continue
             try:
                 dispatch_workflow(session, organization_id, run_id)
             except Exception:

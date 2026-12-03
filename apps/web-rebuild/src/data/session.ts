@@ -6,6 +6,7 @@ export type Membership = {
   organization_name: string;
   organization_slug: string;
   role: "admin" | "staff";
+  organization_lifecycle_status?: "active" | "suspended";
 };
 
 export type Session = {
@@ -14,6 +15,7 @@ export type Session = {
   csrf_token: string;
   demo?: boolean;
   onboarding_required?: boolean;
+  platform_operator?: boolean;
 };
 
 export type RegistrationResponse = { detail: string; verification_required: boolean };

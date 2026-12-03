@@ -69,14 +69,27 @@ class MemberContext:
     membership: Membership
 
 
-def require_member(organization_id: uuid.UUID, user: CurrentUser, db: DbSession) -> MemberContext:
-    """Authorize from the session user. A client-supplied organization id is only a lookup key."""
-
+def member_context(organization_id: uuid.UUID, user: User, db: Session) -> MemberContext:
     row = get_membership(db, user.id, organization_id)
     if row is None:
         raise AppError(404, "not_found", "Resource not found")
     organization, membership = row
     return MemberContext(user=user, organization=organization, membership=membership)
+
+
+def require_member(
+    request: Request,
+    organization_id: uuid.UUID,
+    user: CurrentUser,
+    db: DbSession,
+) -> MemberContext:
+    """Authorize from the session user. A client-supplied organization id is only a lookup key."""
+
+    from app.domains.identity.lifecycle import refuse_suspended_mutation
+
+    context = member_context(organization_id, user, db)
+    refuse_suspended_mutation(context.organization, request)
+    return context
 
 
 Member = Annotated[MemberContext, Depends(require_member)]

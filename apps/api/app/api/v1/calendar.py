@@ -22,8 +22,8 @@ from app.domains.identity.dependencies import (
     CurrentUser,
     DbSession,
     Member,
+    member_context,
     require_admin,
-    require_member,
 )
 from app.integrations import google_calendar
 from app.integrations.calendar import calendar_adapter
@@ -58,7 +58,10 @@ def callback(
     code: Annotated[str | None, Query(max_length=2048)] = None,
 ) -> RedirectResponse:
     authorization = google_calendar.authorization(db, state, session.id)
-    context = require_admin(require_member(authorization.organization_id, user, db))
+    from app.domains.identity.lifecycle import refuse_inactive_workspace
+
+    context = require_admin(member_context(authorization.organization_id, user, db))
+    refuse_inactive_workspace(context.organization)
     refuse_visitor_organization(context.organization)
     target = google_calendar.finish(db, authorization, code)
     return RedirectResponse(

@@ -1121,4 +1121,61 @@ successfully with all seven jobs passing, including the complete browser suite.
 
 **Accepted within the bounded private sandbox qualification scope.** Real
 payment collection, paid services, public inference, live external delivery,
-public deployment, and Stage 3.3 remain outside acceptance.
+and public deployment remain outside acceptance.
+
+## ATLAS 2.0 Stage 3.3 qualification
+
+Qualification date: 3 December 2026. Branch: `feature/atlas-2-saas-platform`.
+Starting commit: `013763455353bf7b5a4775edbe8b61e7961833fe`.
+Implementation continues from Stage 3.2 commit
+`83c266e32826df1d1285051b606aa46420aa38a1`.
+
+Stage 3.3 adds customer workspace administration completeness, invitation
+revocation, workspace suspend/restore, a restricted platform-operator
+console, parallel quota tests, and integrated resource-limit-to-upgrade
+coverage. Alembic head is `20261203_0065`. Operational databases were not
+migrated.
+
+| Check | Result |
+| --- | --- |
+| Complete backend regression | `654 passed, 4 skipped, 0 failed` from `658` collected tests on disposable `atlas_test`. |
+| Stage 3.2 billing scenarios | `8 passed`. |
+| Parallel quota tests | `6 passed` in `test_billing_concurrency.py` using independent sessions and a two-thread barrier. |
+| Platform and lifecycle tests | `test_platform_stage33.py` and `test_workspace_lifecycle.py` passed. |
+| Migration regression | `2 passed`; repository head `20261203_0065`. Operational `atlas` remained at `20261126_0055`. |
+| Ruff / formatting / mypy | Ruff passed; `342 files already formatted`; mypy passed across `242` source files. |
+| Canonical frontend | Unit `6 passed`; lint, typecheck, and production build passed. |
+| Canonical Playwright | `25 passed, 0 failed`. The prior 20-test baseline remained; five Stage 3.3 journeys were added. E2E billing stayed `ATLAS_BILLING_PROVIDER=sandbox`. |
+| Isolated production proof | Pass. `prove_stack.py` owned `atlas-prod-stack-proof`, Caddy/API/web healthy after restart, unpublished private services, empty smoke issues, `live_projects_unchanged=true`, proof volumes removed. |
+| Isolated portfolio proof | Pass after applying the same isolated-subnet Compose overlay used for production. Harbor restore succeeded. Host default-bridge address pools remain exhausted; unrelated networks were not deleted. `titan-kafka-exporter-1` continues its pre-existing restart loop. |
+| Dependency/security | Canonical npm audit `0 vulnerabilities`; pip-audit `No known vulnerabilities found`. |
+
+Screenshots of disposable Stage 3.3 surfaces are stored under `docs/evidence/stage-3-3/` and do not replace earlier portfolio media.
+
+### Stage 3.3 acceptance verdict
+
+Stage 3 is **accepted within the bounded private sandbox qualification
+scope**. Commercial billing remains sandbox-qualified. Public deployment,
+live providers, and Stage 4 Industry Solutions were not started.
+
+Separate Stage 3 verdicts:
+
+1. Self-service registration — accepted in disposable/e2e environments; operational default remains disabled.
+2. Identity verification — accepted (hashed expiring tokens, sandbox mail).
+3. Account recovery — accepted (generic responses, hashed reset tokens).
+4. Workspace provisioning — accepted (atomic Free sandbox subscription).
+5. Onboarding — accepted.
+6. Membership lifecycle — accepted (invite, accept, revoke, seats on acceptance).
+7. Multi-workspace isolation — accepted for membership-scoped API authorization.
+8. Subscription lifecycle — accepted in sandbox.
+9. Entitlement enforcement — accepted.
+10. Usage accounting — accepted (UTC calendar-month allowances; sandbox billing periods are 30/365 days).
+11. Parallel quota integrity — accepted for the six barrier-coordinated cases.
+12. Customer administration — accepted.
+13. Platform administration — accepted for explicitly provisioned operators.
+14. Workspace lifecycle — accepted (`active`/`suspended`; deletion unsupported).
+15. Administrative audit — accepted (`audit_events` and `platform_admin_events`).
+16. Integrated customer journey — accepted as a combination of API and browser proofs.
+17. Browser acceptance — accepted (`25 passed`).
+18. Isolated deployment — accepted for disposable production and portfolio proofs.
+19. Commercial billing readiness — **sandbox-qualified only**. Real Stripe charges remain unauthorized.

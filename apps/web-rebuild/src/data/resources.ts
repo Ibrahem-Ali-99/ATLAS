@@ -967,11 +967,89 @@ export function loadTeam() {
 }
 
 export function loadInvitations() {
-  return apiFetch<{ id: string; email: string; role: string; accepted_at: string | null }[]>(orgPath("/invitations"));
+  return apiFetch<{ id: string; email: string; role: string; accepted_at: string | null; revoked_at: string | null }[]>(orgPath("/invitations"));
 }
 
 export function inviteMember(email: string) {
   return apiFetch<{ id: string; email: string; token: string }>(orgPath("/invitations"), { method: "POST", body: JSON.stringify({ email }) });
+}
+
+export function revokeInvitation(id: string) {
+  return apiFetch(orgPath(`/invitations/${id}/revoke`), { method: "POST" });
+}
+
+export function loadWorkspaceAdministration() {
+  return apiFetch<{
+    lifecycle_status: string;
+    suspension_reason: string | null;
+    subscription: { plan_code: string; entitled_plan_code: string; scheduled_plan_code: string | null; cancels_at_period_end: boolean };
+    usage: Record<string, number>;
+    restrictions: string[];
+    integrations: { type: string; provider: string; status: string }[];
+    audit: { id: string; action: string; created_at: string }[];
+    permanent_deletion_supported: boolean;
+  }>(orgPath("/administration"));
+}
+
+export type PlatformOverview = {
+  registered_accounts: number;
+  verified_accounts: number;
+  organization_count: number;
+  active_organizations: number;
+  suspended_organizations: number;
+  membership_count: number;
+  subscription_distribution: Record<string, number>;
+  entitled_plan_distribution: Record<string, number>;
+  active_workflow_definitions: number;
+  recent_workflow_runs: number;
+  failed_workflow_runs: number;
+  pending_approvals: number;
+  metered_ai_requests: number;
+  sandbox_recurring_value_note: string;
+};
+
+export type PlatformOrganization = {
+  id: string;
+  name: string;
+  slug: string;
+  created_at: string;
+  lifecycle_status: string;
+  plan_code: string;
+  entitled_plan_code: string;
+  seats: number;
+  usage: Record<string, number>;
+  last_admin_activity_at: string | null;
+  suspension_reason?: string | null;
+  restrictions?: string[];
+  diagnostics?: string[];
+};
+
+export function loadPlatformOverview() {
+  return apiFetch<PlatformOverview>("/api/v1/platform/overview");
+}
+
+export function loadPlatformOrganizations(query = "") {
+  return apiFetch<{ items: PlatformOrganization[]; total: number }>(`/api/v1/platform/organizations?q=${encodeURIComponent(query)}&limit=20&offset=0`);
+}
+
+export function loadPlatformOrganization(id: string) {
+  return apiFetch<PlatformOrganization>(`/api/v1/platform/organizations/${id}`);
+}
+
+export function loadPlatformHealth() {
+  return apiFetch<{ components: { name: string; state: string; detail: string }[] }>("/api/v1/platform/health");
+}
+
+export function loadPlatformEvents() {
+  return apiFetch<{ id: string; action: string; reason: string; organization_id: string | null; created_at: string; outcome: string }[]>("/api/v1/platform/events");
+}
+
+export function suspendPlatformOrganization(id: string, reason: string) {
+  return apiFetch<PlatformOrganization>(`/api/v1/platform/organizations/${id}/suspend`, { method: "POST", body: JSON.stringify({ reason }) });
+}
+
+export function restorePlatformOrganization(id: string, reason: string) {
+  return apiFetch<PlatformOrganization>(`/api/v1/platform/organizations/${id}/restore`, { method: "POST", body: JSON.stringify({ reason }) });
 }
 
 export function createFollowUp(title: string, description: string) {

@@ -96,6 +96,8 @@ def test_migrations_upgrade_downgrade_and_reupgrade() -> None:
         "operation_traces",
         "evaluation_runs",
         "ingestion_jobs",
+        "platform_operators",
+        "platform_admin_events",
     } <= tables
     with engine.connect() as connection:
         vector_installed = connection.execute(
