@@ -53,7 +53,9 @@ class OrganizationCreateRequest(BaseModel):
             "business_performance",
         ]
     ] = Field(min_length=1, max_length=6)
-    industry_pack_id: Literal["general-business", "professional-services"] = "general-business"
+    industry_pack_id: Literal[
+        "general-business", "professional-services", "real-estate", "digital-agency"
+    ] = "general-business"
 
 
 class UserOut(BaseModel):

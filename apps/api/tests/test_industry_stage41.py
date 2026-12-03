@@ -22,7 +22,12 @@ def test_catalog_lists_versioned_packs(client: TestClient, db: Session) -> None:
     response = client.get("/api/v1/industry/catalog")
     assert response.status_code == 200
     ids = {item["id"] for item in response.json()["items"]}
-    assert ids == {"general-business", "professional-services"}
+    assert ids == {
+        "general-business",
+        "professional-services",
+        "real-estate",
+        "digital-agency",
+    }
     assert all(item["version"] == "1.0" for item in response.json()["items"])
     assert "general-business" in PACKS
 
@@ -136,7 +141,7 @@ def test_custom_fields_validate_and_stay_tenant_scoped(client: TestClient, db: S
 def test_unknown_pack_and_version_are_rejected(client: TestClient, db: Session) -> None:
     user = make_user(db, "badpack@example.com")
     login(client, user.email, PASSWORD)
-    missing = client.get("/api/v1/industry/packs/real-estate")
+    missing = client.get("/api/v1/industry/packs/manufacturing")
     assert missing.status_code == 404
     session = login(client, user.email, PASSWORD)
     created = client.post(

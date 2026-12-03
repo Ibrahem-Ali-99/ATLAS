@@ -1166,7 +1166,7 @@ export type NewOrganizationRequest = {
   default_currency: string;
   business_description?: string;
   goals: string[];
-  industry_pack_id?: "general-business" | "professional-services";
+  industry_pack_id?: "general-business" | "professional-services" | "real-estate" | "digital-agency";
 };
 
 export type IndustryPack = {

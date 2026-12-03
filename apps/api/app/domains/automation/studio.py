@@ -691,6 +691,53 @@ def starter_templates() -> list[RegistryTemplate]:
                 ],
             ),
         ),
+        RegistryTemplate(
+            id="viewing-coordination-task",
+            name="Viewing coordination task",
+            description=(
+                "Create an internal viewing-coordination task after a lead is qualified. "
+                "This is not a calendar booking."
+            ),
+            business_category="Real estate operations",
+            intended_outcome=(
+                "Qualified buyer or tenant inquiries receive an internal viewing-coordination task."
+            ),
+            required_node_types=["lead_state_change", "create_task"],
+            required_business_data=["lead_id"],
+            required_user_configuration=["task_title", "priority"],
+            required_permissions=["lead.read", "task.write"],
+            approval_requirements=["Only an internal task is created; no appointment is booked."],
+            supported_trigger="lead_state_change",
+            limitations=[
+                "The resulting task is not a confirmed ATLAS appointment or a live calendar event."
+            ],
+            graph=GraphDefinition(
+                nodes=[
+                    GraphNode(
+                        id="trigger",
+                        type="lead_state_change",
+                        label="Lead qualified",
+                        config={"to_state": "qualified"},
+                        ui={"x": 80, "y": 140},
+                    ),
+                    GraphNode(
+                        id="task",
+                        type="create_task",
+                        label="Create viewing coordination task",
+                        config={
+                            "title": "Coordinate property viewing (internal task)",
+                            "priority": "normal",
+                        },
+                        ui={"x": 380, "y": 140},
+                    ),
+                    GraphNode(id="end", type="end", label="End", ui={"x": 700, "y": 140}),
+                ],
+                edges=[
+                    GraphEdge(id="e-trigger-task", source="trigger", target="task"),
+                    GraphEdge(id="e-task-end", source="task", target="end"),
+                ],
+            ),
+        ),
     ]
 
 
@@ -703,6 +750,7 @@ _TEMPLATE_CONFIGURATION_FIELDS: dict[str, set[str]] = {
     "scheduled-pipeline-review": {"interval_seconds", "task_title", "priority"},
     "qualified-lead-follow-up": {"task_title", "priority"},
     "client-onboarding-checklist": {"task_title", "priority", "approval_note"},
+    "viewing-coordination-task": {"task_title", "priority"},
 }
 
 

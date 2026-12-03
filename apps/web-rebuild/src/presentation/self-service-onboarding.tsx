@@ -44,7 +44,7 @@ export function SelfServiceOnboarding({
   });
   const [currency, setCurrency] = useState("USD");
   const [selectedGoals, setSelectedGoals] = useState<string[]>([]);
-  const [packId, setPackId] = useState<"general-business" | "professional-services">("general-business");
+  const [packId, setPackId] = useState("general-business");
   const [packs, setPacks] = useState<IndustryPack[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -88,7 +88,7 @@ export function SelfServiceOnboarding({
         default_currency: currency,
         business_description: description.trim() || undefined,
         goals: selectedGoals,
-        industry_pack_id: packId,
+        industry_pack_id: packId as NewOrganizationRequest["industry_pack_id"],
       }, crypto.randomUUID());
       onComplete(await getSession());
     } catch (reason) {
@@ -117,7 +117,7 @@ export function SelfServiceOnboarding({
             <label className="field"><span>Industry</span><input value={industry} onChange={(event) => setIndustry(event.target.value)} placeholder="Professional services" /></label>
             <label className="field"><span>Team size</span><select value={teamSize} onChange={(event) => setTeamSize(event.target.value as NewOrganizationRequest["team_size_range"])}>{teamSizes.map((size) => <option key={size} value={size}>{size} people</option>)}</select></label>
             <label className="field"><span>What does your business do? <small>Optional</small></span><textarea value={description} onChange={(event) => setDescription(event.target.value)} placeholder="A short description helps ATLAS tailor workspace context." /></label>
-            <fieldset className="goal-field"><legend>Industry configuration</legend><div className="pack-grid">{(packs.length ? packs : [{ id: "general-business" as const, name: "General Business", description: "Default ATLAS workspace configuration." }, { id: "professional-services" as const, name: "Professional Services", description: "Inquiry through proposal and engagement configuration." }]).map((pack) => <label className={`pack-option ${packId === pack.id ? "active" : ""}`} key={pack.id}><input type="radio" name="industry-pack" value={pack.id} checked={packId === pack.id} onChange={() => setPackId(pack.id === "professional-services" ? "professional-services" : "general-business")} /><span><strong>{pack.name}</strong><small>{pack.description}</small></span></label>)}</div></fieldset>
+            <fieldset className="goal-field"><legend>Industry configuration</legend><div className="pack-grid">{(packs.length ? packs : [{ id: "general-business", name: "General Business", description: "Default ATLAS workspace configuration." }]).map((pack) => <label className={`pack-option ${packId === pack.id ? "active" : ""}`} key={pack.id}><input type="radio" name="industry-pack" value={pack.id} checked={packId === pack.id} onChange={() => setPackId(pack.id)} /><span><strong>{pack.name}</strong><small>{pack.description}</small></span></label>)}</div></fieldset>
             <Button variant="primary" disabled={!canContinue}>Continue <ArrowRight size={14} /></Button>
           </form>
         )}

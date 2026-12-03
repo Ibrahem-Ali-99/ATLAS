@@ -5,10 +5,7 @@ Ordinary self-service onboarding does not receive these records.
 
 from __future__ import annotations
 
-import hashlib
-import uuid
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -18,15 +15,13 @@ from app.domains.automation.models import WorkflowTask
 from app.domains.billing.service import ensure_plans, get_subscription
 from app.domains.crm import service as crm
 from app.domains.crm.models import Company, Lead, LeadStatus, Opportunity
+from app.domains.demo.knowledge_seed import ingest_demo_documents
 from app.domains.identity.models import MembershipRole
 from app.domains.identity.service import upsert_membership, upsert_organization, upsert_user
 from app.domains.industry.service import apply_pack, save_field_values
 from app.domains.intelligence import service as intelligence
-from app.domains.knowledge.models import Chunk, Document, DocumentStatus
-from app.domains.knowledge.vectors import store_chunk_embedding
 from app.domains.onboarding.models import OrganizationSetup
 from app.domains.provenance.origin import Origin
-from app.integrations.doubles import hash_embedding
 
 SLUG = "meridian-advisory"
 OWNER_EMAIL = "owner@meridian.example"
@@ -147,7 +142,7 @@ def seed_professional_services_workspace(db: Session, *, password: str) -> Organ
         },
     )
     if db.scalar(select(Lead.id).where(Lead.organization_id == organization.id)) is not None:
-        _knowledge(db, organization.id, owner.id)
+        ingest_demo_documents(db, organization.id, owner.id, DOCUMENTS)
         db.commit()
         return setup
     contact = crm.create_contact(
@@ -279,48 +274,8 @@ def seed_professional_services_workspace(db: Session, *, password: str) -> Organ
             priority="normal",
         )
     )
-    _knowledge(db, organization.id, owner.id)
+    ingest_demo_documents(db, organization.id, owner.id, DOCUMENTS)
     db.flush()
     intelligence.run_detection(db, organization.id, trigger="manual")
     db.commit()
     return setup
-
-
-def _knowledge(db: Session, organization_id: uuid.UUID, uploaded_by: uuid.UUID) -> None:
-    settings = get_settings()
-    root = Path(settings.upload_storage_dir).expanduser().resolve()
-    existing = {
-        row.title
-        for row in db.scalars(select(Document).where(Document.organization_id == organization_id))
-    }
-    for title, filename, body in DOCUMENTS:
-        if title in existing:
-            continue
-        payload = body.encode()
-        document = Document(
-            organization_id=organization_id,
-            uploaded_by=uploaded_by,
-            title=title,
-            filename=filename,
-            media_type="text/plain",
-            byte_size=len(payload),
-            storage_path="",
-            status=DocumentStatus.ready,
-            origin=Origin.demo,
-            content_sha256=hashlib.sha256(payload).hexdigest(),
-        )
-        db.add(document)
-        db.flush()
-        path = (root / str(organization_id) / str(document.id)).resolve()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(payload)
-        document.storage_path = str(path)
-        chunk = Chunk(
-            organization_id=organization_id,
-            document_id=document.id,
-            chunk_index=0,
-            page_number=1,
-            content=body,
-        )
-        store_chunk_embedding(chunk, hash_embedding(body, settings.embedding_dimensions), settings)
-        db.add(chunk)

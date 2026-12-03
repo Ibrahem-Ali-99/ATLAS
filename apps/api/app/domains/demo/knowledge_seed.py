@@ -1,0 +1,61 @@
+"""Shared fictional knowledge ingestion for optional industry fixtures."""
+
+from __future__ import annotations
+
+import hashlib
+import uuid
+from pathlib import Path
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.core.config import get_settings
+from app.domains.knowledge.models import Chunk, Document, DocumentStatus
+from app.domains.knowledge.vectors import store_chunk_embedding
+from app.domains.provenance.origin import Origin
+from app.integrations.doubles import hash_embedding
+
+
+def ingest_demo_documents(
+    db: Session,
+    organization_id: uuid.UUID,
+    uploaded_by: uuid.UUID,
+    documents: list[tuple[str, str, str]],
+) -> None:
+    settings = get_settings()
+    root = Path(settings.upload_storage_dir).expanduser().resolve()
+    existing = {
+        row.title
+        for row in db.scalars(select(Document).where(Document.organization_id == organization_id))
+    }
+    for title, filename, body in documents:
+        if title in existing:
+            continue
+        payload = body.encode()
+        document = Document(
+            organization_id=organization_id,
+            uploaded_by=uploaded_by,
+            title=title,
+            filename=filename,
+            media_type="text/plain",
+            byte_size=len(payload),
+            storage_path="",
+            status=DocumentStatus.ready,
+            origin=Origin.demo,
+            content_sha256=hashlib.sha256(payload).hexdigest(),
+        )
+        db.add(document)
+        db.flush()
+        path = (root / str(organization_id) / str(document.id)).resolve()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(payload)
+        document.storage_path = str(path)
+        chunk = Chunk(
+            organization_id=organization_id,
+            document_id=document.id,
+            chunk_index=0,
+            page_number=1,
+            content=body,
+        )
+        store_chunk_embedding(chunk, hash_embedding(body, settings.embedding_dimensions), settings)
+        db.add(chunk)

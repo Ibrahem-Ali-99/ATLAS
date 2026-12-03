@@ -1204,5 +1204,32 @@ procedure, and standalone reproduction. Screenshots live under
 | Local pack preview/apply | n=12 p50 `21.5 ms`, apply `26.4 ms` |
 
 Stage 4.1 is accepted within the reusable industry-configuration and
-Professional Services pack scope. Real Estate and Digital Agency work is not
-started.
+Professional Services pack scope.
+
+## ATLAS 2.0 Stage 4.2 qualification
+
+Implementation continues from Stage 4.1 commit
+`7eed07a4dfd9793886ffcb5a474887d208886ab4` on `feature/atlas-2-industry-solutions`.
+
+Stage 4.2 adds Real Estate and Digital Agency through the existing pack
+registry. General Business and Professional Services remain compatible. No
+schema migration was required. Incompatible pack switching is not supported.
+
+See `docs/atlas-2-industry-solutions.md` for pipelines, fields, templates,
+metrics, isolation, and reproduction. New screenshots live under
+`docs/evidence/stage-4-2/` and do not replace earlier portfolio media.
+
+| Gate | Result |
+| --- | --- |
+| Backend regression | `684 passed, 4 skipped` |
+| Ruff / format / mypy | Passed (`255` mypy source files) |
+| Evaluation contracts | `10 passed` (`PYTHONPATH=.`) |
+| Canonical frontend unit tests | `6 passed` |
+| Lint / typecheck / production build | Passed |
+| Canonical Playwright | `28 passed` (26-test baseline retained plus Real Estate and Digital Agency journeys) |
+| Migration | Head remains `20261203_0066`; disposable e2e upgrade through that revision |
+| Local pack preview/apply | n=12 p50 `16.2 ms` p95 `18.0 ms`; pack apply `27.4 ms` |
+| npm audit | `0` high+ vulnerabilities on `apps/web-rebuild` |
+| Isolated Docker production/portfolio proofs | Not repeated; no schema change in Stage 4.2 |
+
+Stage 4 is closed. No additional industry-development phase is planned.

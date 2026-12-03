@@ -180,9 +180,11 @@ Industry packs are versioned Pydantic documents in
 tenant-scoped CRM field definitions, and detector-setting overlays. Pack
 application does not instantiate or activate Automation Studio workflows.
 Existing customized pipelines conflict rather than being replaced. Custom
-field values are JSON with a closed set of field types. The catalog currently
-ships `general-business` 1.0 and `professional-services` 1.0. Additional
-packs can be added to the same registry without a second application.
+field values are JSON with a closed set of field types. Dashboard metrics use a
+closed `calculation_type` registry. The catalog ships `general-business`,
+`professional-services`, `real-estate`, and `digital-agency` at version 1.0.
+Incompatible pack switching is not supported. Additional packs can be added to
+the same registry without a second application.
 
 ```mermaid
 flowchart TD

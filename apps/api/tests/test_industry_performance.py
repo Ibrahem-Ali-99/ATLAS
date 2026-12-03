@@ -25,6 +25,8 @@ def test_pack_preview_apply_and_dashboard_are_locally_measurable(db: Session) ->
     apply_pack(db, organization.id, "general-business", user.id)
     apply_ms = (time.perf_counter() - apply_started) * 1000
     assert get_pack("professional-services").id == "professional-services"
+    assert get_pack("real-estate").id == "real-estate"
+    assert get_pack("digital-agency").id == "digital-agency"
     assert p50 < 5_000
     assert p95 < 8_000
     assert apply_ms < 8_000

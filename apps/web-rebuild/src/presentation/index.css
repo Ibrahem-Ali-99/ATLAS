@@ -1163,7 +1163,7 @@ input[type="checkbox"]:focus-visible { box-shadow: 0 0 0 3px var(--focus-ring), 
 .checkbox-field { display: flex; align-items: flex-start; gap: 8px; color: var(--muted-foreground); font-size: 10.5px; line-height: 1.45; }
 .checkbox-field input { flex: 0 0 auto; width: 14px; height: 14px; margin-top: 1px; accent-color: var(--primary); }
 .onboarding-card { width: min(640px, 100%); }
-.pack-grid { display: grid; gap: 8px; }
+.pack-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .pack-option { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface-subtle); cursor: pointer; }
 .pack-option.active { border-color: var(--primary-border); background: var(--primary-surface); }
 .pack-option strong, .pack-option small { display: block; }

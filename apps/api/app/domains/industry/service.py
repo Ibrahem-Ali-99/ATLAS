@@ -11,7 +11,7 @@ from app.core.errors import AppError
 from app.domains.audit.service import record_event
 from app.domains.automation.models import WorkflowTask
 from app.domains.crm.models import Inquiry, Lead, LeadStatus, Opportunity, PipelineStage
-from app.domains.industry.catalog import IndustryPack, get_pack
+from app.domains.industry.catalog import IndustryPack, MetricSpec, get_pack
 from app.domains.industry.fields import validate_field_value
 from app.domains.industry.models import (
     CrmFieldDefinition,
@@ -143,101 +143,12 @@ def workspace_industry(db: Session, organization_id: uuid.UUID) -> dict[str, Any
 def dashboard_metrics(db: Session, organization_id: uuid.UUID) -> dict[str, Any]:
     current = db.get(OrganizationIndustryState, organization_id)
     pack = get_pack(current.pack_id) if current is not None else get_pack("general-business")
-    open_inquiries = int(
-        db.scalar(
-            select(func.count())
-            .select_from(Inquiry)
-            .where(Inquiry.organization_id == organization_id)
-        )
-        or 0
-    )
-    qualified_leads = int(
-        db.scalar(
-            select(func.count())
-            .select_from(Lead)
-            .where(
-                Lead.organization_id == organization_id,
-                Lead.archived_at.is_(None),
-                Lead.status == LeadStatus.qualified,
-            )
-        )
-        or 0
-    )
-    leads_total = int(
-        db.scalar(
-            select(func.count())
-            .select_from(Lead)
-            .where(Lead.organization_id == organization_id, Lead.archived_at.is_(None))
-        )
-        or 0
-    )
-    leads_with_opportunity = int(
-        db.scalar(
-            select(func.count(func.distinct(Opportunity.lead_id))).where(
-                Opportunity.organization_id == organization_id,
-                Opportunity.lead_id.is_not(None),
-                Opportunity.archived_at.is_(None),
-            )
-        )
-        or 0
-    )
-    conversion = None if leads_total == 0 else round(leads_with_opportunity / leads_total, 4)
-    consultations = _stage_count(db, organization_id, "discovery_consultation")
-    proposals = _stage_count(db, organization_id, "proposal_sent")
-    won = _stage_count(db, organization_id, "won")
-    pipeline_value = [
-        {"currency": currency, "amount": float(amount or 0)}
-        for currency, amount in db.execute(
-            select(Opportunity.currency, func.coalesce(func.sum(Opportunity.value), 0))
-            .where(
-                Opportunity.organization_id == organization_id,
-                Opportunity.archived_at.is_(None),
-                Opportunity.stage.notin_(("won", "lost")),
-                Opportunity.value.is_not(None),
-            )
-            .group_by(Opportunity.currency)
-        ).all()
-    ]
-    overdue_tasks = int(
-        db.scalar(
-            select(func.count())
-            .select_from(WorkflowTask)
-            .where(
-                WorkflowTask.organization_id == organization_id,
-                WorkflowTask.status != "completed",
-                WorkflowTask.due_at.is_not(None),
-                WorkflowTask.due_at < datetime.now(UTC),
-            )
-        )
-        or 0
-    )
-    onboarding_tasks = int(
-        db.scalar(
-            select(func.count())
-            .select_from(WorkflowTask)
-            .where(
-                WorkflowTask.organization_id == organization_id,
-                WorkflowTask.status != "completed",
-                WorkflowTask.title.ilike("%onboarding%"),
-            )
-        )
-        or 0
-    )
-    values = {
-        "open_inquiries": open_inquiries,
-        "qualified_leads": qualified_leads,
-        "consultations_scheduled": consultations,
-        "proposals_awaiting_response": proposals,
-        "open_pipeline_value": pipeline_value,
-        "won_opportunities": won,
-        "overdue_follow_up_tasks": overdue_tasks,
-        "active_onboarding_tasks": onboarding_tasks,
-        "lead_to_opportunity_conversion": conversion,
-    }
     return {
         "pack_id": pack.id,
         "definitions": [item.model_dump() for item in pack.dashboard_metrics],
-        "values": {item.key: values.get(item.key) for item in pack.dashboard_metrics},
+        "values": {
+            item.key: _metric_value(db, organization_id, item) for item in pack.dashboard_metrics
+        },
         "note": "Pipeline amounts are not revenue.",
     }
 
@@ -281,9 +192,11 @@ def save_field_values(
     unknown = set(values) - set(definitions)
     if unknown:
         raise AppError(422, "unknown_custom_field", "One or more field keys are not defined")
-    for key, raw in values.items():
+    validated = {key: validate_field_value(definitions[key], raw) for key, raw in values.items()}
+    merged = {**field_values(db, organization_id, entity_type, entity_id), **validated}
+    _assert_budget_bounds(merged)
+    for key, stored in validated.items():
         definition = definitions[key]
-        stored = validate_field_value(definition, raw)
         row = db.scalar(
             select(CrmFieldValue).where(
                 CrmFieldValue.definition_id == definition.id,
@@ -434,6 +347,111 @@ def _record_event(
             conflicts=conflicts,
         )
     )
+
+
+def _metric_value(db: Session, organization_id: uuid.UUID, spec: MetricSpec) -> Any:
+    calculation = spec.calculation_type
+    if calculation == "inquiry_count":
+        return int(
+            db.scalar(
+                select(func.count())
+                .select_from(Inquiry)
+                .where(Inquiry.organization_id == organization_id)
+            )
+            or 0
+        )
+    if calculation == "qualified_lead_count":
+        return int(
+            db.scalar(
+                select(func.count())
+                .select_from(Lead)
+                .where(
+                    Lead.organization_id == organization_id,
+                    Lead.archived_at.is_(None),
+                    Lead.status == LeadStatus.qualified,
+                )
+            )
+            or 0
+        )
+    if calculation == "open_stage_count":
+        return _stage_count(db, organization_id, spec.stage_key or "")
+    if calculation == "won_count":
+        return _stage_count(db, organization_id, "won")
+    if calculation == "open_pipeline_value":
+        return [
+            {"currency": currency, "amount": float(amount or 0)}
+            for currency, amount in db.execute(
+                select(Opportunity.currency, func.coalesce(func.sum(Opportunity.value), 0))
+                .where(
+                    Opportunity.organization_id == organization_id,
+                    Opportunity.archived_at.is_(None),
+                    Opportunity.stage.notin_(("won", "lost")),
+                    Opportunity.value.is_not(None),
+                )
+                .group_by(Opportunity.currency)
+            ).all()
+        ]
+    if calculation == "overdue_task_count":
+        return int(
+            db.scalar(
+                select(func.count())
+                .select_from(WorkflowTask)
+                .where(
+                    WorkflowTask.organization_id == organization_id,
+                    WorkflowTask.status != "completed",
+                    WorkflowTask.due_at.is_not(None),
+                    WorkflowTask.due_at < datetime.now(UTC),
+                )
+            )
+            or 0
+        )
+    if calculation == "onboarding_task_count":
+        return int(
+            db.scalar(
+                select(func.count())
+                .select_from(WorkflowTask)
+                .where(
+                    WorkflowTask.organization_id == organization_id,
+                    WorkflowTask.status != "completed",
+                    WorkflowTask.title.ilike("%onboarding%"),
+                )
+            )
+            or 0
+        )
+    if calculation == "lead_opportunity_conversion":
+        leads_total = int(
+            db.scalar(
+                select(func.count())
+                .select_from(Lead)
+                .where(Lead.organization_id == organization_id, Lead.archived_at.is_(None))
+            )
+            or 0
+        )
+        if leads_total == 0:
+            return None
+        leads_with_opportunity = int(
+            db.scalar(
+                select(func.count(func.distinct(Opportunity.lead_id))).where(
+                    Opportunity.organization_id == organization_id,
+                    Opportunity.lead_id.is_not(None),
+                    Opportunity.archived_at.is_(None),
+                )
+            )
+            or 0
+        )
+        return round(leads_with_opportunity / leads_total, 4)
+    return None
+
+
+def _assert_budget_bounds(values: dict[str, Any]) -> None:
+    low = values.get("budget_min")
+    high = values.get("budget_max")
+    if isinstance(low, int | float) and isinstance(high, int | float) and low > high:
+        raise AppError(
+            422,
+            "invalid_field_value",
+            "Budget lower bound cannot exceed the upper bound",
+        )
 
 
 def _stage_count(db: Session, organization_id: uuid.UUID, stage: str) -> int:

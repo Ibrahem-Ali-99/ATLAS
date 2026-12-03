@@ -19,7 +19,7 @@ export function SettingsWorkspace({ onToast, onSessionExpired }: { onToast: (mes
   const [administration, setAdministration] = useState<Awaited<ReturnType<typeof loadWorkspaceAdministration>> | null>(null);
   const [industryState, setIndustryState] = useState<WorkspaceIndustry | null>(null);
   const [catalog, setCatalog] = useState<IndustryPack[]>([]);
-  const [selectedPack, setSelectedPack] = useState("professional-services");
+  const [selectedPack, setSelectedPack] = useState("general-business");
   const [preview, setPreview] = useState<{ conflicts: { message: string }[]; idempotent: boolean } | null>(null);
   const [issuedToken, setIssuedToken] = useState("");
   const [currentPassword, setCurrentPassword] = useState("");
@@ -40,7 +40,10 @@ export function SettingsWorkspace({ onToast, onSessionExpired }: { onToast: (mes
     refresh().catch((error: unknown) => onToast(failureMessage(error)));
     loadOnboarding().then((state) => { setOrganizationName(state.organization.name); setTimezone(state.setup.timezone); setIndustry(state.setup.industry || ""); setDescription(state.setup.business_description || ""); setLocale(state.setup.locale || "en-US"); setCurrency(state.setup.default_currency || "USD"); }).catch(() => undefined);
     loadWorkspaceAdministration().then(setAdministration).catch(() => undefined);
-    loadWorkspaceIndustry().then(setIndustryState).catch(() => undefined);
+    loadWorkspaceIndustry().then((state) => {
+      setIndustryState(state);
+      if (state.state?.pack_id) setSelectedPack(state.state.pack_id);
+    }).catch(() => undefined);
     listIndustryCatalog().then((payload) => setCatalog(payload.items)).catch(() => undefined);
   }, [onToast, refresh]);
   const invite = () => {

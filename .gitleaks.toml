@@ -26,5 +26,8 @@ regexes = [
   '''Correct-Horse-Stage33''',
   '''Correct-Horse-Stage41''',
   '''Correct-Horse-Meridian''',
+  '''Correct-Horse-Oakline''',
+  '''Correct-Horse-Pixelwright''',
+  '''Correct-Horse-Stage42''',
   '''postgresql\+psycopg://atlas:atlas@''',
 ]

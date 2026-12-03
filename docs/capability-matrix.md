@@ -73,10 +73,10 @@ external operations remain outside the acceptance boundary.
 
 | Capability | Status | Boundary |
 | --- | --- | --- |
-| Governed template library | Available | Eight executable families with explicit setup, permissions, approvals, and limitations |
+| Governed template library | Available | Nine executable families with explicit setup, permissions, approvals, and limitations, including viewing coordination |
 | Template configuration | Available | Allowlisted fields only; credential-shaped configuration rejected |
 | Execution debugging | Available | Immutable pinned graph, persisted step input/output/error, attempts, and approval references |
 | Run history filters | Available | Tenant-scoped server-side state and trigger filters with bounded polling |
 | External actions and provider inference | Not available | Internal tasks/drafts only; no paid/public inference or live delivery |
 | Stage 3.3 work | Implemented in sandbox qualification | Workspace administration, invitation revoke, workspace suspend/restore, restricted platform operators, parallel quota tests, and integrated resource-limit-to-upgrade coverage. Commercial billing remains sandbox-only. |
-| Industry configuration | Implemented for Stage 4.1 | Versioned packs, preview/apply lifecycle, tenant-scoped typed CRM fields, and Professional Services pipeline/templates/metrics. Real Estate and Digital Agency packs are not implemented. |
+| Industry configuration | Implemented for Stage 4 | Versioned packs, preview/apply lifecycle, tenant-scoped typed CRM fields, bounded dashboard calculations, and four built-in packs: General Business, Professional Services, Real Estate, and Digital Agency. |
