@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Building2, HeartPulse, Search, Shield } from "lucide-react";
 import {
   failureMessage,
@@ -22,13 +22,16 @@ export function PlatformWorkspace({ onToast }: { onToast: (message: string) => v
   const [events, setEvents] = useState<{ id: string; action: string; reason: string; created_at: string }[]>([]);
   const [health, setHealth] = useState<{ name: string; state: string; detail: string }[]>([]);
   const [reason, setReason] = useState("Support review for disposable workspace");
+  const directoryGeneration = useRef(0);
   const refresh = useCallback(() => {
+    const generation = ++directoryGeneration.current;
     return Promise.all([
       loadPlatformOverview(),
       loadPlatformOrganizations(query),
       loadPlatformEvents(),
       loadPlatformHealth(),
     ]).then(([nextOverview, directory, nextEvents, nextHealth]) => {
+      if (generation !== directoryGeneration.current) return;
       setOverview(nextOverview);
       setItems(directory.items);
       setEvents(nextEvents);
@@ -36,21 +39,27 @@ export function PlatformWorkspace({ onToast }: { onToast: (message: string) => v
     });
   }, [query]);
   useEffect(() => {
+    const generation = ++directoryGeneration.current;
     let cancelled = false;
-    Promise.all([
-      loadPlatformOverview(),
-      loadPlatformOrganizations(query),
-      loadPlatformEvents(),
-      loadPlatformHealth(),
-    ]).then(([nextOverview, directory, nextEvents, nextHealth]) => {
-      if (cancelled) return;
-      setOverview(nextOverview);
-      setItems(directory.items);
-      setEvents(nextEvents);
-      setHealth(nextHealth.components);
-    }).catch((error: unknown) => {
-      if (!cancelled) onToast(failureMessage(error));
-    });
+    // Overview accounting reads every workspace. Apply the directory as soon as
+    // its own response arrives so a slow overview cannot hide the current search.
+    loadPlatformOrganizations(query)
+      .then((directory) => {
+        if (!cancelled && generation === directoryGeneration.current) setItems(directory.items);
+      })
+      .catch((error: unknown) => {
+        if (!cancelled && generation === directoryGeneration.current) onToast(failureMessage(error));
+      });
+    Promise.all([loadPlatformOverview(), loadPlatformEvents(), loadPlatformHealth()])
+      .then(([nextOverview, nextEvents, nextHealth]) => {
+        if (cancelled || generation !== directoryGeneration.current) return;
+        setOverview(nextOverview);
+        setEvents(nextEvents);
+        setHealth(nextHealth.components);
+      })
+      .catch((error: unknown) => {
+        if (!cancelled && generation === directoryGeneration.current) onToast(failureMessage(error));
+      });
     return () => { cancelled = true; };
   }, [onToast, query]);
   const open = (id: string) => {
