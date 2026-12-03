@@ -30,11 +30,11 @@ _prime_review_env()
 from sqlalchemy import func, select  # noqa: E402
 
 from app.core.config import get_settings  # noqa: E402
-from app.core.database import SessionLocal
-from app.domains.identity.models import Membership, MembershipRole, Organization, User
-from app.domains.integrations.models import IntegrationConfig, IntegrationType
-from app.domains.knowledge.models import Chunk
-from app.domains.knowledge.reindex import ReindexRequest, progress, run_batch, start
+from app.core.database import SessionLocal  # noqa: E402
+from app.domains.identity.models import Membership, MembershipRole, Organization, User  # noqa: E402
+from app.domains.integrations.models import IntegrationConfig, IntegrationType  # noqa: E402
+from app.domains.knowledge.models import Chunk  # noqa: E402
+from app.domains.knowledge.reindex import ReindexRequest, progress, run_batch, start  # noqa: E402
 
 
 def main() -> int:
