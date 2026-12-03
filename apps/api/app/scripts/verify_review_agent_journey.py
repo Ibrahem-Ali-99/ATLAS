@@ -14,7 +14,7 @@ PASSWORD = "Review-Owner-Atlas-2"
 ORG_SLUG = "atlas-demo"
 
 
-def _session() -> tuple[httpx.Client, str, str]:
+def _session() -> tuple[httpx.Client, str, dict[str, str]]:
     client = httpx.Client(base_url=API, timeout=120.0, follow_redirects=True)
     login = client.post("/api/v1/auth/login", json={"email": EMAIL, "password": PASSWORD})
     login.raise_for_status()
