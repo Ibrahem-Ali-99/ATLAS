@@ -30,12 +30,12 @@ async function latestMailToken(page: Page, email: string, marker: string): Promi
 
 async function provisionFreeWorkspace(page: Page): Promise<string> {
   const email = `stage33-${Date.now()}@example.com`;
-  const credential = "Correct-Horse-Stage33";
+  const password = "Correct-Horse-Stage33";
   await page.goto("/register");
   await page.getByLabel("Full name").fill("Stage 3.3 Owner");
   await page.getByLabel("Email address").fill(email);
-  await page.getByLabel("Password", { exact: true }).fill(credential);
-  await page.getByLabel("Confirm password").fill(credential);
+  await page.getByLabel("Password", { exact: true }).fill(password);
+  await page.getByLabel("Confirm password").fill(password);
   await page.getByLabel(/I acknowledge/).check();
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page.getByRole("heading", { name: "Check your inbox" })).toBeVisible();
@@ -44,7 +44,7 @@ async function provisionFreeWorkspace(page: Page): Promise<string> {
   await expect(page.getByRole("heading", { name: "Email verified" })).toBeVisible();
   await page.getByRole("link", { name: "Continue to sign in" }).click();
   await page.getByLabel("Email address").fill(email);
-  await page.getByLabel("Password").fill(credential);
+  await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Set up your workspace" })).toBeVisible();
   await page.getByLabel("Company or workspace name").fill("Stage 3.3 Quota Workspace");
