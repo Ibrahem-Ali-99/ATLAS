@@ -658,14 +658,12 @@ def _conversational_turn(
     intent: Intent,
     chat: ChatClient | None,
 ) -> PreparedTurn:
-    if intent is Intent.greeting:
-        lowered = content.strip().lower()
-        if "how are you" in lowered:
-            text = "I'm doing well, thank you. What would you like to work on in this workspace?"
-        else:
-            text = GREETING_ANSWER
+    if intent is Intent.greeting and "how are you" in content.strip().lower():
+        text = "I'm doing well, thank you. What would you like to work on in this workspace?"
         return _stored_reply(db, conversation, text, _phases())
     if not _can_attempt_model(chat):
+        if intent is Intent.greeting:
+            return _stored_reply(db, conversation, GREETING_ANSWER, _phases())
         text = MODEL_CHAT_UNAVAILABLE
         return _stored_reply(db, conversation, text, _phases())
     execution = executions.begin_execution(
