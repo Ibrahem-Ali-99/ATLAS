@@ -510,6 +510,19 @@ def _knowledge(ctx: ToolContext, args: KnowledgeArgs) -> ToolOutcome:
         )
         if item.confidence >= 0.5
     ]
+    if not documents:
+        documents = [
+            item
+            for item in searcher(
+                ctx.db,
+                ctx.organization_id,
+                args.query,
+                ctx.embedder,
+                limit=5,
+                pipeline=cast(Literal["hybrid_full"], "hybrid_full"),
+            )
+            if item.confidence >= 0.35
+        ]
     payload = {
         "passages": [
             {"title": item.document_title, "excerpt": _safe_excerpt(item.content, 400)}

@@ -107,7 +107,7 @@ def main() -> int:
         )
         .json()
         .get("items", [])
-        if row.get("status") == "completed"
+        if row.get("inquiry_id")
     }
     results: list[dict] = []
     started = 0

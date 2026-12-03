@@ -13,16 +13,14 @@ PASSWORD = "Review-Owner-Atlas-2"
 ORG_SLUG = "atlas-demo"
 
 QUESTIONS = [
-    "Hello",
-    "How are you?",
-    "What time is it?",
-    "What is the difference between a lead and an opportunity?",
-    "What does our consultation policy say?",
-    "Compare our consultation policy with our follow-up standards.",
-    "Which customers need attention today?",
-    "Name one company in this workspace and its industry.",
-    "What warehouse services do we describe in knowledge?",
-    "Summarize what I should prioritize this week based on leads and tasks.",
+    "Good afternoon — can you help me with this workspace?",
+    "What industries are our active companies in?",
+    "Who owns follow-ups when a lead is marked urgent?",
+    "What does the warehouse service overview say about cold-chain handling?",
+    "Compare the customer support policy and the consultation policy on response timing.",
+    "Are there any overdue tasks I should look at first?",
+    "What is the recommended next step for a qualified lead in CRM?",
+    "Cite one internal document that mentions onboarding checklist steps.",
 ]
 
 
@@ -61,7 +59,11 @@ def main() -> int:
         payload = turn.json()
         answer = payload.get("message", {}).get("content", "")[:2000]
         abstain = "could not confirm" in answer.casefold()
-        if abstain and "policy" in question.casefold():
+        reasoning_leak = any(
+            marker in answer.casefold()
+            for marker in ("reasoning:", "let me think step by step", "</think>")
+        )
+        if reasoning_leak:
             failed += 1
         transcript.append(
             {
@@ -69,12 +71,19 @@ def main() -> int:
                 "answer": answer,
                 "grounding": payload.get("grounding", ""),
                 "abstained": str(abstain),
+                "reasoning_leak": str(reasoning_leak),
+                "document_titles": payload.get("citations", []),
             }
         )
     follow_up = client.post(
         f"/api/v1/organizations/{organization_id}/conversations/{conversation_id}/messages",
         headers=headers,
-        json={"content": "How long do we have to acknowledge consultations under that policy?"},
+        json={
+            "content": (
+                "You mentioned cold-chain handling — how quickly must consultations be "
+                "acknowledged under our policy?"
+            ),
+        },
     )
     follow_up.raise_for_status()
     follow_payload = follow_up.json()

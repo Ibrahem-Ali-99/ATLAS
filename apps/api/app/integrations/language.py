@@ -301,10 +301,6 @@ class OpenAICompatibleChatClient:
                 delta_raw = choice.get("delta")
                 delta = delta_raw if isinstance(delta_raw, dict) else {}
                 text = delta.get("content")
-                if not isinstance(text, str) or not text:
-                    reasoning = delta.get("reasoning")
-                    if isinstance(reasoning, str):
-                        text = reasoning
                 if isinstance(text, str) and text:
                     yield text
 

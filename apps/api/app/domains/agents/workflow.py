@@ -18,6 +18,7 @@ from app.domains.approvals.service import create_approval, execute_decisions, li
 from app.domains.crm import service as crm
 from app.domains.knowledge.attribution import attribute_answer
 from app.integrations.business_mcp import BusinessTools, TransientToolError
+from app.integrations.calendar import calendar_adapter
 from app.integrations.language import ChatClient
 
 CLASSIFY_SYSTEM = (
@@ -236,8 +237,7 @@ def propose(state: AgentState) -> dict[str, Any]:
     position = max((item.position for item in existing), default=-1) + 1
     lead_status = "qualified" if state.get("qualification") == "qualified" else "unqualified"
     lead_action, lead_payload = _lead_proposal(state, lead_status)
-    appointment_start = _appointment_start(ctx.run_id)
-    proposals = [
+    proposals: list[tuple[ActionType, dict[str, Any]]] = [
         (lead_action, lead_payload),
         (
             ActionType.prepare_customer_response,
@@ -251,17 +251,25 @@ def propose(state: AgentState) -> dict[str, Any]:
                 "body": state["draft_response"],
             },
         ),
-        (
-            ActionType.request_appointment,
-            {
-                "attach_to": "run_lead",
-                "lead_id": state.get("existing_lead_id"),
-                "body": f"Appointment requested: {state['summary']}"[:4000],
-                "starts_at": appointment_start.isoformat(),
-                "ends_at": (appointment_start + timedelta(minutes=30)).isoformat(),
-            },
-        ),
     ]
+    slot = _next_open_appointment(ctx.db, ctx.organization_id)
+    if slot is not None:
+        starts_at, ends_at = slot
+        proposals.append(
+            (
+                ActionType.request_appointment,
+                {
+                    "attach_to": "run_lead",
+                    "lead_id": state.get("existing_lead_id"),
+                    "body": (
+                        f"Appointment requested: {state['summary']}\n"
+                        f"Proposed time: {starts_at.isoformat()} to {ends_at.isoformat()}"
+                    )[:4000],
+                    "starts_at": starts_at.isoformat(),
+                    "ends_at": ends_at.isoformat(),
+                },
+            )
+        )
     created = list(existing)
     for action, payload in proposals:
         if action in present:
@@ -325,7 +333,17 @@ def execute(_state: AgentState) -> dict[str, Any]:
         {"executed": executed, "rejected": rejected, "failed": failed},
     )
     if failed:
-        raise AppError(409, "agent_action_failed", "An approved action could not be completed")
+        rows = list_for_run(ctx.db, ctx.organization_id, ctx.run_id)
+        failed_rows = [row for row in rows if row.status == ApprovalStatus.failed]
+        only_appointment = (
+            failed == 1
+            and len(failed_rows) == 1
+            and failed_rows[0].action_type == ActionType.request_appointment
+            and executed >= 1
+        )
+        if not only_appointment:
+            raise AppError(409, "agent_action_failed", "An approved action could not be completed")
+        outcome = f"{outcome}; appointment requires a new proposed time"
     return {"outcome": outcome}
 
 
@@ -419,10 +437,26 @@ def _lead_proposal(state: AgentState, lead_status: str) -> tuple[ActionType, dic
     }
 
 
-def _appointment_start(run_id: uuid.UUID) -> datetime:
-    offset = int.from_bytes(run_id.bytes[:2], "big") % (12 * 60)
-    start = datetime.now(UTC) + timedelta(days=1, minutes=offset)
-    return start.replace(second=0, microsecond=0)
+def _next_open_appointment(
+    db: Session, organization_id: uuid.UUID, *, duration_minutes: int = 30
+) -> tuple[datetime, datetime] | None:
+    """First open workspace slot in business hours; visible in the approval payload."""
+
+    calendar = calendar_adapter()
+    cursor = (datetime.now(UTC) + timedelta(days=1)).replace(
+        hour=9, minute=0, second=0, microsecond=0
+    )
+    deadline = cursor + timedelta(days=14)
+    while cursor < deadline:
+        if cursor.hour >= 18:
+            next_day = cursor + timedelta(days=1)
+            cursor = next_day.replace(hour=9, minute=0, second=0, microsecond=0)
+            continue
+        ends_at = cursor + timedelta(minutes=duration_minutes)
+        if calendar.available(db, organization_id, cursor, ends_at):
+            return cursor, ends_at
+        cursor += timedelta(minutes=30)
+    return None
 
 
 def _supporting_hits(state: AgentState, hits: list[dict[str, Any]]) -> list[dict[str, Any]]:

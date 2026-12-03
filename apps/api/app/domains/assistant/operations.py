@@ -294,6 +294,8 @@ def needs_stored_excerpt(question: str) -> bool:
 
 def relates_written_person(question: str) -> bool:
     text = question.casefold()
+    if re.search(r"\b(compare|comparison|versus|vs\.?)\b", text):
+        return False
     written = re.search(r"\b(document|documents|note|notes|file|passage|policy|procedure)\b", text)
     person = re.search(r"\b(contact|contacts|crm|customer)\b", text)
     return bool(written and person)

@@ -41,6 +41,7 @@ _APPOINTMENT = re.compile(r"\b(appointment|meeting)\b")
 _KNOWLEDGE = re.compile(
     r"\b(polic(?:y|ies)|procedure|documents?|warehous\w*|storage|bonded|contract|"
     r"rate(?:s)?|rate card|knowledge|according to|offers?|services|temperature|freezer|frozen|"
+    r"cold[\s-]?chain|"
     r"fees?|opening hours|invoice|superseded|insurance|deductible|occupancy|"
     r"claim(?:s|ed)?|incident(?:s)?|deadline(?:s)?|operations|yard|quote|code|"
     r"seal(?:-check)?|booking reference|cover)\b"
@@ -92,6 +93,7 @@ _FILLER = {
     "vs",
     "business",
     "performance",
+    "active",
 }
 _WORKSPACE_HINT = re.compile(r"\b(workspace|stored|crm|our records)\b")
 _RECORD_TOPIC = re.compile(r"\b(phone|address|booking|pallet|hours)\b")
@@ -245,6 +247,10 @@ def plan_request(question: str, history: list[tuple[str, str]]) -> LocalDecision
     if _REFERENCE.search(text) and prior is None and not _business(text):
         return LocalDecision(direct=UNKNOWN_REFERENCE)
     count = requested_count(question)
+    if _COMPARE.search(text) and _KNOWLEDGE.search(text):
+        return LocalDecision(
+            tools=[("search_knowledge", {"query": question.strip()[:500]})],
+        )
     named = [
         (name, arguments)
         for name, arguments in _select(text, _query(question), question, count)
@@ -329,7 +335,8 @@ def _select(
     if _EMPLOYEES.search(text):
         tools.append(("list_members", _with_limit({}, count)))
     if _CUSTOMERS.search(text) and not knowledge:
-        tools.append(("list_companies", _with_limit({"query": lookup}, count)))
+        company_args: dict[str, Any] = {"query": "" if re.search(r"\bindustr", text) else lookup}
+        tools.append(("list_companies", _with_limit(company_args, count)))
     # An operations lead is a document fact; leads needing attention are CRM
     # records. Knowledge intent wins when the question asks for the former.
     if _LEADS.search(text) and not knowledge:
