@@ -783,7 +783,10 @@ def instantiate_template(
         elif node.type == "assign_owner" and "owner_id" in values:
             node.config["owner_id"] = values["owner_id"]
         elif node.type == "scheduled" and "interval_seconds" in values:
-            node.config["interval_seconds"] = values["interval_seconds"]
+            interval = values["interval_seconds"]
+            node.config["interval_seconds"] = (
+                int(interval) if not isinstance(interval, bool) else interval
+            )
     return graph
 
 

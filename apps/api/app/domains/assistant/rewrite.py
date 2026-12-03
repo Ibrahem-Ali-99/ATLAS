@@ -35,6 +35,12 @@ _STOP = {
 
 def rewrite_question(question: str, history: list[tuple[str, str]], titles: list[str]) -> str:
     text = " ".join(question.split())
+    text = re.sub(
+        r"^you mentioned[^?—\-]*(?:—|-)\s*",
+        "",
+        text,
+        flags=re.IGNORECASE,
+    ).strip() or text
     if len(text) < 2:
         return text
     prior = [turn.strip() for role, turn in history if role == "user" and turn.strip()]
@@ -52,7 +58,11 @@ def rewrite_question(question: str, history: list[tuple[str, str]], titles: list
             if len(carried) == 8:
                 break
     title_terms: list[str] = []
+    question_terms = _terms(text)
     for title in titles[:2]:
+        title_words = {word for word in _TOKEN.findall(title.lower()) if len(word) >= 4}
+        if question_terms and not (title_words & question_terms):
+            continue
         for word in _TOKEN.findall(title.lower()):
             if len(word) < 5 or word in current or word in title_terms or word in _STOP:
                 continue

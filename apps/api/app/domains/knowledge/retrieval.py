@@ -165,7 +165,19 @@ def search_chunks(
         fused.values(), key=lambda item: _hybrid_rank(item, query_terms), reverse=True
     )
     if pipeline == "answerable":
-        evidence = _answerable(query, fused, query_terms, limit)
+        pool = fused
+        title_filtered = _filter_by_title(list(fused.values()), query_terms)
+        if title_filtered and len({item.title for item in title_filtered}) == 1:
+            kept_ids = {item.chunk.id for item in title_filtered}
+            pool = {key: value for key, value in fused.items() if key in kept_ids}
+        evidence = _answerable(query, pool, query_terms, limit)
+        if not evidence:
+            evidence = _select_evidence(
+                fused,
+                cast(PipelineName, "hybrid_full"),
+                query_terms,
+                settings.rag_vector_only_max_distance,
+            )[:limit]
     else:
         evidence = _select_evidence(
             fused, pipeline, query_terms, settings.rag_vector_only_max_distance
@@ -234,6 +246,11 @@ def decompose_query(query_text: str) -> list[str]:
         if len(parts) == 2 and field_hint.search(parts[0]) and field_hint.search(parts[1]):
             fragments = parts
     cleaned = [fragment.strip(" ,;?") for fragment in fragments if len(fragment.strip()) >= 3]
+    cleaned = [
+        re.sub(r"^compare\s+", "", fragment, flags=re.IGNORECASE).strip(" ,;?")
+        for fragment in cleaned
+    ]
+    cleaned = [fragment for fragment in cleaned if len(fragment) >= 3]
     if len(cleaned) <= 1 or len(cleaned) > 4:
         return [query]
     if not any(len(_content_terms(fragment)) >= 2 for fragment in cleaned):

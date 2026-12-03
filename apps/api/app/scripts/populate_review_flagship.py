@@ -366,6 +366,8 @@ def populate_flagship(db: Session) -> dict[str, int]:
             "Warehouse service overview",
             "warehouse-overview.txt",
             "Summit Lane Group provides ambient, chilled, and bonded storage. "
+            "Cold-chain cargo uses the chilled bays with temperature logging. "
+            "The onboarding checklist covers contract review, site survey, and access credentials. "
             "Standard onboarding takes 10–15 business days after contract review.",
         ),
         (

@@ -39,7 +39,8 @@ _PROVIDERS = re.compile(
 _DRAFT = re.compile(r"\b(draft|write)\b.{0,48}\b(message|email|reply|follow-up|follow up)\b")
 _APPOINTMENT = re.compile(r"\b(appointment|meeting)\b")
 _KNOWLEDGE = re.compile(
-    r"\b(polic(?:y|ies)|procedure|documents?|warehous\w*|storage|bonded|contract|"
+    r"\b(polic(?:y|ies)|procedure|documents?|cite|onboarding|checklist|acknowledg\w*|"
+    r"warehous\w*|storage|bonded|contract|"
     r"rate(?:s)?|rate card|knowledge|according to|offers?|services|temperature|freezer|frozen|"
     r"cold[\s-]?chain|"
     r"fees?|opening hours|invoice|superseded|insurance|deductible|occupancy|"

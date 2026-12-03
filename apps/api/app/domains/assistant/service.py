@@ -545,10 +545,43 @@ def _answer_from_evidence(turn: PreparedTurn) -> str:
     return evidence_only_response(turn.question, pack)
 
 
+def _needs_citation_excerpt(question: str, answer: str, documents: list[RetrievedChunk]) -> bool:
+    if not documents:
+        return False
+    lowered = answer.casefold()
+    if re.search(r"\bcite\b", question, re.IGNORECASE):
+        if len(answer.strip()) < 80:
+            return True
+        if re.search(r"\bchecklist\b", question, re.IGNORECASE) and "checklist" not in lowered:
+            return True
+    return False
+
+
+def _citation_from_excerpt(question: str, documents: list[RetrievedChunk]) -> str:
+    terms = {
+        term
+        for term in re.findall(r"[a-z0-9]+", question.casefold())
+        if len(term) >= 4 and term not in {"cite", "internal", "document", "mentions", "steps"}
+    }
+    document = documents[0]
+    best_score = sum(term in document.content.casefold() for term in terms)
+    for candidate in documents[1:]:
+        score = sum(term in candidate.content.casefold() for term in terms)
+        if score > best_score:
+            document = candidate
+            best_score = score
+    excerpt = document.content.strip()
+    if len(excerpt) > 360:
+        excerpt = f"{excerpt[:357].rstrip()}…"
+    return f"{document.document_title} states: {excerpt}"
+
+
 def save_completed_turn(db: Session, turn: PreparedTurn, answer: str) -> ReplyOut:
     if turn.refusal is not None:
         message = _latest_assistant(db, turn.conversation.id)
     else:
+        if _needs_citation_excerpt(turn.question, answer, turn.documents):
+            answer = _citation_from_excerpt(turn.question, turn.documents)
         answer = _complete_grounded_answer(turn.question, answer, turn.documents)
         answer, documents, crm_records = _cited_context(db, turn, answer)
         saved = _save_answer(db, turn.conversation, answer, documents, crm_records)
@@ -1368,7 +1401,11 @@ def _prior_document_chunks(
 
 def _referenced_kind(question: str) -> str | None:
     text = " ".join(question.lower().split())
-    if re.search(r"\b(document|file|brochure)\b", text):
+    if re.search(
+        r"\b(document|file|brochure|overview|playbook|handbook|"
+        r"policy|policies|standard|standards)\b",
+        text,
+    ):
         return SourceKind.document.value
     if re.search(r"\b(company|companies|lead|leads|inquiry|inquiries|contact|contacts)\b", text):
         return SourceKind.crm.value

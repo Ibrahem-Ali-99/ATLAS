@@ -56,7 +56,8 @@ _CLOCK = re.compile(
 )
 _REFERENCE = re.compile(
     r"\b(that|this|the) (company|document|file|brochure|lead|inquiry|record)\b|"
-    r"\b(document|company|lead|file) you mentioned\b|\btell me more\b"
+    r"\b(document|company|lead|file) you mentioned\b|"
+    r"\byou mentioned\b|\btell me more\b"
 )
 _PRONOUN = re.compile(r"\b(it|that|this|those|them)\b")
 _FACT = re.compile(

@@ -28,10 +28,26 @@ await page.getByRole("button", { name: "New from template" }).click();
 await page.getByLabel("Search templates").fill("scheduled");
 await page.getByRole("button", { name: /Scheduled pipeline review/ }).click();
 await page.getByRole("button", { name: "Create workflow" }).click();
+await page.getByRole("heading", { level: 2, name: "Node registry" }).waitFor({ timeout: 60_000 });
 await page.getByRole("button", { name: "Publish" }).click();
-await page.getByText("Immutable version published", { exact: false }).first().waitFor({ timeout: 30_000 });
-await page.getByRole("button", { name: "Activate", exact: true }).click();
-await page.getByText("Workflow activated", { exact: false }).first().waitFor({ timeout: 30_000 });
+await page
+  .getByText("Immutable version published", { exact: false })
+  .first()
+  .waitFor({ timeout: 30_000 });
+const activate = page.getByRole("button", { name: "Activate", exact: true });
+await activate.waitFor({ state: "visible", timeout: 30_000 });
+let enabled = false;
+for (let attempt = 0; attempt < 30; attempt += 1) {
+  enabled = await activate.isEnabled();
+  if (enabled) break;
+  await page.waitForTimeout(1_000);
+}
+if (!enabled) {
+  throw new Error("Activate remained disabled after publish");
+}
+await activate.click();
+const statusBadge = page.locator(".studio-toolbar-status").getByText(/^active$/i);
+await statusBadge.waitFor({ timeout: 60_000 });
 await page.getByRole("button", { name: "Run now" }).click();
 await page.getByText("succeeded", { exact: true }).last().waitFor({ timeout: 90_000 });
 
