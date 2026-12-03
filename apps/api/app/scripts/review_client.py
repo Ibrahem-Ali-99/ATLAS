@@ -65,9 +65,7 @@ def open_review_session(
 ) -> tuple[httpx.Client, str, dict[str, str]]:
     load_review_env()
     email, password = review_owner_credentials()
-    client = httpx.Client(
-        base_url=review_api_base(), timeout=timeout, follow_redirects=True
-    )
+    client = httpx.Client(base_url=review_api_base(), timeout=timeout, follow_redirects=True)
     login = client.post("/api/v1/auth/login", json={"email": email, "password": password})
     login.raise_for_status()
     csrf = login.json()["csrf_token"]

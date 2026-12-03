@@ -125,7 +125,7 @@ def main() -> int:
     )
     conv.raise_for_status()
     conversation_id = conv.json()["id"]
-    transcript: list[dict[str, str | list[str]]] = []
+    transcript: list[dict[str, object]] = []
     total_failures = 0
     for spec in QUESTIONS:
         turn = client.post(

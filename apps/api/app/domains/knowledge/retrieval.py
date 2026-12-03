@@ -174,7 +174,7 @@ def search_chunks(
         if not evidence:
             evidence = _select_evidence(
                 fused,
-                cast(PipelineName, "hybrid_full"),
+                "hybrid_full",
                 query_terms,
                 settings.rag_vector_only_max_distance,
             )[:limit]

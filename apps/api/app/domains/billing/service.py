@@ -385,15 +385,24 @@ def enforce_workflow_definition_limit(db: Session, organization_id: uuid.UUID) -
     plan_code = entitlement_plan_code(subscription)
     plan = plan_for(db, plan_code)
     entitlements = plan.entitlements if isinstance(plan.entitlements, dict) else {}
-    limit = entitlements.get("active_workflows")
-    if limit is None or int(limit) < 1:
-        limit = PLAN_DEFINITIONS.get(plan_code, PLAN_DEFINITIONS["free"])["active_workflows"]
+    raw_limit = entitlements.get("active_workflows")
+    if isinstance(raw_limit, int) and not isinstance(raw_limit, bool):
+        allowed = raw_limit
+    elif isinstance(raw_limit, float):
+        allowed = int(raw_limit)
+    elif isinstance(raw_limit, str) and raw_limit.strip().isdigit():
+        allowed = int(raw_limit.strip())
+    else:
+        allowed = 0
+    if allowed < 1:
+        plan_default = PLAN_DEFINITIONS.get(plan_code, PLAN_DEFINITIONS["free"])["active_workflows"]
+        allowed = plan_default if isinstance(plan_default, int) else 2
     current = usage(db, organization_id).get("active_workflows", 0)
-    if current + 1 > int(limit):
+    if current + 1 > allowed:
         raise AppError(
             402,
             "entitlement_limit_reached",
-            f"Your plan allows {int(limit)} active workflows; {current} are active. "
+            f"Your plan allows {allowed} active workflows; {current} are active. "
             "Deactivate another workflow or upgrade the subscription before activating this one.",
         )
 

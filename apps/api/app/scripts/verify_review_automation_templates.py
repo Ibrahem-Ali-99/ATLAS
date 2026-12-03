@@ -16,13 +16,13 @@ def main() -> int:
     client, organization_id, headers = open_review_session(timeout=180.0)
     db = SessionLocal()
     try:
-        for row in db.scalars(
+        for active_workflow in db.scalars(
             select(AutomationStudioWorkflow).where(
                 AutomationStudioWorkflow.organization_id == organization_id,
                 AutomationStudioWorkflow.status == "active",
             )
         ).all():
-            row.status = "disabled"
+            active_workflow.status = "disabled"
         db.commit()
     finally:
         db.close()
@@ -102,7 +102,11 @@ def main() -> int:
     manual_only_fail = {"inquiry-review", "lead-approval", "overdue-opportunity-follow-up"}
     failed = []
     for row in results:
-        if row.get("publish_status", 0) >= 400 or row.get("activate_status", 0) >= 400:
+        publish_status = row.get("publish_status")
+        activate_status = row.get("activate_status")
+        publish_code = publish_status if isinstance(publish_status, int) else 0
+        activate_code = activate_status if isinstance(activate_status, int) else 0
+        if publish_code >= 400 or activate_code >= 400:
             failed.append(row)
             continue
         template_id = str(row.get("template"))

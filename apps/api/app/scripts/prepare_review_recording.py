@@ -55,16 +55,16 @@ def main() -> int:
             )
             .order_by(AutomationStudioWorkflow.updated_at.desc())
         ).all()
-        for workflow in active:
-            workflow.status = "disabled"
+        for studio_workflow in active:
+            studio_workflow.status = "disabled"
         legacy = db.scalars(
             select(WorkflowDefinition).where(
                 WorkflowDefinition.organization_id == organization.id,
                 WorkflowDefinition.active.is_(True),
             )
         ).all()
-        for workflow in legacy:
-            workflow.active = False
+        for legacy_workflow in legacy:
+            legacy_workflow.active = False
         db.flush()
         used = db.scalar(
             select(func.coalesce(func.sum(UsageLedgerEntry.quantity), 0)).where(
