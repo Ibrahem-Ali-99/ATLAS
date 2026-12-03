@@ -103,7 +103,7 @@ export function PlatformWorkspace({ onToast }: { onToast: (message: string) => v
         </div>
         <div className="member-list">
           {items.map((item) => (
-            <button key={item.id} className="member-row" onClick={() => open(item.id)}>
+            <button key={item.id} className="member-row" aria-label={`${item.name} workspace`} onClick={() => open(item.id)}>
               <span><strong>{item.name}</strong><small>{item.slug} · {item.plan_code} · {item.lifecycle_status}</small></span>
               <Badge tone={item.lifecycle_status === "suspended" ? "amber" : "green"}>{item.lifecycle_status}</Badge>
             </button>
