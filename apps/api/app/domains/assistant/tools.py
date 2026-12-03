@@ -511,6 +511,7 @@ def _knowledge(ctx: ToolContext, args: KnowledgeArgs) -> ToolOutcome:
         if item.confidence >= 0.5
     ]
     if not documents:
+        fallback_pipeline: Literal["hybrid_full"] = "hybrid_full"
         documents = [
             item
             for item in searcher(
@@ -519,7 +520,7 @@ def _knowledge(ctx: ToolContext, args: KnowledgeArgs) -> ToolOutcome:
                 args.query,
                 ctx.embedder,
                 limit=5,
-                pipeline=cast(Literal["hybrid_full"], "hybrid_full"),
+                pipeline=fallback_pipeline,
             )
             if item.confidence >= 0.35
         ]

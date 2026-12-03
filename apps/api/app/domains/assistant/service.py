@@ -783,12 +783,13 @@ def _grounded_turn(
             pipeline=cast(Literal["answerable"], PRODUCTION_PIPELINE),
         )
         if not documents:
+            fallback_pipeline: Literal["hybrid_full"] = "hybrid_full"
             documents = search_chunks_multi(
                 db,
                 organization_id,
                 query,
                 embedder,
-                pipeline=cast(Literal["hybrid_full"], "hybrid_full"),
+                pipeline=fallback_pipeline,
             )
         if not documents and _referenced_kind(content) == SourceKind.document.value:
             documents = _prior_document_chunks(db, organization_id, conversation.id)
