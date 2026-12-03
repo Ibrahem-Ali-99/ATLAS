@@ -1,13 +1,14 @@
 # ATLAS 2.0 release candidate
 
 Release identifier: `atlas-2.0.0-rc.1`  
-Branch: `feature/atlas-2-release`  
+Branch: `main` (qualified on `feature/atlas-2-release` before consolidation)  
+Git tag: `v2.0.0-rc.1` on the consolidated main commit when published  
 Canonical frontend: `apps/web-rebuild`  
 Migration head: `20261203_0066`  
 Operational database: left at `20261126_0055`  
 Legacy client: `apps/web`, retained, CI job non-blocking
 
-This identifier is a documentation label for owner review. It is not a Git tag, GitHub release, public deployment, or commercial launch.
+This identifier labels the qualified release candidate. It is not a public commercial deployment or an authorization for live billing or public inference.
 
 ## What this candidate includes
 
@@ -43,7 +44,7 @@ Playwright uses disposable ports 3012 and 8012 and a database named `atlas_e2e_`
 ```powershell
 git clone https://github.com/Ibrahem-Ali-99/ATLAS.git
 Set-Location ATLAS
-git checkout feature/atlas-2-release
+git checkout main
 Copy-Item .env.example .env
 # Replace ATLAS_SECRET_KEY with a random string of at least 32 characters.
 uv sync --directory apps\api --frozen
@@ -108,7 +109,7 @@ npm run typecheck --prefix apps\web-rebuild
 npm run e2e --prefix apps\web-rebuild
 ```
 
-`verify-release.ps1` refuses a dirty tree and any branch other than `feature/atlas-2-release` or the preserved `feature/atlas-product-readiness` branch. It does not stop the developer servers on ports 3000 and 8000.
+`verify-release.ps1` refuses a dirty tree and any branch other than `main`, `feature/atlas-2-release`, or the preserved `feature/atlas-product-readiness` branch. It does not stop the developer servers on ports 3000 and 8000.
 
 Isolated deployment and recovery commands, only against their own project names:
 

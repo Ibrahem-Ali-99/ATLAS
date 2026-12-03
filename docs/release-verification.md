@@ -1,6 +1,6 @@
 # Release verification
 
-The automated command is `.\scripts\verify-release.ps1`. Run it from the repository root on `feature/atlas-2-release` (or the preserved `feature/atlas-product-readiness` branch) only after `git status --porcelain` is empty. It refuses a dirty tree, uses disposable databases, writes the production builds to `.next-release-check`, and does not restart the API on port 8000 or the web app on port 3000. It does not send a message, create a charge, or create a tag.
+The automated command is `.\scripts\verify-release.ps1`. Run it from the repository root on `main` (or the preserved `feature/atlas-2-release` / `feature/atlas-product-readiness` branches) only after `git status --porcelain` is empty. It refuses a dirty tree, uses disposable databases, writes the production builds to `.next-release-check`, and does not restart the API on port 8000 or the web app on port 3000. It does not send a message, create a charge, or create a tag.
 
 The steps below are what that command runs. The counts in [release-checklist.md](release-checklist.md) were accepted on a dirty working tree and are not a substitute for this command.
 
@@ -15,7 +15,7 @@ git check-ignore -v .env apps/web/.env.local infrastructure/staging/.env var
 git ls-files -- "*.env" ".env" ".env.*" "**/.env" "**/.env.local"
 ```
 
-The branch must be `feature/atlas-2-release` or the preserved `feature/atlas-product-readiness` branch. `.env`, either frontend's local env, the staging env, and `var/` must be ignored. `git ls-files` may list `.env.example`. It must not list a filled env file, a database, or an upload.
+The branch must be `main`, `feature/atlas-2-release`, or the preserved `feature/atlas-product-readiness` branch. `.env`, either frontend's local env, the staging env, and `var/` must be ignored. `git ls-files` may list `.env.example`. It must not list a filled env file, a database, or an upload.
 
 ## 2. Check dependency locks
 

@@ -2,7 +2,7 @@
 
 ## ATLAS 2.0 release candidate
 
-Status for `atlas-2.0.0-rc.1` on `feature/atlas-2-release`. A control in the
+Status for `atlas-2.0.0-rc.1` on `main`. A control in the
 interface is not proof of an unrestricted production capability. Commercial
 billing is sandbox-qualified. Unrestricted model intelligence remains unmet.
 

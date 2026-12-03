@@ -8,7 +8,7 @@ It contains no credentials. Use fictional data and keep external effects off.
 ```powershell
 git clone <repository-url> ATLAS
 Set-Location ATLAS
-git checkout feature/atlas-2-release
+git checkout main
 Copy-Item .env.example .env
 ```
 
@@ -47,9 +47,9 @@ uv run --project apps/api --frozen alembic current
 ```
 
 The current code head is `20261203_0066`; the operational database used during
-qualification remains at `20261126_0055`. `verify-release.ps1` accepts
-`feature/atlas-2-release` and the preserved `feature/atlas-product-readiness`
-branch, uses disposable
+qualification remains at `20261126_0055`. `verify-release.ps1` accepts `main`,
+`feature/atlas-2-release`, and the preserved `feature/atlas-product-readiness`
+branch. It uses disposable
 databases and the canonical `apps/web-rebuild` checks. The retained `apps/web`
 package is checked by its non-blocking CI job and is not the deployment client.
 

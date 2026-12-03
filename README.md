@@ -6,9 +6,13 @@ A workspace can receive an inquiry, file it against a company and lead, and ask 
 
 The implementation is one FastAPI process and the canonical Next.js client in `apps/web-rebuild`, with PostgreSQL and pgvector. `apps/web` remains a retained legacy client and is not the deployed product. Live model calls, live email, live billing, and external workflow delivery stay off until an operator configures them. Deterministic provider output is a qualification stand-in, not live model performance.
 
-Release identifier: `atlas-2.0.0-rc.1` on `feature/atlas-2-release`. This is a local release candidate, not a public deployment or a GitHub release.
+Release identifier: `atlas-2.0.0-rc.1` (Git tag `v2.0.0-rc.1` on `main` when published). This is a release candidate, not a public commercial deployment.
 
 [Release candidate](docs/atlas-2-release.md) · [Historical candidate record](docs/release-candidate.md) · [Release handoff](docs/release-handoff.md) · [Capability matrix](docs/capability-matrix.md) · [Architecture](docs/architecture.md) · [Deployment](docs/deployment.md) · [Provider activation](docs/provider-activation.md)
+
+## Product overview
+
+Qualified interface captures for the current release are under `docs/evidence/stage-6/`. They show the workspace overview, CRM pipeline, grounded Assistant responses, Intelligence Center, Automation Studio, approvals, industry configuration, and sandbox billing on fictional data.
 
 ## Operating modes
 

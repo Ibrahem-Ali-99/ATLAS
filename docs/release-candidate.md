@@ -1,7 +1,7 @@
 # ATLAS release candidate
 
 The current candidate is [ATLAS 2.0 release candidate](atlas-2-release.md):
-`atlas-2.0.0-rc.1` on `feature/atlas-2-release`, migration head
+`atlas-2.0.0-rc.1` on `main`, migration head
 `20261203_0066`. The record below is the historical 29 November 2026 candidate.
 It is preserved as evidence. It is not the current head, template count, or
 qualification result.
