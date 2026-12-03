@@ -2,9 +2,34 @@
 
 from __future__ import annotations
 
-from sqlalchemy import func, select
+import os
+import sys
+from pathlib import Path
 
-from app.core.config import get_settings
+_REPO_ROOT = Path(__file__).resolve().parents[4]
+_ENV_FILE = _REPO_ROOT / "var" / "review" / "review.env"
+
+
+def _prime_review_env() -> None:
+    if not _ENV_FILE.is_file():
+        return
+    for line in _ENV_FILE.read_text(encoding="utf-8").splitlines():
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#") or "=" not in stripped:
+            continue
+        key, value = line.split("=", 1)
+        key = key.strip()
+        value = value.strip().strip('"').strip("'")
+        if key == "ATLAS_SECRET_KEY" and "review-env-use-generated" in value.lower():
+            continue
+        os.environ[key] = value
+
+
+_prime_review_env()
+
+from sqlalchemy import func, select  # noqa: E402
+
+from app.core.config import get_settings  # noqa: E402
 from app.core.database import SessionLocal
 from app.domains.identity.models import Membership, MembershipRole, Organization, User
 from app.domains.integrations.models import IntegrationConfig, IntegrationType
@@ -72,4 +97,8 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    try:
+        raise SystemExit(main())
+    except Exception as exc:
+        print(str(exc), file=sys.stderr)
+        raise SystemExit(1) from exc

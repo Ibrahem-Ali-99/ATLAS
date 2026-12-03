@@ -3,29 +3,12 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
 
-import httpx
-
-API = "http://127.0.0.1:8020"
-EMAIL = "owner.review@atlas-review.example"
-PASSWORD = "Review-Owner-Atlas-2"
-ORG_SLUG = "atlas-demo"
+from app.scripts.review_client import _REPO_ROOT, open_review_session
 
 
 def main() -> int:
-    client = httpx.Client(base_url=API, timeout=60.0, follow_redirects=True)
-    login = client.post("/api/v1/auth/login", json={"email": EMAIL, "password": PASSWORD})
-    login.raise_for_status()
-    csrf = login.json()["csrf_token"]
-    me = client.get("/api/v1/auth/me", headers={"X-CSRF-Token": csrf})
-    me.raise_for_status()
-    organization_id = next(
-        row["organization_id"]
-        for row in me.json()["memberships"]
-        if row["organization_slug"] == ORG_SLUG
-    )
-    headers = {"X-CSRF-Token": csrf, "X-Organization-Id": organization_id}
+    client, organization_id, headers = open_review_session(timeout=60.0)
     progress = client.get(
         f"/api/v1/organizations/{organization_id}/onboarding/progress",
         headers=headers,
@@ -56,14 +39,12 @@ def main() -> int:
         ],
         "resolved_insight_id": resolved_id,
     }
-    out = (
-        Path(__file__).resolve().parents[4]
-        / "var"
-        / "review"
-        / "dashboard-intelligence-evidence.json"
-    )
+    out = _REPO_ROOT / "var" / "review" / "dashboard-intelligence-evidence.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(payload, indent=2), encoding="utf-8")
     print(json.dumps(payload, indent=2))
+    if not items:
+        return 1
     return 0
 
 

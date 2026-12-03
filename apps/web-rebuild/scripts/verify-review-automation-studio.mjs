@@ -2,12 +2,13 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { reviewOwnerCredentials } from "./review-env.mjs";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
 const outDir = path.join(repoRoot, "var", "review");
+
 const base = process.env.ATLAS_REVIEW_WEB_URL ?? "http://127.0.0.1:3020";
-const email = "owner.review@atlas-review.example";
-const password = "Review-Owner-Atlas-2";
+const { email, password } = reviewOwnerCredentials();
 
 mkdirSync(path.join(outDir, "screenshots"), { recursive: true });
 

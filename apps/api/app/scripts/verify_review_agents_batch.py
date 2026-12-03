@@ -4,31 +4,12 @@ from __future__ import annotations
 
 import json
 import time
-from pathlib import Path
 
 import httpx
 
-API = "http://127.0.0.1:8020"
-EMAIL = "owner.review@atlas-review.example"
-PASSWORD = "Review-Owner-Atlas-2"
-ORG_SLUG = "atlas-demo"
+from app.scripts.review_client import _REPO_ROOT, open_review_session
+
 RUN_BUDGET = 5
-
-
-def _session() -> tuple[httpx.Client, str, dict[str, str]]:
-    client = httpx.Client(base_url=API, timeout=180.0, follow_redirects=True)
-    login = client.post("/api/v1/auth/login", json={"email": EMAIL, "password": PASSWORD})
-    login.raise_for_status()
-    csrf = login.json()["csrf_token"]
-    me = client.get("/api/v1/auth/me", headers={"X-CSRF-Token": csrf})
-    me.raise_for_status()
-    organization_id = next(
-        row["organization_id"]
-        for row in me.json()["memberships"]
-        if row["organization_slug"] == ORG_SLUG
-    )
-    headers = {"X-CSRF-Token": csrf, "X-Organization-Id": organization_id}
-    return client, organization_id, headers
 
 
 def _complete_run(
@@ -90,7 +71,7 @@ def _complete_run(
 
 
 def main() -> int:
-    client, organization_id, headers = _session()
+    client, organization_id, headers = open_review_session(timeout=180.0)
     inquiries = client.get(
         f"/api/v1/organizations/{organization_id}/inquiries",
         headers=headers,
@@ -134,21 +115,30 @@ def main() -> int:
         started += 1
         run_id = response.json()["run"]["id"]
         detail = _complete_run(client, organization_id, headers, run_id)
+        run_status = detail.get("run", {}).get("status")
+        event_count = len(detail.get("events") or [])
         results.append(
             {
                 "inquiry_id": item["id"],
                 "subject": item.get("subject"),
                 "run_id": run_id,
-                "status": detail.get("run", {}).get("status"),
-                "event_count": len(detail.get("events") or []),
+                "status": run_status,
+                "event_count": event_count,
                 "steps": [row.get("step") for row in (detail.get("events") or [])],
             }
         )
-    out = Path(__file__).resolve().parents[4] / "var" / "review" / "agent-runs-batch.json"
-    out.write_text(json.dumps({"runs": results}, indent=2), encoding="utf-8")
+    out = _REPO_ROOT / "var" / "review" / "agent-runs-batch.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps({"runs": results, "started": started}, indent=2), encoding="utf-8")
     completed = sum(1 for row in results if row.get("status") == "completed")
-    print(f"evidence={out} completed={completed}/{len(results)}")
-    return 0 if completed >= min(3, started) else 1
+    print(f"evidence={out} completed={completed}/{started} budget={RUN_BUDGET}")
+    if started < RUN_BUDGET:
+        return 1
+    if completed != started:
+        return 1
+    if any(row.get("event_count", 0) < 3 for row in results if row.get("status") == "completed"):
+        return 1
+    return 0
 
 
 if __name__ == "__main__":

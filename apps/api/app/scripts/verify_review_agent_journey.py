@@ -4,34 +4,12 @@ from __future__ import annotations
 
 import json
 import time
-from pathlib import Path
 
-import httpx
-
-API = "http://127.0.0.1:8020"
-EMAIL = "owner.review@atlas-review.example"
-PASSWORD = "Review-Owner-Atlas-2"
-ORG_SLUG = "atlas-demo"
-
-
-def _session() -> tuple[httpx.Client, str, dict[str, str]]:
-    client = httpx.Client(base_url=API, timeout=120.0, follow_redirects=True)
-    login = client.post("/api/v1/auth/login", json={"email": EMAIL, "password": PASSWORD})
-    login.raise_for_status()
-    csrf = login.json()["csrf_token"]
-    me = client.get("/api/v1/auth/me", headers={"X-CSRF-Token": csrf})
-    me.raise_for_status()
-    organization_id = next(
-        row["organization_id"]
-        for row in me.json()["memberships"]
-        if row["organization_slug"] == ORG_SLUG
-    )
-    headers = {"X-CSRF-Token": csrf, "X-Organization-Id": organization_id}
-    return client, organization_id, headers
+from app.scripts.review_client import _REPO_ROOT, open_review_session
 
 
 def main() -> int:
-    client, organization_id, headers = _session()
+    client, organization_id, headers = open_review_session(timeout=120.0)
     existing = client.get(
         f"/api/v1/organizations/{organization_id}/agent-runs",
         headers=headers,
@@ -120,7 +98,8 @@ def main() -> int:
         )
         polled.raise_for_status()
         detail = polled.json()
-    out = Path(__file__).resolve().parents[4] / "var" / "review" / "agent-run-evidence.json"
+    out = _REPO_ROOT / "var" / "review" / "agent-run-evidence.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
     evidence = {
         "inquiry_id": inquiry_id,
         "run_id": run_id,

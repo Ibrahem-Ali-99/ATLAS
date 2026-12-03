@@ -4,35 +4,14 @@ from __future__ import annotations
 
 import json
 import time
-from pathlib import Path
 
-import httpx
+from app.scripts.review_client import _REPO_ROOT, open_review_session
 
-API = "http://127.0.0.1:8020"
-EMAIL = "owner.review@atlas-review.example"
-PASSWORD = "Review-Owner-Atlas-2"
-ORG_SLUG = "atlas-demo"
 TEMPLATE = "client-onboarding-checklist"
 
 
-def _session() -> tuple[httpx.Client, str, dict[str, str]]:
-    client = httpx.Client(base_url=API, timeout=180.0, follow_redirects=True)
-    login = client.post("/api/v1/auth/login", json={"email": EMAIL, "password": PASSWORD})
-    login.raise_for_status()
-    csrf = login.json()["csrf_token"]
-    me = client.get("/api/v1/auth/me", headers={"X-CSRF-Token": csrf})
-    me.raise_for_status()
-    organization_id = next(
-        row["organization_id"]
-        for row in me.json()["memberships"]
-        if row["organization_slug"] == ORG_SLUG
-    )
-    headers = {"X-CSRF-Token": csrf, "X-Organization-Id": organization_id}
-    return client, organization_id, headers
-
-
 def main() -> int:
-    client, organization_id, headers = _session()
+    client, organization_id, headers = open_review_session(timeout=180.0)
     base = f"/api/v1/organizations/{organization_id}/automation-studio"
     suffix = int(time.time())
     created = client.post(
@@ -106,9 +85,8 @@ def main() -> int:
         "template": TEMPLATE,
         "approval_controlled": True,
     }
-    out = (
-        Path(__file__).resolve().parents[4] / "var" / "review" / "automation-approval-evidence.json"
-    )
+    out = _REPO_ROOT / "var" / "review" / "automation-approval-evidence.json"
+    out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(evidence, indent=2), encoding="utf-8")
     print(json.dumps(evidence))
     return 0 if task_id else 1
