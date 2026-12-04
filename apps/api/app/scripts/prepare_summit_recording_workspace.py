@@ -95,9 +95,7 @@ def _leads_for_company(
     ]
 
 
-def _find_company(
-    companies: list[dict[str, Any]], needle: str
-) -> dict[str, Any] | None:
+def _find_company(companies: list[dict[str, Any]], needle: str) -> dict[str, Any] | None:
     lowered = needle.casefold()
     for company in companies:
         if lowered in str(company.get("name") or "").casefold():
