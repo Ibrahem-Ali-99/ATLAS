@@ -117,7 +117,7 @@ test("workspace administration shows members and activity", async ({ page }) => 
   await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
   await captureApprovedEvidence(page, "docs/evidence/stage-3-3/workspace-settings.png");
   await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Team and permissions" }).click();
-  await expect(page.getByText("Team and permissions")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Team and permissions" })).toBeVisible();
   await captureApprovedEvidence(page, "docs/evidence/stage-3-3/team-administration.png");
   await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Activity log" }).click();
   await expect(page.getByRole("heading", { name: "Activity log" })).toBeVisible();

@@ -143,7 +143,7 @@ test("capture the Stage 6 portfolio package from a populated fictional workspace
   const packs = page.getByRole("combobox", { name: "Available packs" });
   await packs.evaluate((element) => element.scrollIntoView({ block: "center" }));
   await expect(packs).toBeVisible();
-  await expect(page.getByText("Industry pack", { exact: true })).toBeVisible();
+  await expect(page.getByRole("strong").filter({ hasText: "Industry pack" })).toBeVisible();
   await shot(page, "08-industry-configuration.png");
 
   await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("button", { name: "Workflows" }).click();
