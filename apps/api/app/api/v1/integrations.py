@@ -355,13 +355,9 @@ def _verify_deployment_provider(
         return VerificationResult(verified=False, detail=exc.message)
 
     if integration_type == IntegrationType.chat:
-        settings = resolve_settings(
-            db, organization_id, "chat", base_settings=get_settings()
-        )
+        settings = resolve_settings(db, organization_id, "chat", base_settings=get_settings())
     else:
-        settings = resolve_settings(
-            db, organization_id, "embedding", base_settings=get_settings()
-        )
+        settings = resolve_settings(db, organization_id, "embedding", base_settings=get_settings())
     if integration_type == IntegrationType.chat:
         provider = str(settings.llm_provider)
         config: dict[str, object] = {

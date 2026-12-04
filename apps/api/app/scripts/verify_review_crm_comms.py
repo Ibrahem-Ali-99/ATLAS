@@ -361,9 +361,7 @@ def main() -> int:
         elif isinstance(payload, list):
             found = any(marker in json.dumps(row, default=str) for row in payload)
             ok = found if name.startswith("search_") else True
-            steps.update(
-                _step(name, "PASS" if ok else "FAIL", total=len(payload), matched=found)
-            )
+            steps.update(_step(name, "PASS" if ok else "FAIL", total=len(payload), matched=found))
         else:
             steps.update(_step(name, "FAIL", error="unexpected payload"))
 
