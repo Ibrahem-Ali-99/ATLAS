@@ -25,7 +25,8 @@ def _mailpit_messages(base: str = "http://127.0.0.1:8026") -> list[dict[str, obj
 
 def _token_from_mail(recipient: str, path: str) -> str | None:
     for message in _mailpit_messages():
-        to_list = message.get("To") or []
+        to_raw = message.get("To") or []
+        to_list = to_raw if isinstance(to_raw, list) else []
         addresses = {
             str(item.get("Address") or item.get("address") or "").lower()
             for item in to_list

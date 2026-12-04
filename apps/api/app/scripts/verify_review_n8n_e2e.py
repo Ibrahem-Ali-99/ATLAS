@@ -243,9 +243,11 @@ def _find_run(
         return None
     payload = automations.json()
     runs = payload.get("runs", []) if isinstance(payload, dict) else []
+    if not isinstance(runs, list):
+        return None
     for row in runs:
-        if str(row.get("lead_id")) == str(lead_id):
-            return row
+        if isinstance(row, dict) and str(row.get("lead_id")) == str(lead_id):
+            return dict(row)
     return None
 
 
