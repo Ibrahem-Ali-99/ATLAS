@@ -353,7 +353,15 @@ def prepare_turn(
         return _conversational_turn(db, conversation, user_message, content, history, intent, chat)
     read = _catalog_answer(db, organization_id, intent)
     if read is not None and not asks_for_several_sources(content):
-        return _stored_read(db, conversation, read)
+        return _stored_read(
+            db,
+            conversation,
+            read,
+            user_id=user_id,
+            user_message_id=user_message.id,
+            request=content,
+            intent=intent,
+        )
     if intent is Intent.grounded:
         clarification = operations.clarify_named_work(db, organization_id, content)
         if clarification:
@@ -1344,13 +1352,58 @@ def _checkpoint_summary(
         return existing.summary if existing is not None else None
 
 
-def _stored_read(db: Session, conversation: Conversation, read: ReadAnswer) -> PreparedTurn:
+def _stored_read(
+    db: Session,
+    conversation: Conversation,
+    read: ReadAnswer,
+    *,
+    user_id: uuid.UUID | None = None,
+    user_message_id: uuid.UUID | None = None,
+    request: str = "",
+    intent: Intent | None = None,
+) -> PreparedTurn:
     phases = _phases()
     if read.searched_crm:
         phases.append("searching_crm")
     if read.searched_documents:
         phases.append("retrieving_documents")
+    execution_id = None
+    if user_id is not None:
+        execution = executions.begin_execution(
+            db,
+            organization_id=conversation.organization_id,
+            conversation_id=conversation.id,
+            user_id=user_id,
+            user_message_id=user_message_id,
+            request=request or read.content[:200],
+        )
+        execution_id = execution.id
+        tool_name = {
+            Intent.inventory: "list_companies",
+            Intent.companies: "list_companies",
+            Intent.documents: "search_knowledge",
+            Intent.inquiries: "search_inbox",
+            Intent.leads: "list_leads",
+        }.get(intent or Intent.inventory, "list_companies")
+        executions.add_step(
+            db,
+            execution,
+            tool_name=tool_name,
+            arguments={"source": "catalog"},
+            status="succeeded",
+            duration_ms=0,
+            records=[
+                {
+                    "record_type": record.get("record_type"),
+                    "record_id": record.get("record_id"),
+                    "title": record.get("title"),
+                }
+                for record in read.crm_records[:8]
+            ],
+        )
     saved = _save_answer(db, conversation, read.content, [], read.crm_records, read.documents)
+    if execution_id is not None:
+        executions.finish_execution(db, execution_id, assistant_message_id=saved.id)
     return PreparedTurn(
         conversation=conversation,
         needs_model=False,
@@ -1362,12 +1415,13 @@ def _stored_read(db: Session, conversation: Conversation, read: ReadAnswer) -> P
         refusal=saved.content,
         phases=phases,
         inventory_documents=read.documents,
+        execution_id=execution_id,
     )
 
 
 _OPERATION_TOOLS = {
-    Intent.summary: "list_leads",
-    Intent.follow_up: "draft_customer_message",
+    Intent.summary: "get_lead",
+    Intent.follow_up: "propose_follow_up",
     Intent.appointment: "propose_appointment",
     Intent.task: "propose_task",
 }

@@ -21,7 +21,7 @@ _EMPLOYEES = re.compile(
     r"\b(employees?|staff|team members?|who works|colleagues?|workspace members?)\b"
 )
 _CUSTOMERS = re.compile(r"\b(customers?|companies|company|clients|accounts)\b")
-_LEADS = re.compile(r"\b(leads?|prospects?|prioriti[sz]e|status of)\b")
+_LEADS = re.compile(r"\b(leads?|prospects?|prioriti[sz]e|status of|who owns|overflow lead)\b")
 _CONTACTS = re.compile(r"\bcontacts?\b")
 _OPPORTUNITIES = re.compile(
     r"\b(opportunit(?:y|ies)|deals?|sales pipeline|closest to closing|at risk)\b"
@@ -130,7 +130,10 @@ _NOISE = re.compile(
     r"\b(what|whats|what's|is|the|a|an|of|our|my|please|show|me|list|who|are|does|do|"
     r"how|many|tell|about|can|you|there|any|which|in|for|to|with|status|names|name|"
     r"should|i|we|need|attention|does|did|that|this|those|them|same|earlier|mentioned|"
-    r"find|give|pick|choose|return|cite)\b"
+    r"find|give|pick|choose|return|cite|summarize|summary|draft|propose|follow|up|"
+    r"email|message|pull|resolve|compare|cross|check|using|active|recommend|"
+    r"identify|verify|prepare|talking|points|explain|assess|whether|quote|"
+    r"owns|deal|deals|owner|owners)\b"
 )
 _CLOSED = frozenset(
     {
@@ -484,21 +487,35 @@ def _select(
         attention = bool(
             re.search(r"priorit|attention|open lead|need", text) or _UNOWNED.search(text)
         )
-        tools.append(
-            (
-                "list_leads",
-                _with_limit(
-                    {
-                        "query": "" if attention else lookup,
-                        "needs_attention": attention,
-                    },
-                    count,
-                ),
+        named = bool(
+            lookup
+            and re.search(
+                r"\b(summarize|summary|who owns|resolve|pull|about|for|contact on)\b",
+                text,
             )
         )
+        if named and not attention:
+            tools.append(("get_lead", {"lead_name": lookup[:200]}))
+        else:
+            tools.append(
+                (
+                    "list_leads",
+                    _with_limit(
+                        {
+                            "query": "" if attention else lookup,
+                            "needs_attention": attention,
+                        },
+                        count,
+                    ),
+                )
+            )
     if _CONTACTS.search(text):
         tools.append(("list_contacts", _with_limit({"query": lookup}, count)))
-    if _OPPORTUNITIES.search(text) and not _SALES_PRIORITY.search(text):
+    if (
+        _OPPORTUNITIES.search(text)
+        and not _SALES_PRIORITY.search(text)
+        and not any(name == "get_lead" for name, _ in tools)
+    ):
         tools.append(("list_opportunities", _with_limit({"query": lookup}, count)))
     if (
         (_TASKS.search(text) or _OVERDUE.search(text))
@@ -529,9 +546,11 @@ def _select(
         tools = [("propose_task", {"lead_name": lead_name or "the discussed customer"})]
         return tools
     if _DRAFT.search(text):
-        tools.append(("draft_customer_message", {"lead_name": lead_name or "the lead"}))
-    elif _APPOINTMENT.search(text) and "available" not in text:
-        tools.append(("propose_appointment", {"lead_name": lead_name or "the lead"}))
+        tools = [("propose_follow_up", {"lead_name": lead_name or "the lead"})]
+        return tools
+    if _APPOINTMENT.search(text) and "available" not in text:
+        tools = [("propose_appointment", {"lead_name": lead_name or "the lead"})]
+        return tools
     if knowledge and not tools:
         tools.append(("search_knowledge", {"query": source.strip()[:500]}))
     elif knowledge and not any(name == "search_knowledge" for name, _ in tools):

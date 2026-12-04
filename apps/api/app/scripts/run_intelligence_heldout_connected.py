@@ -600,6 +600,56 @@ def _tools_from_message(message: dict[str, Any]) -> list[str]:
     return ordered
 
 
+def _retrieval_candidates_from_message(
+    message: dict[str, Any],
+    evidence_by_id: dict[str, Evidence],
+    cited_ids: list[str],
+) -> tuple[list[str], str]:
+    """Prefer real knowledge-search candidates; fall back to citation-proxy.
+
+    Returns ``(candidate_ids, channel)`` where channel is ``retrieval_trace``,
+    ``knowledge_step``, or ``citation_proxy``.
+    """
+
+    steps = message.get("steps") or []
+    for step in steps:
+        if not isinstance(step, dict):
+            continue
+        if str(step.get("tool_name") or "") != "search_knowledge":
+            continue
+        raw_ids: list[str] = []
+        for key in ("document_ids", "evidence_ids", "candidate_ids", "retrieved_ids"):
+            value = step.get(key)
+            if isinstance(value, list):
+                raw_ids.extend(str(item) for item in value)
+        observation = step.get("observation") or step.get("result") or {}
+        if isinstance(observation, dict):
+            for key in ("document_ids", "evidence_ids", "candidate_ids", "retrieved_ids"):
+                value = observation.get(key)
+                if isinstance(value, list):
+                    raw_ids.extend(str(item) for item in value)
+            for row in observation.get("chunks") or observation.get("results") or []:
+                if not isinstance(row, dict):
+                    continue
+                for key in ("document_id", "evidence_id", "id", "title"):
+                    if row.get(key):
+                        raw_ids.append(str(row[key]))
+                        break
+        mapped = _map_citations(
+            [{"title": item} for item in raw_ids],
+            evidence_by_id,
+        )
+        # Also accept bare corpus evidence ids.
+        for item in raw_ids:
+            if item in evidence_by_id and item not in mapped:
+                mapped.append(item)
+        if mapped:
+            return mapped, "knowledge_step"
+    if cited_ids:
+        return list(cited_ids), "citation_proxy"
+    return [], "citation_proxy"
+
+
 def _entity_hits(answer: str, entities: tuple[str, ...]) -> list[str]:
     lowered = answer.casefold()
     return [entity for entity in entities if entity.casefold() in lowered]
@@ -725,6 +775,9 @@ def run_connected(*, limit: int | None = None, split: str = "heldout") -> dict[s
             answer = str(message.get("content") or "")
             sources = list(message.get("sources") or [])
             cited_ids = _map_citations(sources, evidence_by_id)
+            retrieval_candidates, retrieval_channel = _retrieval_candidates_from_message(
+                message, evidence_by_id, cited_ids
+            )
             predicted_intent = _normalize_intent(
                 route_question(case.request, has_history=bool(case.conversation)).value
             )
@@ -738,8 +791,8 @@ def run_connected(*, limit: int | None = None, split: str = "heldout") -> dict[s
             )
             observation = Observation(
                 case_id=case.case_id,
-                retrieved_ids=cited_ids,
-                retrieval_candidates=cited_ids,
+                retrieved_ids=retrieval_candidates,
+                retrieval_candidates=retrieval_candidates,
                 cited_ids=cited_ids,
                 answer=answer,
                 predicted_intent=predicted_intent,
@@ -768,6 +821,8 @@ def run_connected(*, limit: int | None = None, split: str = "heldout") -> dict[s
                     for source in sources
                 ],
                 "cited_ids": cited_ids,
+                "retrieval_candidates": retrieval_candidates,
+                "retrieval_channel": retrieval_channel,
                 "observed_tools": observed_tools,
                 "predicted_intent": predicted_intent,
                 "expected_intent": case.expected_intent,
@@ -817,29 +872,59 @@ def run_connected(*, limit: int | None = None, split: str = "heldout") -> dict[s
     held = aggregates.get("heldout") or {}
 
     def _metric(name: str, *, threshold_attr: str | None = None) -> dict[str, Any]:
-        mean = held.get(name)
-        raw_count = held.get(f"{name}_n")
-        count = int(raw_count) if isinstance(raw_count, (int, float)) else 0
+        """Report unambiguous denominators for fractional metrics.
+
+        ``mean`` averages per-case scores in [0,1]. ``sum_scores`` is the exact
+        numerator for that mean. ``binary_perfect_n`` counts only score == 1.0.
+        Do not treat round(mean * n) as a success count.
+        """
+
+        values = [
+            float((row.get("scores") or {}).get(name))
+            for row in ok_rows
+            if (row.get("scores") or {}).get(name) is not None
+        ]
+        count = len(values)
+        mean = (sum(values) / count) if count else held.get(name)
+        sum_scores = sum(values) if count else None
+        binary_perfect_n = sum(1 for value in values if value >= 1.0)
         threshold = None
         attr = threshold_attr or name
         if hasattr(MANDATE_THRESHOLDS, attr):
             threshold = getattr(MANDATE_THRESHOLDS, attr)
-        numer = None
-        if isinstance(mean, (int, float)) and count:
-            numer = round(float(mean) * count)
         failed_ids = [
             row["case_id"]
             for row in ok_rows
             if (row.get("scores") or {}).get(name) is not None
             and float((row.get("scores") or {}).get(name) or 0.0) < 1.0
         ]
-        return {
+        citation_proxy_n = sum(
+            1
+            for row in ok_rows
+            if row.get("retrieval_channel") == "citation_proxy"
+            and (row.get("scores") or {}).get(name) is not None
+        )
+        payload: dict[str, Any] = {
             "mean": mean,
-            "numerator": numer,
+            "sum_scores": sum_scores,
+            "binary_perfect_n": binary_perfect_n,
+            "applicable_n": count,
             "denominator": count,
             "threshold": threshold,
             "failed_case_ids": failed_ids,
+            "definition": (
+                "mean = average of fractional per-case scores; "
+                "binary_perfect_n = count of scores == 1.0; "
+                "applicable_n = cases where metric is scored"
+            ),
         }
+        if name == "retrieval_recall_at_5":
+            payload["citation_proxy_n"] = citation_proxy_n
+            payload["note"] = (
+                "When retrieval_channel is citation_proxy, candidates equal cited "
+                "document ids (not independent retriever top-5)."
+            )
+        return payload
 
     follow_up_rows = [row for row in ok_rows if row.get("category") == "conversational_followups"]
     follow_up_ok = [

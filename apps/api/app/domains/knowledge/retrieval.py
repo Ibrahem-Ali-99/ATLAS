@@ -187,6 +187,28 @@ def search_chunks(
             if fallback:
                 fallback_pool = {item.chunk.id: item for item in fallback}
                 evidence = _answerable(query, fallback_pool, query_terms, limit)
+        # When answerability keeps a thin set, backfill from the hybrid candidate
+        # pool (not title-filtered hybrid_full) so multi-document questions keep
+        # recall that plain hybrid already found.
+        if len(evidence) < limit:
+            hybrid_ranked = sorted(
+                fused.values(), key=lambda item: _hybrid_rank(item, query_terms), reverse=True
+            )
+            hybrid_ranked = [
+                item
+                for item in hybrid_ranked
+                if _is_hybrid_evidence(
+                    item, len(query_terms), settings.rag_vector_only_max_distance
+                )
+            ]
+            seen = {item.chunk.id for item in evidence}
+            for item in hybrid_ranked:
+                if item.chunk.id in seen:
+                    continue
+                evidence.append(item)
+                seen.add(item.chunk.id)
+                if len(evidence) >= limit:
+                    break
     else:
         evidence = _select_evidence(
             fused, pipeline, query_terms, settings.rag_vector_only_max_distance
