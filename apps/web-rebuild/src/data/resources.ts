@@ -943,7 +943,16 @@ export function disconnectGoogleCalendar() {
   return apiFetch<{ grant_revoked: boolean }>(orgPath("/calendar/google/disconnect"), { method: "POST" });
 }
 
-export type WebhookKeyStatus = { id: string; created_at: string; rotated_at: string | null; revoked_at: string | null; last_accepted_at: string | null } | null;
+export type WebhookKeyStatus = {
+  id: string;
+  created_at: string;
+  rotated_at: string | null;
+  revoked_at: string | null;
+  last_accepted_at: string | null;
+  n8n_configured?: boolean;
+  n8n_reachable?: boolean | null;
+  n8n_runtime_detail?: string | null;
+} | null;
 
 export function webhookKeyStatus() {
   return apiFetch<WebhookKeyStatus>(orgPath("/integrations/webhook-keys"));

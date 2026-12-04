@@ -99,7 +99,7 @@ def _config_issues(node: GraphNode) -> list[GraphIssue]:
         "new_lead": set(),
         "lead_state_change": {"from_state", "to_state"},
         "scheduled": {"interval_seconds"},
-        "intelligence_insight": {"category"},
+        "intelligence_insight": {"category", "detector_id"},
         "condition": {"field", "operator", "value"},
         "branch": {"field", "operator", "value"},
         "failure_handler": {"policy"},
@@ -1334,11 +1334,20 @@ def _cancel_run(db: Session, run: AutomationStudioRun) -> AutomationStudioRun:
 
 def _trigger_matches(node: GraphNode, payload: dict[str, Any]) -> bool:
     if node.type == "lead_state_change":
-        return payload.get("previous_status") == node.config.get("from_state") and payload.get(
-            "new_status"
-        ) == node.config.get("to_state")
-    if node.type == "intelligence_insight" and node.config.get("category"):
-        return payload.get("category") == node.config.get("category")
+        # Templates may constrain only the destination state. Unset filters do not match.
+        if "from_state" in node.config and payload.get("previous_status") != node.config.get(
+            "from_state"
+        ):
+            return False
+        if "to_state" in node.config and payload.get("new_status") != node.config.get("to_state"):
+            return False
+        return True
+    if node.type == "intelligence_insight":
+        if node.config.get("detector_id"):
+            return payload.get("detector_id") == node.config.get("detector_id")
+        if node.config.get("category"):
+            return payload.get("category") == node.config.get("category")
+        return True
     return True
 
 

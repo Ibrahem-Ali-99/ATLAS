@@ -226,6 +226,7 @@ def webhook_key_status(member: Admin, db: DbSession) -> WebhookKeyStatus | None:
     )
     if key.rotated_at is not None:
         received = received.where(WebhookEvent.received_at >= key.rotated_at)
+    configured, reachable, runtime_detail = status.n8n_runtime_probe()
     return WebhookKeyStatus(
         id=key.id,
         name=key.name,
@@ -233,6 +234,9 @@ def webhook_key_status(member: Admin, db: DbSession) -> WebhookKeyStatus | None:
         rotated_at=key.rotated_at,
         revoked_at=key.revoked_at,
         last_accepted_at=db.scalar(received),
+        n8n_configured=configured,
+        n8n_reachable=reachable,
+        n8n_runtime_detail=runtime_detail,
     )
 
 

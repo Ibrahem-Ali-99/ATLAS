@@ -180,11 +180,25 @@ function buildCards(
           tone: STATUS_TONE["Not configured"],
         };
       }
+      const runtimeDown = webhook.n8n_configured === true && webhook.n8n_reachable === false;
+      if (runtimeDown) {
+        return {
+          ...item,
+          status: "Degraded",
+          detail:
+            webhook.n8n_runtime_detail ||
+            "A callback key is stored, but the configured n8n process is not reachable right now. Last accepted callback is historical only.",
+          verifiedAt: webhook.last_accepted_at,
+          tone: STATUS_TONE.Degraded,
+        };
+      }
       if (webhook.last_accepted_at) {
         return {
           ...item,
           status: "Connected",
-          detail: "A signed callback was accepted with the current key.",
+          detail: webhook.n8n_reachable
+            ? "A signed callback was accepted and the configured n8n process is reachable."
+            : "A signed callback was accepted with the current key.",
           verifiedAt: webhook.last_accepted_at,
           tone: STATUS_TONE.Connected,
         };
@@ -192,7 +206,9 @@ function buildCards(
       return {
         ...item,
         status: "Configured but unverified",
-        detail: "A callback key is stored. Waiting for an authenticated callback.",
+        detail: webhook.n8n_configured
+          ? "A callback key is stored and n8n is configured. Waiting for an authenticated callback."
+          : "A callback key is stored. Waiting for an authenticated callback.",
         verifiedAt: null,
         tone: STATUS_TONE["Configured but unverified"],
       };

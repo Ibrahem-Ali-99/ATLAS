@@ -1,6 +1,8 @@
 import uuid
 from typing import Any
+from urllib.parse import urlparse
 
+import httpx
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -19,6 +21,25 @@ from app.domains.automation.models import (
 from app.domains.crm.models import Company, Lead
 from app.domains.provenance.origin import DataScope, scope_clause
 from app.integrations.google_calendar import active_connection
+
+
+def n8n_runtime_probe() -> tuple[bool, bool | None, str | None]:
+    """Distinguish configured webhook URL from live n8n process health."""
+    settings = get_settings()
+    webhook_url = settings.n8n_lead_webhook_url.strip()
+    if not webhook_url:
+        return False, None, "ATLAS_N8N_LEAD_WEBHOOK_URL is empty."
+    parsed = urlparse(webhook_url)
+    if not parsed.scheme or not parsed.netloc:
+        return True, False, "Configured n8n webhook URL is invalid."
+    health_url = f"{parsed.scheme}://{parsed.netloc}/healthz"
+    try:
+        response = httpx.get(health_url, timeout=1.5)
+    except httpx.HTTPError:
+        return True, False, f"n8n did not respond at {health_url}."
+    if response.status_code >= 400:
+        return True, False, f"n8n health check returned HTTP {response.status_code}."
+    return True, True, "n8n health check succeeded."
 
 
 def snapshot(
