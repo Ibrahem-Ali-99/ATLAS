@@ -282,6 +282,21 @@ def isolated_knowledge_query(question: str) -> str | None:
     return None
 
 
+def compare_document_queries(question: str) -> list[str]:
+    """Split a compare question into the two named document subjects."""
+
+    match = re.search(
+        r"\bcompare\s+(?:the\s+)?(.+?)\s+and\s+(?:the\s+)?(.+?)(?:\s+on\b|\s+regarding\b|$)",
+        " ".join(question.split()),
+        re.IGNORECASE,
+    )
+    if match is None:
+        return []
+    left = match.group(1).strip(" .")
+    right = match.group(2).strip(" .")
+    return [part for part in (left, right) if len(part) >= 4]
+
+
 def plan_request(question: str, history: list[tuple[str, str]]) -> LocalDecision:
     text = " ".join(question.lower().split())
     isolated = isolated_knowledge_query(question)

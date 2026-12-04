@@ -25,6 +25,7 @@ from app.domains.assistant.planner import (
     CLARIFY_ANSWER,
     PRIVATE_ANSWER,
     answer_uses_results,
+    compare_document_queries,
     compose_answer,
     explains_without_a_figure,
     isolated_knowledge_query,
@@ -397,9 +398,15 @@ def _fill_knowledge(
     if isolated is not None:
         if any(outcome.name == "search_knowledge" for outcome in outcomes):
             return outcomes
-        return outcomes + [
-            _run_one(db, execution, context, "search_knowledge", {"query": isolated})
-        ]
+        queries = compare_document_queries(question) or [isolated]
+        if isolated not in queries:
+            queries.append(isolated)
+        refreshed = list(outcomes)
+        for query in queries[:3]:
+            refreshed.append(
+                _run_one(db, execution, context, "search_knowledge", {"query": query[:500]})
+            )
+        return refreshed
     if any(outcome.name == "search_knowledge" for outcome in outcomes) and not history:
         return outcomes
     from app.domains.assistant.rewrite import rewrite_question

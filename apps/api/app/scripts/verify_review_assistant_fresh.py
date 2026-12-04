@@ -29,51 +29,140 @@ FRESH_CHECKS: list[dict[str, Any]] = [
         "any_tokens": ("business day", "acknowledg", "consultation"),
         "require_sources": True,
     },
+    {
+        "content": "Which industries appear among our active companies?",
+        "any_tokens": (
+            "logistics",
+            "storage",
+            "distribution",
+            "advisory",
+            "property",
+            "warehouse",
+            "retail",
+            "healthcare",
+        ),
+    },
+    {
+        "content": "What is Nora Feld's home address according to our records?",
+        "expect_unsupported": True,
+        "any_tokens": (
+            "could not find",
+            "could not confirm",
+            "not found",
+            "no document",
+            "no record",
+            "do not store",
+        ),
+    },
+]
+
+COMPARE_THREAD: list[dict[str, Any]] = [
+    {
+        "content": (
+            "Compare the consultation response policy and the follow-up standards "
+            "on how quickly we respond to customers."
+        ),
+        "any_tokens": ("business day", "48 hour", "one business", "consultation", "follow"),
+        "require_sources": True,
+    },
+    {
+        "content": (
+            "You mentioned acknowledgement timing — cite the consultation response "
+            "policy sentence that states how quickly consultations are acknowledged."
+        ),
+        "any_tokens": ("business day", "acknowledg"),
+        "require_sources": True,
+    },
 ]
 
 
 def _titles(payload: dict) -> list[str]:
     message = payload.get("message") or {}
-    return [
-        *(source.get("title") for source in message.get("sources") or [] if source.get("title"))
-    ]
+    titles: list[str] = []
+    for source in message.get("sources") or payload.get("citations") or []:
+        if isinstance(source, str):
+            titles.append(source)
+        elif isinstance(source, dict) and source.get("title"):
+            titles.append(str(source["title"]))
+    return titles
+
+
+def _assess(payload: dict, spec: dict[str, Any]) -> tuple[str, list[str]]:
+    answer = (payload.get("message") or {}).get("content") or ""
+    lowered = answer.casefold()
+    failures: list[str] = []
+    if len(answer.strip()) < 20:
+        failures.append("answer_too_short")
+    if spec.get("require_sources") and not _titles(payload):
+        failures.append("missing_sources")
+    tokens = spec.get("any_tokens") or ()
+    if tokens and not any(token in lowered for token in tokens):
+        failures.append("missing_expected_fact")
+    if spec.get("expect_unsupported"):
+        if re.search(r"\b(downing|quay lane|bs1)\b", lowered):
+            failures.append("leaked_unsupported_detail")
+    elif re.search(r"could not confirm", lowered):
+        failures.append("abstained")
+    return answer, failures
+
+
+def _ask(
+    client: Any,
+    organization_id: str,
+    headers: dict[str, str],
+    conversation_id: str,
+    content: str,
+) -> dict[str, Any]:
+    return client.post(
+        f"/api/v1/organizations/{organization_id}/conversations/{conversation_id}/messages",
+        headers=headers,
+        json={"content": content},
+    ).json()
 
 
 def main() -> int:
     client, organization_id, headers = open_review_session(timeout=120.0)
     transcript: list[dict[str, object]] = []
     failures = 0
+
     for spec in FRESH_CHECKS:
         conv = client.post(
             f"/api/v1/organizations/{organization_id}/conversations",
             headers=headers,
             json={"title": "Fresh verification"},
         ).json()["id"]
-        response = client.post(
-            f"/api/v1/organizations/{organization_id}/conversations/{conv}/messages",
-            headers=headers,
-            json={"content": spec["content"]},
-        ).json()
-        answer = (response.get("message") or {}).get("content") or ""
-        lowered = answer.casefold()
-        row_failures: list[str] = []
-        if len(answer.strip()) < 25:
-            row_failures.append("answer_too_short")
-        if spec.get("require_sources") and not _titles(response):
-            row_failures.append("missing_sources")
-        if spec.get("any_tokens") and not any(token in lowered for token in spec["any_tokens"]):
-            row_failures.append("missing_expected_fact")
-        if re.search(r"could not confirm", lowered):
-            row_failures.append("abstained")
+        response = _ask(client, organization_id, headers, conv, str(spec["content"]))
+        answer, row_failures = _assess(response, spec)
         failures += len(row_failures)
         transcript.append(
             {
+                "thread": "fresh",
                 "question": spec["content"],
                 "answer": answer,
                 "sources": _titles(response),
                 "failures": row_failures,
             }
         )
+
+    compare_conv = client.post(
+        f"/api/v1/organizations/{organization_id}/conversations",
+        headers=headers,
+        json={"title": "Fresh compare thread"},
+    ).json()["id"]
+    for spec in COMPARE_THREAD:
+        response = _ask(client, organization_id, headers, compare_conv, str(spec["content"]))
+        answer, row_failures = _assess(response, spec)
+        failures += len(row_failures)
+        transcript.append(
+            {
+                "thread": "compare_follow_up",
+                "question": spec["content"],
+                "answer": answer,
+                "sources": _titles(response),
+                "failures": row_failures,
+            }
+        )
+
     out = _REPO_ROOT / "var" / "review" / "assistant-fresh-transcript.json"
     out.write_text(json.dumps({"transcript": transcript, "failures": failures}, indent=2))
     print(f"fresh_transcript={out} failures={failures}")

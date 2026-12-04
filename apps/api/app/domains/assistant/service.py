@@ -642,6 +642,8 @@ def _deterministic_isolated_answer(question: str, documents: list[RetrievedChunk
     priority_terms: tuple[str, ...] = ()
     if re.search(r"\backnowledg", question, re.IGNORECASE):
         priority_terms = ("acknowledged", "acknowledg", "business day", "one business")
+    elif re.search(r"\bonboarding|\bchecklist\b", question, re.IGNORECASE):
+        priority_terms = ("onboarding", "checklist", "contract", "survey", "credentials")
     elif re.search(r"\bcold[\s-]?chain|chilled|warehouse", question, re.IGNORECASE):
         priority_terms = ("cold", "chilled", "temperature", "bonded", "storage")
     for doc in documents:
@@ -695,11 +697,14 @@ def save_completed_turn(db: Session, turn: PreparedTurn, answer: str) -> ReplyOu
     if turn.refusal is not None:
         message = _latest_assistant(db, turn.conversation.id)
     else:
-        if turn.documents and re.search(r"\bcite\b", turn.question, re.IGNORECASE):
+        if turn.skip_strict_grounding and turn.precomputed_answer:
+            answer = turn.precomputed_answer
+        elif turn.documents and re.search(r"\bcite\b", turn.question, re.IGNORECASE):
             answer = _citation_from_excerpt(turn.question, turn.documents)
         elif _needs_citation_excerpt(turn.question, answer, turn.documents):
             answer = _citation_from_excerpt(turn.question, turn.documents)
-        answer = _complete_grounded_answer(turn.question, answer, turn.documents)
+        if not turn.skip_strict_grounding:
+            answer = _complete_grounded_answer(turn.question, answer, turn.documents)
         if turn.skip_strict_grounding:
             saved = _save_answer(db, turn.conversation, answer, turn.documents, turn.crm_records)
             if turn.proposal_draft is not None:

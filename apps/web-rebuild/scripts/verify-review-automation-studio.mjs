@@ -25,11 +25,17 @@ await page.getByRole("button", { name: "Sign in", exact: true }).click();
 await nav.waitFor({ timeout: 60_000 });
 
 const cookies = await page.context().cookies();
-const sessionCookie = cookies.find((item) => item.name === "session")?.value ?? "";
+const sessionName =
+  cookies.find((item) => item.name === "atlas_review_session")?.name ??
+  cookies.find((item) => item.name === "session")?.name ??
+  "session";
+const sessionCookie = cookies.find((item) => item.name === sessionName)?.value ?? "";
 const csrfCookie = cookies.find((item) => item.name === "csrf_token")?.value ?? "";
-const me = await page.request.get(`${apiBase}/api/v1/auth/me`, {
-  headers: { Cookie: `session=${sessionCookie}`, "X-CSRF-Token": csrfCookie },
-});
+const authHeaders = {
+  Cookie: `${sessionName}=${sessionCookie}`,
+  "X-CSRF-Token": csrfCookie,
+};
+const me = await page.request.get(`${apiBase}/api/v1/auth/me`, { headers: authHeaders });
 const memberships = (await me.json()).memberships ?? [];
 const flagshipMembership = memberships.find((item) => item.organization_slug === "atlas-demo");
 if (flagshipMembership) {
@@ -98,7 +104,16 @@ await page
   .getByText("Workflow activated. New events can now create durable runs.", { exact: true })
   .waitFor({ timeout: 30_000 })
   .catch(() => page.getByText("Durable execution enabled", { exact: true }).waitFor({ timeout: 30_000 }));
+const runResponse = page.waitForResponse(
+  (response) =>
+    response.url().includes("/runs") &&
+    response.request().method() === "POST" &&
+    response.status() !== 0,
+  { timeout: 90_000 },
+);
 await page.getByRole("button", { name: "Run now" }).click();
+const createdRun = await runResponse;
+const runBody = await createdRun.json().catch(() => ({}));
 await page.getByText("succeeded", { exact: true }).last().waitFor({ timeout: 90_000 });
 
 await page.screenshot({
@@ -106,7 +121,30 @@ await page.screenshot({
   fullPage: true,
 });
 
-const evidence = { workflow: "Scheduled pipeline review", outcome: "succeeded" };
+let persisted = null;
+const organizationId = flagshipMembership?.organization_id;
+if (studioWorkflow && runBody.id && organizationId) {
+  const detail = await page.request.get(
+    `${apiBase}/api/v1/organizations/${organizationId}/automation-studio/workflows/${studioWorkflow}/runs/${runBody.id}`,
+    { headers: authHeaders },
+  );
+  if (detail.ok()) {
+    const payload = await detail.json();
+    persisted = {
+      run_id: payload.id,
+      state: payload.state,
+      durable_table: "automation_studio_runs",
+    };
+  }
+}
+
+const evidence = {
+  workflow: "Scheduled pipeline review",
+  workflow_id: studioWorkflow || null,
+  outcome: "succeeded",
+  activate_status: response.status(),
+  persisted,
+};
 writeFileSync(
   path.join(outDir, "automation-studio-evidence.json"),
   JSON.stringify(evidence, null, 2),
