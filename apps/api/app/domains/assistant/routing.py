@@ -273,8 +273,11 @@ def operation_intents(question: str) -> list[Intent]:
     if _EXTERNAL_SEND.search(text) and not _FOLLOW_UP.search(text):
         return []
     found: list[Intent] = []
-    # "How do I email them?" asks for a contact fact; it is not a draft request.
-    if (_FOLLOW_UP.search(text) or _DRAFT_EMAIL.search(text)) and not _FACT_SEEKING.search(text):
+    # Explicit follow-up/draft verbs stay operational. Bare "email them" inside a
+    # fact question ("how do I email them?") must not become a draft request.
+    if _FOLLOW_UP.search(text):
+        found.append(Intent.follow_up)
+    elif _DRAFT_EMAIL.search(text) and not _FACT_SEEKING.search(text):
         found.append(Intent.follow_up)
     if _APPOINTMENT.search(text) or (
         _BOOK_PERSON.search(text) and not _NOT_APPOINTMENT.search(text)
