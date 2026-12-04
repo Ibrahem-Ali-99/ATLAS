@@ -408,6 +408,8 @@ button.drilldown-item:hover { background: var(--surface-hover); }
 .crm-updated { color: var(--text-tertiary); white-space: nowrap; }
 .crm-more { width: 27px; height: 27px; display: grid; place-items: center; color: var(--text-tertiary); border-radius: 5px; }
 .crm-more:hover { color: var(--text); background: var(--surface-hover); }
+.crm-row-actions { position: relative; display: grid; place-items: center; }
+.crm-row-menu { top: calc(100% + 4px); right: 0; width: 180px; }
 .crm-empty { min-height: 286px; display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--text-tertiary); text-align: center; }
 .crm-empty strong { margin-top: 10px; color: var(--text); font-size: 12px; }
 .crm-empty p { max-width: 300px; margin: 5px 0 13px; font-size: 10.5px; line-height: 1.5; }
@@ -1196,11 +1198,13 @@ input[type="checkbox"]:focus-visible { box-shadow: 0 0 0 3px var(--focus-ring), 
 
 .settings-main, .integrations-main, .billing-main { padding: 28px 30px 44px; }
 .settings-layout { display: grid; grid-template-columns: 205px minmax(0, 1fr); gap: 18px; align-items: start; }
-.settings-nav { position: sticky; top: 76px; display: flex; flex-direction: column; gap: 3px; padding: 6px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+.settings-nav { position: sticky; top: 76px; display: flex; flex-direction: column; gap: 10px; padding: 10px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+.settings-nav-group { display: flex; flex-direction: column; gap: 3px; }
+.settings-nav-label { padding: 4px 10px 6px; color: var(--subtle-foreground); font-size: 10px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
 .settings-nav button { height: 36px; display: flex; align-items: center; gap: 9px; padding: 0 10px; color: var(--muted-foreground); border-radius: 6px; font-size: 11px; font-weight: 600; text-align: left; }
 .settings-nav button:hover { color: var(--foreground); background: var(--surface-hover); }
 .settings-nav button.active { color: var(--primary); background: var(--primary-surface); }
-.settings-content { min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.settings-content { min-width: 0; display: flex; flex-direction: column; gap: 12px; max-width: 760px; }
 .settings-heading { margin-bottom: 2px; }
 .settings-heading h2 { color: var(--foreground); font-size: 15px; }
 .settings-heading p { margin-top: 4px; color: var(--subtle-foreground); font-size: 10.5px; }
@@ -1243,8 +1247,9 @@ input[type="checkbox"]:focus-visible { box-shadow: 0 0 0 3px var(--focus-ring), 
 
 .integration-toolbar { margin-bottom: 12px; padding: 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
 .integration-toolbar .module-search { width: min(380px, 55%); }
-.integration-legend { display: flex; flex-wrap: wrap; gap: 5px; }
-.integration-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.integration-legend { display: flex; flex-wrap: wrap; gap: 5px; justify-content: flex-end; }
+.integration-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.integration-status small + small { display: block; }
 .integration-card { min-width: 0; min-height: 108px; display: grid; grid-template-columns: 38px minmax(0, 1fr) auto; align-items: start; gap: 10px; padding: 15px; color: var(--muted-foreground); border: 1px solid var(--border); border-radius: 8px; background: var(--surface); text-align: left; box-shadow: var(--shadow-subtle); }
 .integration-card:hover { border-color: var(--primary-border); }
 .integration-card > span:nth-child(2) { min-width: 0; }

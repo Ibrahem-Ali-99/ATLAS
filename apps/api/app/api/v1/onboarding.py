@@ -49,7 +49,9 @@ class SetupBody(BaseModel):
     locale: str | None = Field(default=None, pattern=r"^[a-z]{2}(?:-[A-Z]{2})?$")
     default_currency: str | None = Field(default=None, pattern=r"^[A-Z]{3}$")
     goals: list[str] | None = Field(default=None, max_length=6)
-    completed: bool = False
+    # None leaves the existing completion flag unchanged. False would previously
+    # un-complete a finished workspace on every Settings preference save.
+    completed: bool | None = None
     agent: AgentBody | None = None
 
 

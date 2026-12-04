@@ -242,7 +242,7 @@ function Shell({
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [activeNav, setActiveNav] = useState("Overview");
-  const [settingsSection, setSettingsSection] = useState<"Organization" | "Account">("Organization");
+  const [settingsSection, setSettingsSection] = useState<"general" | "profile">("general");
   const [profileOpen, setProfileOpen] = useState(false);
   const [orgOpen, setOrgOpen] = useState(false);
   const [counts, setCounts] = useState<NavCounts>({});
@@ -397,8 +397,8 @@ function Shell({
                 <div className="menu profile-menu">
                   <div className="profile-summary"><Avatar initials={initials(session.user.full_name)} tone="blue" /><span><strong>{session.user.full_name}</strong><small>{session.user.email}</small></span></div>
                   <div className="menu-separator" />
-                  <button onClick={() => { setSettingsSection("Account"); navigate("Settings"); }}><Users size={16} /><span>Profile & preferences</span></button>
-                  <button onClick={() => { setSettingsSection("Organization"); navigate("Settings"); }}><Settings size={16} /><span>Workspace settings</span></button>
+                  <button onClick={() => { setSettingsSection("profile"); navigate("Settings"); }}><Users size={16} /><span>Profile & preferences</span></button>
+                  <button onClick={() => { setSettingsSection("general"); navigate("Settings"); }}><Settings size={16} /><span>Workspace settings</span></button>
                   <div className="menu-separator" />
                   <button onClick={() => void signOut()}><span>Sign out</span></button>
                 </div>
@@ -418,7 +418,7 @@ function Shell({
         {activeNav === "Analytics" ? <AnalyticsWorkspace onToast={setToast} onOpenCrm={() => navigate("CRM")} /> : null}
         {activeNav === "Campaigns" ? <CampaignsWorkspace onToast={setToast} /> : null}
         {activeNav === "Monitoring" ? <MonitoringWorkspace onToast={setToast} /> : null}
-        {activeNav === "Integrations" ? <IntegrationsWorkspace onToast={setToast} /> : null}
+        {activeNav === "Integrations" ? <IntegrationsWorkspace onToast={setToast} onOpenBilling={() => navigate("Billing")} /> : null}
         {activeNav === "Billing" ? <BillingWorkspace onToast={setToast} /> : null}
         {activeNav === "Platform" ? <PlatformWorkspace onToast={setToast} /> : null}
         {activeNav === "Settings" ? (
@@ -428,6 +428,7 @@ function Shell({
             onThemePreferenceChange={onThemePreferenceChange}
             onToast={setToast}
             onSessionExpired={() => void signOut()}
+            onOpenBilling={() => navigate("Billing")}
           />
         ) : null}
         {toast ? <div className="toast" role="status"><CheckCircle2 size={16} />{toast}</div> : null}
