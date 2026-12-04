@@ -258,6 +258,8 @@ def isolated_knowledge_query(question: str) -> str | None:
             if word in lower
         ]
         return " ".join(terms or ("onboarding", "checklist", "steps"))
+    if re.search(r"\bthe document you mentioned\b", lower):
+        return None
     if refers_to_earlier_record(text):
         stripped = re.sub(
             r"^you mentioned[^?—\-]*(?:—|-)\s*",
@@ -265,7 +267,11 @@ def isolated_knowledge_query(question: str) -> str | None:
             text,
             flags=re.IGNORECASE,
         ).strip()
-        if stripped and (_KNOWLEDGE.search(stripped.casefold()) or _RECORD_TOPIC.search(stripped)):
+        if stripped and (
+            re.search(r"\b(policy|checklist|compare|consultation|acknowledg\w*)\b", stripped, re.I)
+            or re.search(r"what does the .+ say\b", stripped, re.I)
+            or re.search(r"\b(according to|under)\b", stripped, re.I)
+        ):
             return stripped[:500]
     if re.search(r"\b(according to|under)\b", lower) and _KNOWLEDGE.search(lower):
         return text[:500]

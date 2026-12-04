@@ -168,16 +168,25 @@ def search_chunks(
         pool = fused
         title_filtered = _filter_by_title(list(fused.values()), query_terms)
         if title_filtered and len({item.title for item in title_filtered}) == 1:
-            kept_ids = {item.chunk.id for item in title_filtered}
-            pool = {key: value for key, value in fused.items() if key in kept_ids}
+            sole_title = next(iter({item.title for item in title_filtered}))
+            distinctive = {
+                term for term in query_terms if len(term) >= 5 and term not in _GENERIC_TITLE_TERMS
+            }
+            title_terms = _content_terms(sole_title)
+            if not (distinctive - title_terms):
+                kept_ids = {item.chunk.id for item in title_filtered}
+                pool = {key: value for key, value in fused.items() if key in kept_ids}
         evidence = _answerable(query, pool, query_terms, limit)
         if not evidence:
-            evidence = _select_evidence(
+            fallback = _select_evidence(
                 fused,
                 "hybrid_full",
                 query_terms,
                 settings.rag_vector_only_max_distance,
-            )[:limit]
+            )
+            if fallback:
+                fallback_pool = {item.chunk.id: item for item in fallback}
+                evidence = _answerable(query, fallback_pool, query_terms, limit)
     else:
         evidence = _select_evidence(
             fused, pipeline, query_terms, settings.rag_vector_only_max_distance
