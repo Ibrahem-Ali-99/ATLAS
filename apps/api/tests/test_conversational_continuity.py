@@ -8,8 +8,7 @@ from app.domains.knowledge.evidence import PassageView, select_answerable
 from app.domains.knowledge.retrieval import RetrievedChunk
 
 _PRIOR_USER = (
-    "According to Warehouse service overview, "
-    "how is cold-chain cargo handled in chilled bays?"
+    "According to Warehouse service overview, how is cold-chain cargo handled in chilled bays?"
 )
 _PRIOR_ASSISTANT = (
     "Warehouse service overview states: "
