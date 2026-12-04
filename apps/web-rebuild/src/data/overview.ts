@@ -285,7 +285,10 @@ export async function loadOverview(organizationId: string, period: string): Prom
       });
       const preferred = mapped.filter((item) => !item.noisy);
       const selected = (preferred.length ? preferred : mapped).slice(0, APPROVAL_PREVIEW_LIMIT);
-      return selected.map(({ noisy: _ignored, ...item }) => item);
+      return selected.map(({ noisy, ...item }) => {
+        void noisy;
+        return item;
+      });
     })(),
     activities: (() => {
       const mapped = analytics.recent_interactions.map((item, index) => {
@@ -311,8 +314,13 @@ export async function loadOverview(organizationId: string, period: string): Prom
           qualificationNoise,
         };
       });
-      const preferred = mapped.filter((item) => !item.qualificationNoise);
-      return preferred.slice(0, 8).map(({ qualificationNoise: _ignored, ...item }) => item);
+      return mapped
+        .filter((item) => !item.qualificationNoise)
+        .slice(0, 8)
+        .map(({ qualificationNoise, ...item }) => {
+          void qualificationNoise;
+          return item;
+        });
     })(),
     companyNames: companies.items.map((company) => company.name).filter((name) => !isQualificationLabel(name)),
   };
