@@ -149,7 +149,7 @@ test("settings shows the signed-in members", async ({ page }) => {
   await signIn(page);
   await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("button", { name: "Settings" }).click();
   await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
-  await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Members" }).click();
+  await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Team and permissions" }).click();
   await expect(page.getByText(admin.email)).toBeVisible();
 });
 

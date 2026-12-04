@@ -83,7 +83,9 @@ test("product website, industry walkthroughs, and case study stay coherent", asy
   await page.getByRole("button", { name: "Open profile menu" }).click();
   await page.getByRole("button", { name: "Workspace settings" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
-  await expect(page.getByText("Industry configuration")).toBeVisible();
+  await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Business configuration" }).click();
+  await expect(page.getByRole("heading", { name: "Business configuration" })).toBeVisible();
+  await expect(page.getByText("Industry pack")).toBeVisible();
   await captureApprovedEvidence(page, "docs/evidence/stage-5/workspace-settings.png");
 
   await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("button", { name: "Billing" }).click();

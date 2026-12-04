@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   CalendarDays,
   CheckCircle2,
@@ -375,24 +375,27 @@ export function IntegrationsWorkspace({
                     : CreditCard,
     }));
 
-  const reload = () =>
-    Promise.all([
-      listIntegrationRows(),
-      loadProviderStatus().catch(() => null),
-      webhookKeyStatus(),
-      loadCalendarConnection().catch(() => null),
-      loadBilling().catch(() => null),
-    ]).then(([rows, providers, key, calendarState, billing]) => {
-      setWebhook(key);
-      setCalendar(calendarState);
-      const next = withIcons(buildCards(rows, providers, key, calendarState, billing));
-      setItems(next);
-      setSelected((current) => (current ? next.find((item) => item.id === current.id) ?? null : null));
-    });
+  const reload = useCallback(
+    () =>
+      Promise.all([
+        listIntegrationRows(),
+        loadProviderStatus().catch(() => null),
+        webhookKeyStatus(),
+        loadCalendarConnection().catch(() => null),
+        loadBilling().catch(() => null),
+      ]).then(([rows, providers, key, calendarState, billing]) => {
+        setWebhook(key);
+        setCalendar(calendarState);
+        const next = withIcons(buildCards(rows, providers, key, calendarState, billing));
+        setItems(next);
+        setSelected((current) => (current ? next.find((item) => item.id === current.id) ?? null : null));
+      }),
+    [],
+  );
 
   useEffect(() => {
     reload().catch((error: unknown) => onToast(failureMessage(error)));
-  }, [onToast]);
+  }, [onToast, reload]);
 
   const filtered = useMemo(
     () =>

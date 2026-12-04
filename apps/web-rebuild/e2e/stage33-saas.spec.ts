@@ -116,17 +116,17 @@ test("workspace administration shows members and activity", async ({ page }) => 
   await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("button", { name: "Settings" }).click();
   await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
   await captureApprovedEvidence(page, "docs/evidence/stage-3-3/workspace-settings.png");
-  await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Members" }).click();
-  await expect(page.getByText("Members and invitations")).toBeVisible();
+  await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Team and permissions" }).click();
+  await expect(page.getByText("Team and permissions")).toBeVisible();
   await captureApprovedEvidence(page, "docs/evidence/stage-3-3/team-administration.png");
-  await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Activity" }).click();
-  await expect(page.getByText("Administrative activity")).toBeVisible();
+  await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Activity log" }).click();
+  await expect(page.getByRole("heading", { name: "Activity log" })).toBeVisible();
 });
 
 test("membership invitation can be accepted from sandbox mail", async ({ page }) => {
   await signIn(page);
   await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("button", { name: "Settings" }).click();
-  await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Members" }).click();
+  await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Team and permissions" }).click();
   await page.getByRole("button", { name: "Invite member" }).click();
   const invitee = `invitee-${Date.now()}@example.com`;
   await page.getByLabel("Email address").fill(invitee);

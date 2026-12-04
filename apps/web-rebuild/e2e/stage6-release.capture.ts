@@ -139,10 +139,11 @@ test("capture the Stage 6 portfolio package from a populated fictional workspace
   await page.getByText(/Detection completed/).waitFor({ state: "hidden", timeout: 8_000 }).catch(() => undefined);
   await page.getByRole("button", { name: "Open profile menu" }).click();
   await page.getByRole("button", { name: "Workspace settings" }).click();
+  await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Business configuration" }).click();
   const packs = page.getByRole("combobox", { name: "Available packs" });
   await packs.evaluate((element) => element.scrollIntoView({ block: "center" }));
   await expect(packs).toBeVisible();
-  await expect(page.getByText("Industry configuration", { exact: true })).toBeVisible();
+  await expect(page.getByText("Industry pack", { exact: true })).toBeVisible();
   await shot(page, "08-industry-configuration.png");
 
   await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("button", { name: "Workflows" }).click();
