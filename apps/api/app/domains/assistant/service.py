@@ -587,34 +587,70 @@ def _needs_citation_excerpt(question: str, answer: str, documents: list[Retrieve
 _COMPARE = re.compile(r"\b(compare|comparison|versus|vs\.?)\b", re.IGNORECASE)
 
 
-def _sentence_for_question(question: str, document: RetrievedChunk) -> str:
-    terms = {
+_CITATION_STOP = {
+    "according",
+    "cite",
+    "compare",
+    "comparison",
+    "customers",
+    "document",
+    "handled",
+    "internal",
+    "mentioned",
+    "mentions",
+    "overview",
+    "quickly",
+    "response",
+    "service",
+    "steps",
+    "warehouse",  # title cue; not enough alone for sentence choice
+}
+
+
+def _question_terms(question: str) -> set[str]:
+    return {
         term
         for term in re.findall(r"[a-z0-9]+", question.casefold())
-        if len(term) >= 4
-        and term
-        not in {
-            "compare",
-            "comparison",
-            "quickly",
-            "mentioned",
-            "internal",
-            "document",
-            "consultation",
-            "response",
-            "customers",
-        }
+        if len(term) >= 4 and term not in _CITATION_STOP
     }
-    sentences = re.split(r"(?<=[.!?])\s+|\n+", document.content.strip())
-    chosen = sentences[0] if sentences else document.content.strip()
-    best = -1
-    for sentence in sentences:
-        lowered = sentence.casefold()
-        score = sum(1 for term in terms if term in lowered)
-        if score > best:
-            best = score
-            chosen = sentence
-    return " ".join(chosen.split())
+
+
+def _split_sentences(text: str) -> list[str]:
+    parts = [part.strip() for part in re.split(r"(?<=[.!?])\s+|\n+", text.strip()) if part.strip()]
+    return parts or ([text.strip()] if text.strip() else [])
+
+
+def _sentence_score(question: str, sentence: str, terms: set[str]) -> int:
+    """Score a candidate sentence for the asked fact — never by title alone."""
+    lowered = sentence.casefold()
+    score = sum(1 for term in terms if term in lowered)
+    # Prefer answerable passages when the evidence module can decide.
+    from app.domains.knowledge.evidence import PassageView, select_answerable
+
+    if terms and select_answerable(question, [PassageView("s", "passage", sentence)], limit=1):
+        score += 2
+    return score
+
+
+def _best_sentence_for_question(question: str, content: str) -> tuple[str, int]:
+    terms = _question_terms(question)
+    sentences = _split_sentences(content)
+    if not sentences:
+        return "", 0
+    ranked = sorted(
+        ((sentence, _sentence_score(question, sentence, terms)) for sentence in sentences),
+        key=lambda item: item[1],
+        reverse=True,
+    )
+    chosen, score = ranked[0]
+    return " ".join(chosen.split()), score
+
+
+def _sentence_for_question(question: str, document: RetrievedChunk) -> str:
+    excerpt, score = _best_sentence_for_question(question, document.content)
+    if score <= 0:
+        return ""
+    return excerpt
 
 
 def _deterministic_isolated_answer(question: str, documents: list[RetrievedChunk]) -> str:
@@ -624,7 +660,9 @@ def _deterministic_isolated_answer(question: str, documents: list[RetrievedChunk
         by_title = {item.document_title.casefold(): item for item in documents}
         parts: list[str] = []
         for doc in documents[:4]:
-            parts.append(f"{doc.document_title}: {_sentence_for_question(question, doc)}")
+            sentence = _sentence_for_question(question, doc)
+            if sentence:
+                parts.append(f"{doc.document_title}: {sentence}")
         if "consultation" in question.casefold() and "follow" in question.casefold():
             consult = next(
                 (item for title, item in by_title.items() if "consultation" in title),
@@ -634,60 +672,41 @@ def _deterministic_isolated_answer(question: str, documents: list[RetrievedChunk
                 (item for title, item in by_title.items() if "follow" in title),
                 documents[1] if len(documents) > 1 else documents[0],
             )
-            return (
-                f"{consult.document_title}: {_sentence_for_question(question, consult)} "
-                f"{follow.document_title}: {_sentence_for_question(question, follow)}"
-            )
-        return " ".join(parts[:2])
-    priority_terms: tuple[str, ...] = ()
-    if re.search(r"\backnowledg", question, re.IGNORECASE):
-        priority_terms = ("acknowledged", "acknowledg", "business day", "one business")
-    elif re.search(r"\bonboarding|\bchecklist\b", question, re.IGNORECASE):
-        priority_terms = ("onboarding", "checklist", "contract", "survey", "credentials")
-    elif re.search(r"\bcold[\s-]?chain|chilled|warehouse", question, re.IGNORECASE):
-        priority_terms = ("cold", "chilled", "temperature", "bonded", "storage")
+            left = _sentence_for_question(question, consult)
+            right = _sentence_for_question(question, follow)
+            if left and right:
+                return f"{consult.document_title}: {left} {follow.document_title}: {right}"
+        if parts:
+            return " ".join(parts[:2])
+    ranked: list[tuple[RetrievedChunk, str, int]] = []
     for doc in documents:
-        for sentence in re.split(r"(?<=[.!?])\s+|\n+", doc.content.strip()):
-            lowered = sentence.casefold()
-            if priority_terms and any(term in lowered for term in priority_terms):
-                return f"{doc.document_title} states: {' '.join(sentence.split())}"
-    best = documents[0]
-    for candidate in documents[1:]:
-        title = candidate.document_title.casefold()
-        if "consultation" in title and "consultation" in question.casefold():
-            best = candidate
-            break
-        if "warehouse" in title and "warehouse" in question.casefold():
-            best = candidate
-            break
-    return f"{best.document_title} states: {_sentence_for_question(question, best)}"
+        sentence, score = _best_sentence_for_question(question, doc.content)
+        if score > 0 and sentence:
+            ranked.append((doc, sentence, score))
+    if not ranked:
+        return NO_RECORDS
+    ranked.sort(key=lambda item: item[2], reverse=True)
+    best_doc, best_sentence, _ = ranked[0]
+    return f"{best_doc.document_title} states: {best_sentence}"
 
 
 def _citation_from_excerpt(question: str, documents: list[RetrievedChunk]) -> str:
-    terms = {
-        term
-        for term in re.findall(r"[a-z0-9]+", question.casefold())
-        if len(term) >= 4 and term not in {"cite", "internal", "document", "mentions", "steps"}
-    }
-    document = documents[0]
-    best_score = sum(term in document.content.casefold() for term in terms)
-    for candidate in documents[1:]:
-        score = sum(term in candidate.content.casefold() for term in terms)
-        if score > best_score:
-            document = candidate
-            best_score = score
-    sentences = re.split(r"(?<=[.!?])\s+|\n+", document.content.strip())
-    priority = ("onboarding", "checklist", "contract", "survey", "business day", "step")
-    chosen = sentences[0] if sentences else document.content.strip()
-    best_sentence = -1
-    for sentence in sentences:
-        lowered = sentence.casefold()
-        score = sum(2 for item in priority if item in lowered)
-        score += sum(1 for term in terms if term in lowered)
-        if score > best_sentence:
-            best_sentence = score
-            chosen = sentence
-    excerpt = " ".join(chosen.split())
+    """Cite the passage that answers the asked fact — not an unrelated section.
+
+    Matching the requested document title is never enough. Prefer the sentence
+    whose content overlaps the requested subject/property; abstain when none do.
+    """
+    if not documents:
+        return NO_RECORDS
+    ranked: list[tuple[RetrievedChunk, str, int]] = []
+    for document in documents:
+        sentence, score = _best_sentence_for_question(question, document.content)
+        if score > 0 and sentence:
+            ranked.append((document, sentence, score))
+    if not ranked:
+        return NO_RECORDS
+    ranked.sort(key=lambda item: item[2], reverse=True)
+    document, excerpt, _ = ranked[0]
     if len(excerpt) > 360:
         excerpt = f"{excerpt[:357].rstrip()}…"
     return f"{document.document_title} states: {excerpt}"

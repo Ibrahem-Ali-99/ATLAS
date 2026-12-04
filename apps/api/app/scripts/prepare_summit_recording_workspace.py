@@ -275,7 +275,23 @@ def _grounded_assistant(
     )
     reply.raise_for_status()
     payload = reply.json()
-    sources = (payload.get("message") or {}).get("sources") or payload.get("citations") or []
+    message = payload.get("message") or {}
+    sources = message.get("sources") or payload.get("citations") or []
+    answer = str(message.get("content") or "")
+    lowered = answer.casefold()
+    relevant = any(
+        token in lowered for token in ("chilled", "cold", "temperature", "logging", "cargo")
+    )
+    irrelevant = any(
+        token in lowered
+        for token in ("onboarding checklist", "contract review", "access credentials")
+    )
+    if not sources or not relevant or irrelevant:
+        raise RuntimeError(
+            "Grounded assistant answer failed relevance check: "
+            f"sources={len(sources)} relevant={relevant} irrelevant={irrelevant} "
+            f"preview={answer[:180]!r}"
+        )
     progress = client.get(
         f"/api/v1/organizations/{org_id}/onboarding/progress",
         headers=headers,
@@ -283,8 +299,9 @@ def _grounded_assistant(
     progress.raise_for_status()
     return {
         "conversation_id": conversation_id,
-        "answer_preview": ((payload.get("message") or {}).get("content") or "")[:240],
+        "answer_preview": answer[:240],
         "source_count": len(sources),
+        "relevant": relevant,
         "progress": progress.json(),
     }
 

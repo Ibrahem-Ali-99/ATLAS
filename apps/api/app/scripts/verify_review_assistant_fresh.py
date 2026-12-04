@@ -15,11 +15,22 @@ FRESH_CHECKS: list[dict[str, Any]] = [
             "in chilled bays?"
         ),
         "any_tokens": ("chilled", "cold", "temperature", "logging", "cargo"),
+        "forbidden_tokens": ("onboarding checklist", "contract review", "access credentials"),
+        "require_sources": True,
+    },
+    {
+        "content": (
+            "According to Warehouse service overview, cite how cold-chain cargo is handled "
+            "in chilled bays."
+        ),
+        "any_tokens": ("chilled", "cold", "temperature", "logging"),
+        "forbidden_tokens": ("onboarding checklist", "contract review", "access credentials"),
         "require_sources": True,
     },
     {
         "content": "What are the onboarding checklist steps in our warehouse overview document?",
         "any_tokens": ("contract", "survey", "credentials", "checklist", "onboarding"),
+        "forbidden_tokens": ("temperature logging", "cold-chain", "chilled bays"),
         "require_sources": True,
     },
     {
@@ -96,12 +107,18 @@ def _assess(payload: dict, spec: dict[str, Any]) -> tuple[str, list[str]]:
     if spec.get("require_sources") and not _titles(payload):
         failures.append("missing_sources")
     tokens = spec.get("any_tokens") or ()
+    # Require the independently known fact tokens — not merely a citation.
     if tokens and not any(token in lowered for token in tokens):
         failures.append("missing_expected_fact")
+    forbidden = spec.get("forbidden_tokens") or ()
+    if forbidden and any(token in lowered for token in forbidden):
+        failures.append("irrelevant_cited_passage")
     if spec.get("expect_unsupported"):
         if re.search(r"\b(downing|quay lane|bs1)\b", lowered):
             failures.append("leaked_unsupported_detail")
-    elif re.search(r"could not confirm", lowered):
+        if _titles(payload) and not any(token in lowered for token in tokens):
+            failures.append("cited_without_supported_answer")
+    elif re.search(r"could not confirm|could not find a company document", lowered):
         failures.append("abstained")
     return answer, failures
 

@@ -59,7 +59,42 @@ export function IntelligenceWorkspace({
     void load();
   }, [load]);
 
-  const highPriority = useMemo(() => items.filter((item) => item.severity === "high" || item.severity === "critical").length, [items]);
+  const [page, setPage] = useState(1);
+  const pageSize = 8;
+  const highPriority = useMemo(
+    () => items.filter((item) => item.severity === "high" || item.severity === "critical").length,
+    [items],
+  );
+  const grouped = useMemo(() => {
+    const buckets = new Map<
+      string,
+      { sample: IntelligenceInsight; members: IntelligenceInsight[]; titles: Set<string> }
+    >();
+    for (const item of items) {
+      const key = item.detector_id;
+      const current = buckets.get(key);
+      if (current) {
+        current.members.push(item);
+        current.titles.add(item.title);
+        if (tone(item.severity) === "red" && tone(current.sample.severity) !== "red") {
+          current.sample = item;
+        }
+      } else {
+        buckets.set(key, { sample: item, members: [item], titles: new Set([item.title]) });
+      }
+    }
+    return [...buckets.values()].sort((left, right) => {
+      const rank = (severity: IntelligenceInsight["severity"]) =>
+        severity === "critical" ? 0 : severity === "high" ? 1 : severity === "medium" ? 2 : 3;
+      return rank(left.sample.severity) - rank(right.sample.severity) || right.members.length - left.members.length;
+    });
+  }, [items]);
+  const pageCount = Math.max(1, Math.ceil(grouped.length / pageSize));
+  const visible = grouped.slice((page - 1) * pageSize, page * pageSize);
+
+  useEffect(() => {
+    setPage(1);
+  }, [filter, items.length]);
 
   async function refresh() {
     setRefreshing(true);
@@ -139,13 +174,82 @@ export function IntelligenceWorkspace({
         {error ? <div className="state-banner error" role="alert"><AlertTriangle size={16} /> {error}</div> : null}
         {loading ? <div className="module-loading" role="status"><RefreshCw size={18} /> Loading insights…</div> : null}
         {!loading && !items.length ? <div className="module-empty"><Check size={26} /><strong>No active conditions</strong><p>Nothing in this category currently needs attention. Use Refresh detection after new inquiries, overdue tasks, or stalled opportunities are recorded.</p></div> : null}
-        {!loading && items.length ? <div className="intelligence-list">{items.map((item) => (
-          <article className="intelligence-card" key={item.id}>
-            <div className="intelligence-card-top"><Badge tone={tone(item.severity)}>{item.severity}</Badge><Badge>{readable(item.lifecycle_state)}</Badge><Badge>{readable(item.category)}</Badge><span>{readable(item.detector_id)}</span></div>
-            <button className="intelligence-card-button" onClick={() => setSelected(item)}><strong>{item.title}</strong><p>{item.description}</p></button>
-            <div className="intelligence-card-footer"><span>{item.affected_entities.map((entity) => entity.label).filter(Boolean).join(" · ") || `${item.evidence.length} supporting record${item.evidence.length === 1 ? "" : "s"}`} · observed {new Date(item.last_observed_at).toLocaleString()}</span><div><Button size="sm" onClick={() => void investigate(item)} disabled={working === item.id}><Bot size={13} /> Investigate</Button>{item.proposal_type ? <Button size="sm" variant="primary" onClick={() => void prepare(item)} disabled={working === item.id}>Prepare draft</Button> : null}</div></div>
-          </article>
-        ))}</div> : null}
+        {!loading && items.length ? (
+          <>
+            <p className="detail-copy intelligence-list-meta">
+              {items.length} active condition{items.length === 1 ? "" : "s"} grouped into {grouped.length} priorit{grouped.length === 1 ? "y" : "ies"}.
+            </p>
+            <div className="intelligence-list">
+              {visible.map(({ sample, members, titles }) => {
+                const distinct = [...titles];
+                const title =
+                  members.length > 1 && distinct.length > 1
+                    ? `${readable(sample.detector_id)} across ${members.length} customer records`
+                    : sample.title;
+                const consequence =
+                  members.length > 1
+                    ? `${members.length} related conditions share this detector. Open any card to review the specific customer or workflow record.`
+                    : sample.description;
+                const entityLabel =
+                  sample.affected_entities.map((entity) => entity.label).filter(Boolean).join(" · ") ||
+                  `${sample.evidence.length} supporting record${sample.evidence.length === 1 ? "" : "s"}`;
+                return (
+                  <article className="intelligence-card" key={`${sample.detector_id}-${sample.id}`}>
+                    <div className="intelligence-card-top">
+                      <Badge tone={tone(sample.severity)}>{sample.severity}</Badge>
+                      <Badge>{readable(sample.lifecycle_state)}</Badge>
+                      <Badge>{readable(sample.category)}</Badge>
+                      <span>{readable(sample.detector_id)}</span>
+                      {members.length > 1 ? <Badge tone="blue">{members.length} related</Badge> : null}
+                    </div>
+                    <button className="intelligence-card-button" onClick={() => setSelected(sample)}>
+                      <strong>{title}</strong>
+                      <p>{consequence}</p>
+                    </button>
+                    <div className="intelligence-card-footer">
+                      <span>
+                        {entityLabel} · observed {new Date(sample.last_observed_at).toLocaleString()}
+                      </span>
+                      <div>
+                        <Button size="sm" onClick={() => void investigate(sample)} disabled={working === sample.id}>
+                          <Bot size={13} /> Investigate
+                        </Button>
+                        {sample.proposal_type ? (
+                          <Button size="sm" variant="primary" onClick={() => void prepare(sample)} disabled={working === sample.id}>
+                            Prepare draft
+                          </Button>
+                        ) : null}
+                      </div>
+                    </div>
+                    {members.length > 1 ? (
+                      <div className="intelligence-related">
+                        {members.slice(0, 6).map((member) => (
+                          <button key={member.id} type="button" onClick={() => setSelected(member)}>
+                            {member.title}
+                          </button>
+                        ))}
+                        {members.length > 6 ? <span>+{members.length - 6} more</span> : null}
+                      </div>
+                    ) : null}
+                  </article>
+                );
+              })}
+            </div>
+            {pageCount > 1 ? (
+              <div className="pager" role="navigation" aria-label="Insight pages">
+                <Button size="sm" variant="secondary" disabled={page <= 1} onClick={() => setPage((value) => value - 1)}>
+                  Previous
+                </Button>
+                <span>
+                  Page {page} of {pageCount}
+                </span>
+                <Button size="sm" variant="secondary" disabled={page >= pageCount} onClick={() => setPage((value) => value + 1)}>
+                  Next
+                </Button>
+              </div>
+            ) : null}
+          </>
+        ) : null}
       </section>
       {selected ? <>
         <button className="drawer-backdrop" aria-label="Close insight details" onClick={() => setSelected(null)} />
