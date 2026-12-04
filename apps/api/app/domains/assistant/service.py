@@ -450,8 +450,15 @@ def _from_plan(
             )
         from app.domains.assistant.continuity import is_conversational_follow_up
         from app.domains.assistant.rewrite import rewrite_question
+        from app.domains.assistant.routing import refers_to_earlier_record
 
-        if is_conversational_follow_up(question, history) and plan.documents:
+        # Explicit "document you mentioned" turns still use the model evidence
+        # pack. Deterministic reuse is for elliptical confirmations only.
+        if (
+            is_conversational_follow_up(question, history)
+            and plan.documents
+            and not refers_to_earlier_record(question)
+        ):
             titles = [document.document_title for document in plan.documents[:4]]
             retrieval_question = rewrite_question(question, history, titles)
             grounded = _deterministic_isolated_answer(retrieval_question, plan.documents)

@@ -183,13 +183,22 @@ def plan_structured_request(question: str, history: list[tuple[str, str]]) -> Ex
                 re.IGNORECASE,
             )
             if match:
-                target = match.group(1).strip(" .?!,;:")
-                target = re.sub(
+                candidate = match.group(1).strip(" .?!,;:")
+                candidate = re.sub(
                     r"^(?:the\s+)?(?:customer|company|contact|lead|account)\s+",
                     "",
-                    target,
+                    candidate,
                     flags=re.IGNORECASE,
                 )
+                if candidate.casefold() not in {
+                    "",
+                    "this",
+                    "that",
+                    "this customer",
+                    "that customer",
+                    "customer",
+                }:
+                    target = candidate
         if not target:
             return ExecutionPlan(
                 journey="customer_summary",

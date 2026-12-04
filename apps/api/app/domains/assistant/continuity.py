@@ -61,6 +61,11 @@ def is_conversational_follow_up(question: str, history: list[tuple[str, str]]) -
         return False
     words = _TOKEN.findall(lowered)
     if len(words) <= 10 and _CONFIRMATION.search(lowered):
+        # Short polarity questions that already name several concrete terms are
+        # usually self-contained ("Is bonded warehousing available at the pier?").
+        content_words = [word for word in words if word not in _STOP and len(word) >= 4]
+        if len(content_words) >= 4:
+            return False
         return True
     return False
 

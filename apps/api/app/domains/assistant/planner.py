@@ -437,7 +437,7 @@ def _select(
         tools.append(("list_tasks", _with_limit({"overdue_only": True}, count)))
         return tools[:3]
     if _SALES_PRIORITY.search(text) and (
-        _OPPORTUNITIES.search(text) or _LEADS.search(text) or "sales" in text or "prospect" in text
+        _OPPORTUNITIES.search(text) or "sales" in text or "prospect" in text
     ):
         tools.append(("sales_prioritization", _with_limit({"limit": count or 8}, count)))
         return tools
@@ -472,7 +472,7 @@ def _select(
         tools.append(("list_companies", _with_limit(company_args, count)))
     # An operations lead is a document fact; leads needing attention are CRM
     # records. Knowledge intent wins when the question asks for the former.
-    if _LEADS.search(text) and not knowledge and not _SALES_PRIORITY.search(text):
+    if _LEADS.search(text) and not knowledge:
         attention = bool(
             re.search(r"priorit|attention|open lead|need", text) or _UNOWNED.search(text)
         )
