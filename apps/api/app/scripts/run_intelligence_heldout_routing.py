@@ -83,6 +83,7 @@ def main(argv: list[str] | None = None) -> int:
         help="Which corpus split to score (default: heldout).",
     )
     args = parser.parse_args(argv)
+    report: dict[str, object]
     if args.split == "all":
         report = {
             "heldout": run_split("heldout"),
