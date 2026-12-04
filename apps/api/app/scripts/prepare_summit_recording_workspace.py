@@ -324,7 +324,8 @@ def _ensure_campaign_audience(
         if item.get("status") and not item.get("archived_at")
     }
     preferred = [s for s in ("qualified", "contacted", "new", "proposal") if s in statuses]
-    for status in preferred or sorted(statuses):
+    candidates = list(preferred) if preferred else sorted(statuses)
+    for status in candidates:
         created = client.post(
             f"/api/v1/organizations/{org_id}/segments",
             headers=headers,
