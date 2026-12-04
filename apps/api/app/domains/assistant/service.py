@@ -693,6 +693,40 @@ def _citation_from_excerpt(question: str, documents: list[RetrievedChunk]) -> st
     return f"{document.document_title} states: {excerpt}"
 
 
+def _note_grounded_onboarding(db: Session, turn: PreparedTurn, message: MessageOut) -> None:
+    """Count genuine cited Assistant answers toward onboarding progress."""
+    if not message.sources:
+        return
+    from app.domains.audit.models import AuditEvent
+    from app.domains.audit.service import record_event
+
+    organization_id = turn.conversation.organization_id
+    already = db.scalar(
+        select(AuditEvent.id)
+        .where(
+            AuditEvent.organization_id == organization_id,
+            AuditEvent.action == "onboarding.assistant_grounded",
+        )
+        .limit(1)
+    )
+    if already is not None:
+        return
+    record_event(
+        db,
+        organization_id,
+        "onboarding.assistant_grounded",
+        {
+            "conversation_id": str(turn.conversation.id),
+            "message_id": str(message.id),
+            "source_count": len(message.sources),
+        },
+        actor_id=turn.conversation.user_id,
+    )
+    # _save_answer / finish_execution already committed; persist this audit row
+    # before the request session closes without an auto-commit.
+    db.commit()
+
+
 def save_completed_turn(db: Session, turn: PreparedTurn, answer: str) -> ReplyOut:
     if turn.refusal is not None:
         message = _latest_assistant(db, turn.conversation.id)
@@ -720,6 +754,7 @@ def save_completed_turn(db: Session, turn: PreparedTurn, answer: str) -> ReplyOu
                     db, turn.conversation.organization_id, [saved.id]
                 ).get(saved.id, []),
             )
+            _note_grounded_onboarding(db, turn, message)
             search = turn.document_search
             if search not in {"ready", "empty", "unconfigured", "unavailable", "skipped"}:
                 search = "empty"
@@ -743,6 +778,7 @@ def save_completed_turn(db: Session, turn: PreparedTurn, answer: str) -> ReplyOu
                 saved.id, []
             ),
         )
+    _note_grounded_onboarding(db, turn, message)
     search = turn.document_search
     if search not in {"ready", "empty", "unconfigured", "unavailable", "skipped"}:
         search = "empty"

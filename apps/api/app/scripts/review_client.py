@@ -32,11 +32,18 @@ def load_review_env(env_path: Path | None = None) -> Path:
 
 
 def review_api_base() -> str:
-    return (
-        os.environ.get("ATLAS_REVIEW_API_URL")
-        or os.environ.get("ATLAS_PUBLIC_API_URL")
-        or "http://127.0.0.1:8020"
-    ).rstrip("/")
+    """Return the host-local review API URL.
+
+    ATLAS_PUBLIC_API_URL may be host.docker.internal for container callbacks; local
+    host scripts must use loopback instead of that Docker-only hostname.
+    """
+    explicit = (os.environ.get("ATLAS_REVIEW_API_URL") or "").rstrip("/")
+    if explicit:
+        return explicit
+    public = (os.environ.get("ATLAS_PUBLIC_API_URL") or "").rstrip("/")
+    if public and "host.docker.internal" not in public.casefold():
+        return public
+    return "http://127.0.0.1:8020"
 
 
 def review_owner_credentials() -> tuple[str, str]:
