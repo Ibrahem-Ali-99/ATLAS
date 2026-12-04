@@ -204,8 +204,6 @@ def main() -> int:
         "status_code": relogin.status_code,
     }
 
-    # Tenant isolation: owner.review must not see the disposable workspace companies by default slug.
-    owner_email = "owner.review@atlas-review.example"
     # Isolation check via unauthorized org access using lifecycle session against Summit Lane.
     csrf2 = relogin.json()["csrf_token"]
     summit = "0c5b1574-20a6-4ae0-9bb6-d81f28f5eb5c"

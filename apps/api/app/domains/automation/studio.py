@@ -447,7 +447,10 @@ def starter_templates() -> list[RegistryTemplate]:
                         id="trigger",
                         type="intelligence_insight",
                         label="Overdue opportunity",
-                        config={"detector_id": "overdue_opportunity_follow_up", "category": "sales"},
+                        config={
+                            "detector_id": "overdue_opportunity_follow_up",
+                            "category": "sales",
+                        },
                         ui={"x": 80, "y": 140},
                     ),
                     GraphNode(

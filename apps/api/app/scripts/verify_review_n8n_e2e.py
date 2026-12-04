@@ -14,7 +14,6 @@ import subprocess
 import time
 import uuid
 from datetime import UTC, datetime
-from pathlib import Path
 from typing import Any
 
 import httpx
@@ -179,11 +178,7 @@ def _signed_post(
     idempotency_key: str,
     payload: dict[str, Any] | None,
 ) -> httpx.Response:
-    body = (
-        b"{}"
-        if payload is None
-        else json.dumps(payload, separators=(",", ":")).encode()
-    )
+    body = b"{}" if payload is None else json.dumps(payload, separators=(",", ":")).encode()
     ts = str(int(time.time()))
     signature = _sign(secret, ts, idempotency_key, body)
     return client.post(
@@ -588,7 +583,7 @@ def main() -> int:
             )
         )
 
-    # Full schedule-path execute (may touch multiple leads; tolerate partial rate-limit after evidence)
+    # Full schedule-path execute; tolerate partial rate-limit after evidence.
     execute = subprocess.run(
         [
             "docker",
@@ -603,9 +598,7 @@ def main() -> int:
         check=False,
     )
     follow_execs = [
-        row
-        for row in _n8n_executions()
-        if row.get("workflow_id") == "TmmFFgHVuxOtppYQ"
+        row for row in _n8n_executions() if row.get("workflow_id") == "TmmFFgHVuxOtppYQ"
     ]
     steps.update(
         _step(
@@ -697,7 +690,12 @@ def main() -> int:
         )
     else:
         steps.update(
-            _step("key_rotation", "FAIL", status_code=rotated.status_code, detail=rotated.text[:200])
+            _step(
+                "key_rotation",
+                "FAIL",
+                status_code=rotated.status_code,
+                detail=rotated.text[:200],
+            )
         )
 
     _compose("stop")

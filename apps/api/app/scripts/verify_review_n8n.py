@@ -93,7 +93,7 @@ def main() -> int:
     lead_id = lead.json()["id"]
     steps["lead_created"] = {"class": "PASS", "lead_id": lead_id}
 
-    # Locate a dispatching/accepted workflow run for this lead if present; else synthesize callback payload.
+    # Locate a dispatching/accepted run for this lead; else synthesize callback payload.
     runs = client.get(
         f"/api/v1/organizations/{organization_id}/automations",
         headers=headers,
@@ -245,10 +245,13 @@ def main() -> int:
         idempotency_key="review-n8n-dup-fixed",
         payload=dup_payload,
     )
+    duplicate_ok = (
+        first.status_code < 400
+        and second.status_code < 400
+        and first.status_code == second.status_code
+    )
     steps["duplicate_callback"] = {
-        "class": "PASS"
-        if first.status_code < 400 and second.status_code < 400 and first.status_code == second.status_code
-        else "FAIL",
+        "class": "PASS" if duplicate_ok else "FAIL",
         "first": first.status_code,
         "second": second.status_code,
         "first_body": first.text[:200],
@@ -263,8 +266,14 @@ def main() -> int:
         "value": key_status.get("last_accepted_at") if key_status else None,
     }
 
-    failed = [name for name, row in steps.items() if isinstance(row, dict) and row.get("class") == "FAIL"]
-    blocked = [name for name, row in steps.items() if isinstance(row, dict) and row.get("class") == "BLOCKED"]
+    failed = [
+        name for name, row in steps.items() if isinstance(row, dict) and row.get("class") == "FAIL"
+    ]
+    blocked = [
+        name
+        for name, row in steps.items()
+        if isinstance(row, dict) and row.get("class") == "BLOCKED"
+    ]
     _write({"steps": steps, "failed": failed, "blocked": blocked, "n8n_base": n8n_base})
     print(f"evidence={_out()} failed={len(failed)} blocked={len(blocked)}")
     return 1 if failed else 0

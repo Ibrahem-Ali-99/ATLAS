@@ -345,7 +345,11 @@ def main() -> int:
                 run = client.post(
                     f"{base}/workflows/{workflow_id}/runs",
                     headers=headers,
-                    json={"input": {"note": "manual event substitute authorized for this template"}},
+                    json={
+                        "input": {
+                            "note": "manual event substitute authorized for this template",
+                        }
+                    },
                 )
                 row["event_status"] = run.status_code
                 row["event_id"] = run.json().get("id") if run.status_code < 400 else None
