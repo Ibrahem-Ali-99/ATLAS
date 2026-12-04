@@ -43,17 +43,19 @@ function readableStep(step: string): string {
   return step.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
-function synthesizeTimeline(detail: Awaited<ReturnType<typeof getRun>> | null, selected: AgentRun) {
+type TimelineStep = { title: string; detail: string; state: "complete" | "failed" };
+
+function synthesizeTimeline(detail: Awaited<ReturnType<typeof getRun>> | null, selected: AgentRun): TimelineStep[] {
   if (detail?.events.length) {
     return detail.events.map((event) => ({
       title: readableStep(event.step),
       detail: event.error_message || readableStep(event.status),
-      state: event.status === "failed" ? "failed" as const : "complete" as const,
+      state: event.status === "failed" ? "failed" : "complete",
     }));
   }
-  const steps = [
-    { title: "Run initiated", detail: `Inquiry agent started for “${selected.linked}”.`, state: "complete" as const },
-    { title: "Business context retrieved", detail: "Linked inquiry and customer context were loaded for the run.", state: "complete" as const },
+  const steps: TimelineStep[] = [
+    { title: "Run initiated", detail: `Inquiry agent started for “${selected.linked}”.`, state: "complete" },
+    { title: "Business context retrieved", detail: "Linked inquiry and customer context were loaded for the run.", state: "complete" },
   ];
   if (detail?.approvals.length) {
     for (const approval of detail.approvals) {
