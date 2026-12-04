@@ -166,7 +166,71 @@ export function IntelligenceWorkspace({
 export function IntelligenceSummary({ onOpen }: { onOpen: () => void }) {
   const [items, setItems] = useState<IntelligenceInsight[]>([]);
   useEffect(() => {
-    loadInsights({ state: "active" }).then((result) => setItems(result.items.slice(0, 3))).catch(() => setItems([]));
+    loadInsights({ state: "active" }).then((result) => setItems(result.items)).catch(() => setItems([]));
   }, []);
-  return <section className="panel intelligence-summary" aria-labelledby="intelligence-summary-heading"><div className="panel-header"><div><h2 id="intelligence-summary-heading">Intelligence Center</h2><p>{items.length ? `${items.length} priority condition${items.length === 1 ? "" : "s"} found` : "No active conditions found"}</p></div><Button size="sm" onClick={onOpen}>Open center</Button></div>{items.length ? <div className="intelligence-summary-list">{items.map((item) => <button key={item.id} onClick={onOpen}><Badge tone={tone(item.severity)}>{item.severity}</Badge><span><strong>{item.title}</strong><small>{readable(item.detector_id)}</small></span></button>)}</div> : <div className="module-empty compact"><Check size={20} /><span>Detection is quiet for this workspace.</span></div>}</section>;
+  const grouped = useMemo(() => {
+    const buckets = new Map<string, { sample: IntelligenceInsight; count: number; entityCount: number; titles: Set<string> }>();
+    for (const item of items) {
+      const key = item.detector_id;
+      const current = buckets.get(key);
+      const entityCount = item.affected_entities?.length || item.evidence?.length || 1;
+      if (current) {
+        current.count += 1;
+        current.entityCount += entityCount;
+        current.titles.add(item.title);
+        if (tone(item.severity) === "red" && tone(current.sample.severity) !== "red") current.sample = item;
+      } else {
+        buckets.set(key, { sample: item, count: 1, entityCount, titles: new Set([item.title]) });
+      }
+    }
+    return [...buckets.values()]
+      .sort((left, right) => {
+        const rank = (severity: IntelligenceInsight["severity"]) =>
+          severity === "critical" ? 0 : severity === "high" ? 1 : severity === "medium" ? 2 : 3;
+        return rank(left.sample.severity) - rank(right.sample.severity) || right.count - left.count;
+      })
+      .slice(0, 4)
+      .map((bucket) => {
+        const distinctTitles = [...bucket.titles];
+        const title =
+          bucket.count > 1 && distinctTitles.length > 1
+            ? `${readable(bucket.sample.detector_id)} across ${bucket.count} records`
+            : bucket.sample.title;
+        return { ...bucket, summaryTitle: title };
+      });
+  }, [items]);
+  const totalConditions = items.length;
+  return (
+    <section className="panel intelligence-summary" aria-labelledby="intelligence-summary-heading">
+      <div className="panel-header">
+        <div>
+          <h2 id="intelligence-summary-heading">Intelligence Center</h2>
+          <p>
+            {totalConditions
+              ? `${totalConditions} active condition${totalConditions === 1 ? "" : "s"} · ${grouped.length} priorit${grouped.length === 1 ? "y" : "ies"} shown`
+              : "No active conditions found"}
+          </p>
+        </div>
+        <Button size="sm" onClick={onOpen}>Open center</Button>
+      </div>
+      {grouped.length ? (
+        <div className="intelligence-summary-list">
+          {grouped.map(({ sample, count, entityCount, summaryTitle }) => (
+            <button key={`${sample.detector_id}-${sample.id}`} onClick={onOpen}>
+              <Badge tone={tone(sample.severity)}>{sample.severity}</Badge>
+              <span>
+                <strong>{summaryTitle}</strong>
+                <small>
+                  {readable(sample.detector_id)}
+                  {count > 1 ? ` · ${count} related records` : entityCount > 1 ? ` · ${entityCount} supporting records` : ""}
+                </small>
+              </span>
+            </button>
+          ))}
+        </div>
+      ) : (
+        <div className="module-empty compact"><Check size={20} /><span>Detection is quiet for this workspace.</span></div>
+      )}
+    </section>
+  );
 }

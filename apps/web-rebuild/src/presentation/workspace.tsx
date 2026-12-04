@@ -406,7 +406,7 @@ function Shell({
             </div>
           </div>
         </header>
-        {activeNav === "Overview" ? <Overview organizationId={organizationId} organizationName={organizationName} firstName={firstName} onApproved={() => void loadNavCounts(organizationId).then(setCounts)} onOpenSetup={(section, crm) => { if (crm) openCrm(crm, ""); else navigate(section); }} onOpenIntelligence={() => navigate("Intelligence")} /> : null}
+        {activeNav === "Overview" ? <Overview organizationId={organizationId} organizationName={organizationName} firstName={firstName} onApproved={() => void loadNavCounts(organizationId).then(setCounts)} onOpenSetup={(section, crm) => { if (crm) openCrm(crm, ""); else navigate(section); }} onOpenIntelligence={() => navigate("Intelligence")} onOpenApprovals={() => navigate("Approvals")} /> : null}
         {activeNav === "Intelligence" ? <IntelligenceWorkspace onToast={setToast} onOpenAssistant={(prompt) => { setAssistantPrompt(prompt); navigate("Assistant"); }} /> : null}
         {activeNav === "CRM" ? <CRMWorkspace section={crmSection} onSectionChange={setCrmSection} onToast={setToast} focusQuery={crmFocus} onOpenInbox={() => navigate("Inbox")} /> : null}
         {activeNav === "Inbox" ? <InboxWorkspace onToast={setToast} onOpenCrm={openCrm} focusQuery={inboxFocus} /> : null}
@@ -438,14 +438,17 @@ function Shell({
   );
 }
 
-function SetupChecklist({ onOpen }: { onOpen: (section: string, crm?: CRMSection) => void }) {
+function SetupChecklist({ organizationId, onOpen }: { organizationId: string; onOpen: (section: string, crm?: CRMSection) => void }) {
+  const storageKey = `atlas.setupChecklist.dismissed.${organizationId}`;
   const [progress, setProgress] = useState<Record<string, boolean> | null>(null);
   const [providersReady, setProvidersReady] = useState(false);
+  const [dismissed, setDismissed] = useState(false);
   useEffect(() => {
+    setDismissed(window.localStorage.getItem(storageKey) === "1");
     loadOnboardingProgress().then(setProgress).catch(() => setProgress(null));
     loadProviderStatus().then((status) => setProvidersReady(Boolean(status.llm_ready && status.embedding_ready))).catch(() => setProvidersReady(false));
-  }, []);
-  if (!progress) return null;
+  }, [storageKey]);
+  if (!progress || dismissed) return null;
   const items: { key: string; title: string; section: string; crm?: CRMSection }[] = [
     { key: "profile", title: "Save the organization profile", section: "Settings" },
     { key: "company", title: "Add the first company", section: "CRM", crm: "Companies" },
@@ -458,7 +461,42 @@ function SetupChecklist({ onOpen }: { onOpen: (section: string, crm?: CRMSection
   ];
   const completed = items.filter((item) => progress[item.key]).length;
   if (completed === items.length) return null;
-  return <section className="panel" aria-labelledby="setup-checklist"><div className="panel-header"><div><h2 id="setup-checklist">Getting started</h2><p role="status">{completed} of {items.length} steps completed</p></div></div><div className="pipeline-list">{items.map((item) => <button className="pipeline-row" key={item.key} onClick={() => onOpen(item.section, item.crm)}><span className={`status-dot ${progress[item.key] ? "dot-green" : "dot-amber"}`} /><span className="pipeline-label">{item.title}</span><strong>{progress[item.key] ? "Done" : "Open"}</strong><ChevronRight size={14} /></button>)}</div></section>;
+  const remaining = items.filter((item) => !progress[item.key]);
+  const visible = remaining.length ? remaining : items;
+  return (
+    <section className="panel setup-checklist" aria-labelledby="setup-checklist">
+      <div className="panel-header">
+        <div>
+          <h2 id="setup-checklist">Getting started</h2>
+          <p role="status">{completed} of {items.length} steps completed · {remaining.length} remaining</p>
+        </div>
+        <Button
+          size="sm"
+          variant="ghost"
+          aria-label="Dismiss getting started"
+          onClick={() => {
+            window.localStorage.setItem(storageKey, "1");
+            setDismissed(true);
+          }}
+        >
+          <X size={14} /> Dismiss
+        </Button>
+      </div>
+      <div className="setup-checklist-list">
+        {visible.map((item) => (
+          <button className="setup-checklist-row" key={item.key} onClick={() => onOpen(item.section, item.crm)}>
+            <span className={`status-dot ${progress[item.key] ? "dot-green" : "dot-amber"}`} />
+            <span className="setup-checklist-copy">
+              <strong>{item.title}</strong>
+              <small>{progress[item.key] ? "Completed" : "Recommended next step"}</small>
+            </span>
+            <Badge tone={progress[item.key] ? "green" : "amber"}>{progress[item.key] ? "Done" : "Open"}</Badge>
+            <ChevronRight size={14} />
+          </button>
+        ))}
+      </div>
+    </section>
+  );
 }
 
 function WorkspaceSearch({ open, onClose, onNavigate, onRecord }: { open: boolean; onClose: () => void; onNavigate: (label: string) => void; onRecord: (section: CRMSection, query: string) => void }) {
@@ -497,6 +535,7 @@ function Overview({
   onApproved,
   onOpenSetup,
   onOpenIntelligence,
+  onOpenApprovals,
 }: {
   organizationId: string;
   organizationName: string;
@@ -504,6 +543,7 @@ function Overview({
   onApproved: () => void;
   onOpenSetup: (section: string, crm?: CRMSection) => void;
   onOpenIntelligence: () => void;
+  onOpenApprovals: () => void;
 }) {
   const [period, setPeriod] = useState("30d");
   const [data, setData] = useState<OverviewSnapshot | null>(null);
@@ -623,20 +663,54 @@ function Overview({
         </div>
         <section className="metric-grid" aria-label="Workspace metrics">
           <MetricCard label="Companies" value={String(data.companies)} meta="Total accounts" icon={Building2} onClick={() => setDrilldown("Companies")} />
-          <MetricCard label="Active leads" value={String(data.activeLeads)} meta={`${data.leadsTotal} total leads`} icon={BriefcaseBusiness} onClick={() => setDrilldown("Active leads")} />
+          <MetricCard
+            label="Active leads"
+            value={String(data.activeLeads)}
+            meta={`${data.qualifiedLeads} qualified · ${data.leadsTotal} total`}
+            icon={BriefcaseBusiness}
+            onClick={() => setDrilldown("Active leads")}
+          />
           <MetricCard label="Open inquiries" value={String(data.openInquiries)} meta="Awaiting response" icon={MessageSquareText} onClick={() => setDrilldown("Open inquiries")} />
-          <MetricCard label="Pending approvals" value={String(data.pendingApprovals)} meta="Needs review" icon={BadgeCheck} onClick={() => setDrilldown("Pending approvals")} />
+          <MetricCard
+            label="Pending approvals"
+            value={String(data.pendingApprovals)}
+            meta={data.approvalsTotal > data.approvals.length ? `${data.approvals.length} shown on overview` : "Needs review"}
+            icon={BadgeCheck}
+            onClick={onOpenApprovals}
+          />
         </section>
-        {(industry?.metrics.definitions ?? []).filter((item) => item.key !== "open_inquiries").length ? (
-          <section className="metric-grid" aria-label={`${industry?.pack.name ?? "Industry"} metrics`}>
-            {(industry?.metrics.definitions ?? []).filter((item) => item.key !== "open_inquiries").slice(0, 4).map((definition) => {
+        {(() => {
+          const industryCards = (industry?.metrics.definitions ?? [])
+            .filter((item) => item.key !== "open_inquiries" && item.key !== "qualified_leads")
+            .slice(0, 4)
+            .map((definition) => {
               const raw = industry?.metrics.values[definition.key];
-              const display = raw == null ? "—" : Array.isArray(raw) ? raw.map((item) => typeof item === "object" && item && "currency" in item ? `${(item as { currency: string }).currency} ${(item as { amount: number }).amount}` : String(item)).join(" · ") || "—" : String(raw);
-              return <MetricCard key={definition.key} label={definition.label} value={display} meta={industry?.metrics.note || definition.window} icon={BriefcaseBusiness} onClick={() => setDrilldown(definition.label)} />;
-            })}
-          </section>
-        ) : null}
-        <SetupChecklist onOpen={onOpenSetup} />
+              const display =
+                raw == null
+                  ? "—"
+                  : Array.isArray(raw)
+                    ? raw
+                        .map((item) =>
+                          typeof item === "object" && item && "currency" in item
+                            ? `${(item as { currency: string }).currency} ${Number((item as { amount: number }).amount).toLocaleString()}`
+                            : String(item),
+                        )
+                        .join(" · ") || "—"
+                    : typeof raw === "number"
+                      ? raw.toLocaleString()
+                      : String(raw);
+              return { key: definition.key, label: definition.label, value: display, meta: industry?.metrics.note || definition.window };
+            });
+          if (industryCards.length < 2) return null;
+          return (
+            <section className={`metric-grid metric-grid-${Math.min(4, industryCards.length)}`} aria-label={`${industry?.pack.name ?? "Industry"} metrics`}>
+              {industryCards.map((card) => (
+                <MetricCard key={card.key} label={card.label} value={card.value} meta={card.meta} icon={BriefcaseBusiness} onClick={() => setDrilldown(card.label)} />
+              ))}
+            </section>
+          );
+        })()}
+        <SetupChecklist organizationId={organizationId} onOpen={onOpenSetup} />
         <IntelligenceSummary onOpen={onOpenIntelligence} />
         <div className="overview-grid">
           <section className="panel pipeline-panel">
@@ -663,9 +737,18 @@ function Overview({
             <div className="panel-header">
               <div>
                 <h2>Needs attention</h2>
-                <p>Priority items for today</p>
+                <p>
+                  {data.approvalsTotal
+                    ? `Showing ${Math.min(data.approvals.length, data.approvalsTotal)} of ${data.approvalsTotal} pending`
+                    : "Priority items for today"}
+                </p>
               </div>
-              <Badge tone="amber">{data.approvals.length} pending</Badge>
+              <div className="panel-header-actions">
+                <Badge tone="amber">{data.approvalsTotal} pending</Badge>
+                {data.approvalsTotal > data.approvals.length ? (
+                  <button className="text-button" onClick={onOpenApprovals}>View all <ArrowRight size={14} /></button>
+                ) : null}
+              </div>
             </div>
             <div className="approval-list">
               {data.approvals.length ? data.approvals.map((approval) => (
@@ -681,9 +764,14 @@ function Overview({
                   </div>
                 </article>
               )) : (
-                <div className="empty-state"><CheckCircle2 size={22} /><strong>All caught up</strong><p>There are no approvals waiting for review.</p></div>
+                <div className="empty-state compact"><CheckCircle2 size={22} /><strong>All caught up</strong><p>There are no approvals waiting for review.</p></div>
               )}
             </div>
+            {data.approvalsTotal > data.approvals.length ? (
+              <div className="panel-footer">
+                <Button size="sm" variant="secondary" onClick={onOpenApprovals}>View all {data.approvalsTotal} approvals</Button>
+              </div>
+            ) : null}
           </section>
         </div>
         <section className="panel activity-panel">

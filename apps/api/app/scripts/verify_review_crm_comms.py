@@ -1,4 +1,7 @@
-"""CRM + basic inbox qualification against the isolated review API (Summit Lane Group)."""
+"""CRM + basic inbox qualification against a disposable review workspace.
+
+Uses Northwind (`northwind`) so Summit Lane Group remains the recording workspace.
+"""
 
 from __future__ import annotations
 
@@ -17,8 +20,8 @@ from app.scripts.review_client import (
     review_owner_credentials,
 )
 
-ORG_NAME = "Summit Lane Group"
-ORG_SLUG = "atlas-demo"
+ORG_NAME = "Northwind"
+ORG_SLUG = "northwind"
 EVIDENCE_PATH = _REPO_ROOT / "var" / "review" / "crm-comms-evidence.json"
 
 
@@ -31,7 +34,7 @@ def _ok(response: httpx.Response) -> bool:
     return 200 <= response.status_code < 300
 
 
-def _open_summit_session(*, timeout: float = 90.0) -> tuple[httpx.Client, str, dict[str, str], str]:
+def _open_qualification_session(*, timeout: float = 90.0) -> tuple[httpx.Client, str, dict[str, str], str]:
     load_review_env()
     email, password = review_owner_credentials()
     client = httpx.Client(base_url=review_api_base(), timeout=timeout, follow_redirects=True)
@@ -67,7 +70,7 @@ def main() -> int:
     ids: dict[str, Any] = {"run_stamp": marker}
 
     try:
-        client, organization_id, headers, org_name = _open_summit_session()
+        client, organization_id, headers, org_name = _open_qualification_session()
     except Exception as exc:  # noqa: BLE001 — evidence must capture login failures
         evidence = {
             "api_base": review_api_base(),

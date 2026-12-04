@@ -1,4 +1,4 @@
-"""Qualify isolated review n8n callback connectivity for Summit Lane Group."""
+"""Qualify isolated review n8n callback connectivity on the disposable Northwind workspace."""
 
 from __future__ import annotations
 
@@ -48,7 +48,7 @@ def _post_hook(
 
 
 def main() -> int:
-    client, organization_id, headers = open_review_session(timeout=180.0)
+    client, organization_id, headers = open_review_session("northwind", timeout=180.0)
     steps: dict[str, object] = {}
     n8n_base = "http://127.0.0.1:5688"
     api_public = review_api_base()

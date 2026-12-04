@@ -270,7 +270,7 @@ def _wait_completed(
 def main() -> int:
     os.environ["ATLAS_REVIEW_API_URL"] = "http://127.0.0.1:8020"
     steps: dict[str, Any] = {}
-    client, organization_id, headers = open_review_session(timeout=180.0)
+    client, organization_id, headers = open_review_session("northwind", timeout=180.0)
     key_id, secret = _load_hook()
     steps.update(_step("hook_credentials_loaded", "PASS", key_id=key_id, secret_retained=False))
 
