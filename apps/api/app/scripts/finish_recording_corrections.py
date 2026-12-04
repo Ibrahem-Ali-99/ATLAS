@@ -142,7 +142,8 @@ def _ensure_campaign(client: httpx.Client, org_id: str, headers: dict[str, str])
     }
     preferred = [status for status in ("qualified", "contacted", "new") if status in statuses]
     segment_id = None
-    for status in preferred or sorted(statuses):
+    status_candidates = preferred if preferred else sorted(statuses)
+    for status in status_candidates:
         created = client.post(
             f"/api/v1/organizations/{org_id}/segments",
             headers=headers,
@@ -163,10 +164,13 @@ def _ensure_campaign(client: httpx.Client, org_id: str, headers: dict[str, str])
         headers=headers,
         json={
             "name": "Q1 capacity planning update",
-            "description": "Sandbox nurture for consented logistics accounts preparing next-quarter capacity.",
+            "description": (
+                "Sandbox nurture for consented logistics accounts preparing next-quarter capacity."
+            ),
             "subject": "Confirm your Q1 warehouse capacity preferences",
             "body": (
-                "Hello,\n\nWe are planning chilled, bonded, and overnight receiving capacity for next quarter. "
+                "Hello,\n\nWe are planning chilled, bonded, and overnight receiving "
+                "capacity for next quarter. "
                 "Reply with your preferred window and volume band so we can reserve space.\n\n"
                 "Summit Lane Group"
             ),
@@ -175,7 +179,12 @@ def _ensure_campaign(client: httpx.Client, org_id: str, headers: dict[str, str])
         },
     )
     if not _ok(campaign):
-        return {"ok": False, "consent": consent, "segment_id": segment_id, "create_status": campaign.status_code}
+        return {
+            "ok": False,
+            "consent": consent,
+            "segment_id": segment_id,
+            "create_status": campaign.status_code,
+        }
     campaign_id = campaign.json()["id"]
     preview = client.post(
         f"/api/v1/organizations/{org_id}/campaigns/{campaign_id}/recipients/preview",
@@ -189,7 +198,11 @@ def _ensure_campaign(client: httpx.Client, org_id: str, headers: dict[str, str])
             headers=headers,
             json={"delivery_mode": "sandbox"},
         )
-        schedule = {"status": scheduled.status_code, "ok": _ok(scheduled), "detail": scheduled.text[:200] if not _ok(scheduled) else None}
+        schedule = {
+            "status": scheduled.status_code,
+            "ok": _ok(scheduled),
+            "detail": scheduled.text[:200] if not _ok(scheduled) else None,
+        }
     return {
         "ok": True,
         "consent": consent,
@@ -209,11 +222,16 @@ def _studio_demo(client: httpx.Client, org_id: str, headers: dict[str, str]) -> 
         json={
             "name": "Consultation handoff with approval",
             "slug": f"consultation-handoff-{suffix}",
-            "description": "Qualified consultation leads create an approved internal onboarding task.",
+            "description": (
+                "Qualified consultation leads create an approved internal onboarding task."
+            ),
             "configuration": {
                 "task_title": "Complete consultation handoff checklist",
                 "priority": "high",
-                "approval_note": "Confirm the consultation package is ready before creating the internal handoff task.",
+                "approval_note": (
+                    "Confirm the consultation package is ready before creating "
+                    "the internal handoff task."
+                ),
             },
         },
     )
@@ -242,7 +260,9 @@ def _studio_demo(client: httpx.Client, org_id: str, headers: dict[str, str]) -> 
                 node["ui"] = {"x": 520, "y": 80}
                 node["label"] = "Approve handoff"
                 node["config"] = {
-                    "note": "Confirm consultation package readiness before creating the handoff task."
+                    "note": (
+                        "Confirm consultation package readiness before creating the handoff task."
+                    )
                 }
             elif node["id"] == "task":
                 node["ui"] = {"x": 780, "y": 80}
@@ -310,11 +330,9 @@ def _studio_demo(client: httpx.Client, org_id: str, headers: dict[str, str]) -> 
                 "expected_version": workflow["optimistic_version"],
             },
         )
-        if not _ok(saved):
-            # Fall back to the template graph if enrichment is rejected.
-            saved = None
-        else:
+        if _ok(saved):
             workflow = saved.json()
+        # Otherwise keep the template graph if enrichment is rejected.
 
     client.post(f"{base}/workflows/{workflow_id}/publish", headers=headers).raise_for_status()
     client.post(f"{base}/workflows/{workflow_id}/activate", headers=headers).raise_for_status()
@@ -385,7 +403,9 @@ def _studio_demo(client: httpx.Client, org_id: str, headers: dict[str, str]) -> 
     }
 
 
-def _seed_assistant(client: httpx.Client, org_id: str, headers: dict[str, str]) -> list[dict[str, Any]]:
+def _seed_assistant(
+    client: httpx.Client, org_id: str, headers: dict[str, str]
+) -> list[dict[str, Any]]:
     seeded: list[dict[str, Any]] = []
     for title, question, follow_up in ASSISTANT_PROMPTS:
         conversation = client.post(
@@ -414,7 +434,7 @@ def _seed_assistant(client: httpx.Client, org_id: str, headers: dict[str, str]) 
         answer = ""
         sources = 0
         if _ok(first):
-            message = (first.json().get("message") or {})
+            message = first.json().get("message") or {}
             answer = str(message.get("content") or "")[:220]
             sources = len(message.get("sources") or first.json().get("citations") or [])
         seeded.append(
@@ -430,14 +450,18 @@ def _seed_assistant(client: httpx.Client, org_id: str, headers: dict[str, str]) 
     return seeded
 
 
-def _appointments(client: httpx.Client, org_id: str, headers: dict[str, str]) -> list[dict[str, Any]]:
+def _appointments(
+    client: httpx.Client, org_id: str, headers: dict[str, str]
+) -> list[dict[str, Any]]:
     companies = client.get(
         f"/api/v1/organizations/{org_id}/companies?page=1&page_size=40",
         headers=headers,
     )
     companies.raise_for_status()
     created: list[dict[str, Any]] = []
-    start = datetime.now(UTC).replace(minute=0, second=0, microsecond=0) + timedelta(days=3, hours=3)
+    start = datetime.now(UTC).replace(minute=0, second=0, microsecond=0) + timedelta(
+        days=3, hours=3
+    )
     for index, company in enumerate(companies.json().get("items") or []):
         name = str(company.get("name") or "")
         if any(marker in name.casefold() for marker in ("n8n", "rvw", "debug", "qual")):
