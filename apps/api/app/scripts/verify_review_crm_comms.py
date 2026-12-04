@@ -330,7 +330,7 @@ def main() -> int:
         steps.update(_step("update_task", "FAIL", error="missing task_id"))
 
     # --- search / filter lists ---
-    for name, path, params in (
+    search_calls: list[tuple[str, str, dict[str, str | int]]] = [
         ("search_companies", f"{base}/companies", {"q": marker, "page_size": 20}),
         ("search_contacts", f"{base}/contacts", {"q": marker, "page_size": 20}),
         ("search_leads", f"{base}/leads", {"q": marker, "page_size": 20}),
@@ -339,7 +339,8 @@ def main() -> int:
         ("list_opportunities", f"{base}/opportunities", {}),
         ("list_tasks", f"{base}/workflow-tasks", {}),
         ("list_inbox", f"{base}/inbox", {"q": marker, "assigned": "all", "channel": "all"}),
-    ):
+    ]
+    for name, path, params in search_calls:
         response = client.get(path, headers=headers, params=params)
         if not _ok(response):
             steps.update(
