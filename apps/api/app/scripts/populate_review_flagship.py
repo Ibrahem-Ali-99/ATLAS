@@ -178,14 +178,40 @@ def populate_flagship(db: Session) -> dict[str, int]:
         db.add(company)
         db.flush()
         companies.append(company)
+        first_names = (
+            "Mina",
+            "Daniel",
+            "Sofia",
+            "Elena",
+            "Marcus",
+            "Priya",
+            "Jonah",
+            "Clara",
+            "Noah",
+            "Aisha",
+            "Leon",
+            "Hana",
+        )
+        last_names = (
+            "Patel",
+            "Okafor",
+            "Marin",
+            "Cho",
+            "Hughes",
+            "Santos",
+            "Ibrahim",
+            "Frost",
+            "Nguyen",
+            "Berg",
+            "Rossi",
+            "Okada",
+        )
         for contact_index in range(2 if index % 3 else 1):
-            first = ("Mina", "Daniel", "Sofia", "Elena", "Marcus", "Priya", "Jonah", "Clara")[
-                (index + contact_index) % 8
-            ]
-            last = ("Patel", "Okafor", "Marin", "Cho", "Hughes", "Santos", "Ibrahim", "Frost")[
-                (index + contact_index) % 8
-            ]
-            email = f"{first.lower()}.{last.lower()}{index}@{slug}.example"
+            # Offset first/last independently so unrelated companies do not
+            # reuse the same full-name pair across the seed.
+            first = first_names[(index * 3 + contact_index * 5) % len(first_names)]
+            last = last_names[(index * 7 + contact_index * 11 + 3) % len(last_names)]
+            email = f"{first.lower()}.{last.lower()}{index}{contact_index}@{slug}.example"
             contact = Contact(
                 organization_id=organization.id,
                 company_id=company.id,

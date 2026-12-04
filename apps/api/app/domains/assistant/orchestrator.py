@@ -390,12 +390,60 @@ def _fill_knowledge(
 ) -> list[ToolOutcome]:
     """Search documents only when the request is about the document library."""
 
+    from app.domains.assistant.continuity import is_conversational_follow_up
+    from app.domains.assistant.rewrite import rewrite_question
+    from app.domains.assistant.service import _prior_document_chunks, _recent_source_titles
+
     decision = plan_request(question, history)
     wants_documents = any(name == "search_knowledge" for name, _arguments in decision.tools)
-    if not wants_documents or any(outcome.documents for outcome in outcomes):
+    follow_up = is_conversational_follow_up(question, history)
+    titles = _recent_source_titles(
+        db,
+        context.organization_id,
+        execution.conversation_id,
+        execution.user_message_id,
+        question,
+        history=history,
+    )
+    rewritten = rewrite_question(question, history, titles)[:500]
+    prior_chunks = (
+        _prior_document_chunks(db, context.organization_id, execution.conversation_id)
+        if follow_up
+        else []
+    )
+    if prior_chunks:
+        outcomes = list(outcomes)
+        outcomes.append(
+            ToolOutcome(
+                name="search_knowledge",
+                arguments={"query": rewritten or question, "source": "thread_citations"},
+                status="succeeded",
+                duration_ms=0,
+                documents=prior_chunks,
+                payload={
+                    "summary": "Reused cited passages from this conversation.",
+                    "count": len(prior_chunks),
+                },
+            )
+        )
+        executions.add_step(
+            db,
+            execution,
+            tool_name="search_knowledge",
+            arguments={"query": rewritten or question, "source": "thread_citations"},
+            status="succeeded",
+            duration_ms=0,
+            records=[],
+        )
+    if not wants_documents:
         return outcomes
-    isolated = isolated_knowledge_query(question)
-    if isolated is not None:
+    has_docs = any(outcome.documents for outcome in outcomes)
+    # Fresh self-contained hits can stand alone. Conversational follow-ups still
+    # re-search with a rewritten standalone query so prior subject is recovered.
+    if has_docs and not follow_up:
+        return outcomes
+    isolated = isolated_knowledge_query(rewritten if follow_up and rewritten else question)
+    if isolated is not None and not follow_up:
         if any(outcome.name == "search_knowledge" for outcome in outcomes):
             return outcomes
         queries = compare_document_queries(question) or [isolated]
@@ -407,11 +455,13 @@ def _fill_knowledge(
                 _run_one(db, execution, context, "search_knowledge", {"query": query[:500]})
             )
         return refreshed
-    if any(outcome.name == "search_knowledge" for outcome in outcomes) and not history:
+    if (
+        any(outcome.name == "search_knowledge" for outcome in outcomes)
+        and not history
+        and not follow_up
+    ):
         return outcomes
-    from app.domains.assistant.rewrite import rewrite_question
-
-    query = rewrite_question(question, history, [])[:500]
+    query = rewritten if rewritten.strip() else question[:500]
     if len(query.strip()) < 2:
         return outcomes
     queries = [query]
@@ -429,7 +479,13 @@ def _fill_knowledge(
     refreshed = list(outcomes)
     for candidate in queries:
         refreshed.append(_run_one(db, execution, context, "search_knowledge", {"query": candidate}))
-        if any(outcome.documents for outcome in refreshed):
+        if any(outcome.documents for outcome in refreshed) and not follow_up:
+            break
+        if follow_up and any(
+            outcome.documents
+            for outcome in refreshed
+            if outcome.arguments.get("source") != "thread_citations"
+        ):
             break
     return refreshed
 

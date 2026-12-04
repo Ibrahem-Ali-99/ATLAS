@@ -21,11 +21,13 @@ _EMPLOYEES = re.compile(
     r"\b(employees?|staff|team members?|who works|colleagues?|workspace members?)\b"
 )
 _CUSTOMERS = re.compile(r"\b(customers?|companies|company|clients|accounts)\b")
-_LEADS = re.compile(r"\b(leads?|prioriti[sz]e|status of)\b")
+_LEADS = re.compile(r"\b(leads?|prospects?|prioriti[sz]e|status of)\b")
 _CONTACTS = re.compile(r"\bcontacts?\b")
-_OPPORTUNITIES = re.compile(r"\b(opportunit(?:y|ies)|deals?|sales pipeline)\b")
-_TASKS = re.compile(r"\b(tasks?|deadlines?|due dates?|follow-ups|follow ups)\b")
-_INBOX = re.compile(r"\b(inbox|unread|emails? from|messages from)\b")
+_OPPORTUNITIES = re.compile(
+    r"\b(opportunit(?:y|ies)|deals?|sales pipeline|closest to closing|at risk)\b"
+)
+_TASKS = re.compile(r"\b(tasks?|deadlines?|due dates?|follow-ups|follow ups|follow up with)\b")
+_INBOX = re.compile(r"\b(inbox|unread|emails? from|messages from|inquir(?:y|ies)|unanswered)\b")
 _ANALYTICS = re.compile(
     r"\b(analytics|revenue|how is the business|how are we doing|sales performance|"
     r"business performance|how the business)\b"
@@ -39,6 +41,24 @@ _PROVIDERS = re.compile(
 )
 _DRAFT = re.compile(r"\b(draft|write)\b.{0,48}\b(message|email|reply|follow-up|follow up)\b")
 _APPOINTMENT = re.compile(r"\b(appointment|meeting)\b")
+_PROPOSE_TASK = re.compile(
+    r"\b(?:create|add|make|schedule)\b.{0,40}\b(?:follow[- ]?up\s+)?tasks?\b|"
+    r"\bpropose\b.{0,24}\btask\b"
+)
+_SALES_PRIORITY = re.compile(
+    r"\b(?:prioriti[sz]e|neglect(?:ing)?|valuable prospects?|high[- ]value|"
+    r"require(?:s|d)? attention|closest to closing|at risk)\b"
+)
+_ACCOUNT_ACTIVITY = re.compile(
+    r"\b(?:what has happened|what'?s happened|recent(?:ly)?(?:\s+activity)?|"
+    r"account (?:activity|owner|history)|who is responsible)\b"
+)
+_QUIET_ACCOUNTS = re.compile(r"\b(?:gone quiet|stale|no (?:recent )?activity|neglected)\b")
+_UNOWNED = re.compile(r"\b(?:no owner|without an? owner|unassigned|do not have an owner)\b")
+_FOLLOW_TODAY = re.compile(
+    r"\b(?:who should i follow up|follow up with today|follow-ups? (?:for )?today|"
+    r"follow ups? today)\b"
+)
 _DOCUMENT_CITE = re.compile(
     r"\bcite\b.{0,80}\b(document|internal)\b|\b(?:one|an?)\s+internal\s+document\b",
     re.IGNORECASE,
@@ -402,15 +422,60 @@ def _select(
     tools: list[tuple[str, dict[str, Any]]] = []
     knowledge = bool(_KNOWLEDGE.search(text) or _RECORD_TOPIC.search(text))
     lookup = _lookup_query(query)
+    inbox_focus = bool(
+        _INBOX.search(text) and re.search(r"\b(inquir|unanswered|unread|inbox|email|message)", text)
+    )
+    if _FOLLOW_TODAY.search(text) or (
+        _TASKS.search(text) and re.search(r"\b(who|today|should)\b", text)
+    ):
+        tools.append(
+            (
+                "list_leads",
+                _with_limit({"query": "", "needs_attention": True}, count),
+            )
+        )
+        tools.append(("list_tasks", _with_limit({"overdue_only": True}, count)))
+        return tools[:3]
+    if _SALES_PRIORITY.search(text) and (
+        _OPPORTUNITIES.search(text) or _LEADS.search(text) or "sales" in text or "prospect" in text
+    ):
+        tools.append(("sales_prioritization", _with_limit({"limit": count or 8}, count)))
+        return tools
+    if _ACCOUNT_ACTIVITY.search(text) and not inbox_focus:
+        label = _lookup_query(query) or lookup
+        if label:
+            tools.append(
+                (
+                    "customer_summary",
+                    {"kind": "company", "query": label[:200]},
+                )
+            )
+            return tools
+    if _QUIET_ACCOUNTS.search(text):
+        tools.append(("list_companies", _with_limit({"query": ""}, count)))
+        tools.append(
+            (
+                "list_leads",
+                _with_limit({"query": "", "needs_attention": True}, count),
+            )
+        )
+        return tools[:3]
     if _EMPLOYEES.search(text):
         tools.append(("list_members", _with_limit({}, count)))
-    if _CUSTOMERS.search(text) and not knowledge:
+    if (
+        _CUSTOMERS.search(text)
+        and not knowledge
+        and not inbox_focus
+        and not _PROPOSE_TASK.search(text)
+    ):
         company_args: dict[str, Any] = {"query": "" if re.search(r"\bindustr", text) else lookup}
         tools.append(("list_companies", _with_limit(company_args, count)))
     # An operations lead is a document fact; leads needing attention are CRM
     # records. Knowledge intent wins when the question asks for the former.
-    if _LEADS.search(text) and not knowledge:
-        attention = bool(re.search(r"priorit|attention|open lead|need", text))
+    if _LEADS.search(text) and not knowledge and not _SALES_PRIORITY.search(text):
+        attention = bool(
+            re.search(r"priorit|attention|open lead|need", text) or _UNOWNED.search(text)
+        )
         tools.append(
             (
                 "list_leads",
@@ -425,13 +490,18 @@ def _select(
         )
     if _CONTACTS.search(text):
         tools.append(("list_contacts", _with_limit({"query": lookup}, count)))
-    if _OPPORTUNITIES.search(text):
+    if _OPPORTUNITIES.search(text) and not _SALES_PRIORITY.search(text):
         tools.append(("list_opportunities", _with_limit({"query": lookup}, count)))
-    if (_TASKS.search(text) or _OVERDUE.search(text)) and not _DRAFT.search(text) and not knowledge:
+    if (
+        (_TASKS.search(text) or _OVERDUE.search(text))
+        and not _DRAFT.search(text)
+        and not knowledge
+        and not _PROPOSE_TASK.search(text)
+    ):
         tools.append(
             ("list_tasks", _with_limit({"overdue_only": bool(_OVERDUE.search(text))}, count))
         )
-    if _INBOX.search(text):
+    if inbox_focus or (_INBOX.search(text) and not _CUSTOMERS.search(text)):
         tools.append(("search_inbox", _with_limit({"query": lookup}, count)))
     if _ANALYTICS.search(text):
         tools.append(("business_analytics", {}))
@@ -447,12 +517,20 @@ def _select(
         maxsplit=1,
         flags=re.IGNORECASE,
     )[0].strip()[:80]
+    if _PROPOSE_TASK.search(text):
+        tools = [("propose_task", {"lead_name": lead_name or "the discussed customer"})]
+        return tools
     if _DRAFT.search(text):
         tools.append(("draft_customer_message", {"lead_name": lead_name or "the lead"}))
     elif _APPOINTMENT.search(text) and "available" not in text:
         tools.append(("propose_appointment", {"lead_name": lead_name or "the lead"}))
-    if knowledge:
+    if knowledge and not tools:
         tools.append(("search_knowledge", {"query": source.strip()[:500]}))
+    elif knowledge and not any(name == "search_knowledge" for name, _ in tools):
+        # Keep CRM tools when the question is primarily about accounts; only
+        # attach knowledge when no CRM tool was selected yet.
+        if not tools:
+            tools.append(("search_knowledge", {"query": source.strip()[:500]}))
     return tools
 
 

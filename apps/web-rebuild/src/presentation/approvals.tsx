@@ -92,44 +92,82 @@ function buildSummary(
   rows.push({ label: "Requesting agent or workflow", value: requester });
   if (reason) rows.push({ label: "Reason for the proposal", value: reason.slice(0, 280) });
 
+  const missing = (label: string) => rows.push({ label, value: "Not provided in this proposal" });
+
   if (actionType === "update_lead") {
+    rows.push({ label: "Lead identity", value: title });
+    rows.push({ label: "Associated company", value: company !== "Workspace record" ? company : "Not provided in this proposal" });
+    const existingStatus = firstText(resolved?.status);
     const proposedStatus = firstText(payload.status, argumentsPayload?.status, nested(payload, "proposal")?.status);
-    if (resolved?.status) rows.push({ label: "Existing lead status", value: resolved.status.replaceAll("_", " ") });
-    if (proposedStatus) rows.push({ label: "Proposed lead status", value: proposedStatus.replaceAll("_", " ") });
-    const proposedNotes = firstText(payload.notes, argumentsPayload?.notes);
-    if (proposedNotes) rows.push({ label: "Proposed notes", value: proposedNotes.slice(0, 240) });
+    if (existingStatus) rows.push({ label: "Existing field values", value: `Status: ${existingStatus.replaceAll("_", " ")}` });
+    else missing("Existing field values");
+    if (proposedStatus) rows.push({ label: "Proposed field values", value: `Status: ${proposedStatus.replaceAll("_", " ")}` });
+    else missing("Proposed field values");
+    const proposedNotes = firstText(payload.notes, argumentsPayload?.notes, reason);
+    if (proposedNotes) rows.push({ label: "Reason for the change", value: proposedNotes.slice(0, 240) });
+    else missing("Reason for the change");
     rows.push({ label: "Expected outcome", value: "Lead record is updated after approval and execution." });
   } else if (actionType === "request_appointment") {
+    rows.push({ label: "Customer or contact", value: contact || title || "Not provided in this proposal" });
+    rows.push({ label: "Associated company", value: company !== "Workspace record" ? company : "Not provided in this proposal" });
+    const purpose = firstText(payload.purpose, payload.subject, payload.title, argumentsPayload?.purpose, reason);
+    if (purpose) rows.push({ label: "Purpose", value: purpose.slice(0, 240) });
+    else missing("Purpose");
     const starts = firstText(payload.starts_at, payload.start_at, argumentsPayload?.starts_at);
     const ends = firstText(payload.ends_at, payload.end_at, argumentsPayload?.ends_at);
-    if (starts) rows.push({ label: "Appointment start", value: humanizeWhen(starts) });
-    if (ends) rows.push({ label: "Appointment end", value: humanizeWhen(ends) });
-    rows.push({ label: "Booking destination", value: "Internal calendar request (external calendar write remains authorization-gated)" });
-    rows.push({ label: "Expected outcome", value: "Appointment is recorded for the linked customer after controlled execution." });
-    rows.push({ label: "External delivery implications", value: "No customer calendar invite is sent without authorized external calendar connection." });
+    const timezone = firstText(payload.timezone, payload.time_zone, argumentsPayload?.timezone);
+    if (starts) rows.push({ label: "Proposed date and time", value: ends ? `${humanizeWhen(starts)} – ${humanizeWhen(ends)}` : humanizeWhen(starts) });
+    else missing("Proposed date and time");
+    if (timezone) rows.push({ label: "Time zone", value: timezone });
+    else if (starts) rows.push({ label: "Time zone", value: "Shown in your local time zone" });
+    else missing("Time zone");
+    const destination = firstText(payload.provider_calendar_id)
+      ? "Connected external calendar (authorization-gated)"
+      : "Internal ATLAS calendar reservation";
+    rows.push({ label: "Booking destination", value: destination });
+    rows.push({ label: "Expected result", value: "Appointment is recorded for the linked customer after controlled execution." });
   } else if (actionType === "prepare_customer_response") {
-    const recipient = firstText(payload.to, payload.recipient, payload.email);
-    const channel = firstText(payload.channel, payload.delivery_mode, "email");
+    const recipient = firstText(payload.to, payload.recipient, payload.email, contact);
+    const channel = firstText(payload.channel, payload.delivery_mode) || "email";
     const subject = firstText(payload.subject, payload.title);
     const message = firstText(payload.body, payload.message);
+    const conversation = firstText(payload.conversation_id, payload.inbox_conversation_id, payload.thread_id);
     if (recipient) rows.push({ label: "Recipient", value: recipient });
-    if (channel) rows.push({ label: "Channel", value: channel });
-    if (subject) rows.push({ label: "Subject", value: subject });
+    else missing("Recipient");
+    rows.push({ label: "Channel", value: channel });
     if (message) rows.push({ label: "Proposed message", value: message.slice(0, 320) });
+    else if (subject) rows.push({ label: "Proposed message", value: subject });
+    else missing("Proposed message");
+    if (conversation) rows.push({ label: "Associated conversation", value: conversation });
+    else missing("Associated conversation");
+    rows.push({
+      label: "Delivery restrictions",
+      value: channel === "whatsapp"
+        ? "WhatsApp delivery stays authorization-gated and uses only the approved recipient."
+        : "Live customer messaging stays disabled unless a connected provider is authorized; sandbox delivery does not reach customers.",
+    });
     rows.push({ label: "Expected outcome", value: "Response draft is approved for sandbox or authorized delivery handling." });
-    rows.push({ label: "External delivery implications", value: "Live customer messaging stays disabled unless a connected provider is authorized." });
   } else if (actionType === "create_task" || actionType.includes("task")) {
     const taskTitle = firstText(payload.title, payload.task_title, argumentsPayload?.title) || title;
+    const description = firstText(payload.description, payload.body, payload.notes, argumentsPayload?.description, reason);
     const assignee = firstText(payload.assignee_name, payload.assignee, argumentsPayload?.assignee_id);
+    const priority = firstText(payload.priority, argumentsPayload?.priority);
     const deadline = firstText(payload.due_at, payload.deadline, argumentsPayload?.due_at);
     rows.push({ label: "Task title", value: taskTitle });
+    if (description) rows.push({ label: "Description", value: description.slice(0, 280) });
+    else missing("Description");
     if (assignee) rows.push({ label: "Assignee", value: assignee });
+    else missing("Assignee");
+    if (priority) rows.push({ label: "Priority", value: priority });
+    else missing("Priority");
     if (deadline) rows.push({ label: "Deadline", value: humanizeWhen(deadline) });
-    if (company !== "Workspace record") rows.push({ label: "Related customer", value: company });
+    else missing("Deadline");
+    rows.push({ label: "Related customer or business record", value: company !== "Workspace record" ? company : contact || title || "Not provided in this proposal" });
     rows.push({ label: "Expected outcome", value: "Internal task is created after approval." });
   } else if (actionType === "assign_owner") {
     const owner = firstText(payload.owner_name, payload.owner_id, argumentsPayload?.owner_id);
     if (owner) rows.push({ label: "Proposed owner", value: owner });
+    else missing("Proposed owner");
     rows.push({ label: "Expected outcome", value: "Lead ownership is assigned after approval." });
   } else {
     rows.push({ label: "Expected outcome", value: "Stored proposal is applied only after review and controlled execution." });
@@ -249,7 +287,7 @@ export function ApprovalsWorkspace({ onToast, onOpenCrm }: { onToast: (message: 
         <div className="operations-table approvals-table" role="table" aria-label="Approval review queue">
           <div className="operations-row head" role="row"><span>Request</span><span>Requester</span><span>Affected account</span><span>Status</span><span>Created</span><span /></div>
           {filtered.length ? filtered.map((approval) => <button className="operations-row" role="row" key={approval.id} onClick={() => { setSelected(approval); setReason(""); setTechOpen(false); }}>
-            <span className="operation-primary"><span className="operation-icon"><FileCheck2 size={15} /></span><span><strong>{approval.title}</strong><small>{approval.summary.find((row) => row.label === "Requested action")?.value || approval.destination}</small></span></span>
+            <span className="operation-primary"><span className="operation-icon"><FileCheck2 size={15} /></span><span><strong>{approval.title}</strong><small>{approval.summary.find((row) => row.label === "Purpose" || row.label === "Proposed message" || row.label === "Task title" || row.label === "Reason for the change")?.value || approval.summary.find((row) => row.label === "Customer or contact" || row.label === "Associated company")?.value || approval.summary.find((row) => row.label === "Requested action")?.value || approval.destination}</small></span></span>
             <span>{approval.requester}</span><span>{approval.company}</span><span><Badge tone={toneFor(approval.status)}>{approval.status}</Badge></span><span>{approval.created}</span><ChevronRight size={15} />
           </button>) : <div className="module-empty"><BadgeCheck size={25} /><strong>No approval requests found</strong><p>Change the search or status filter to see other requests.</p><Button size="sm" onClick={() => { setSearch(""); setStatus("All statuses"); }}>Clear filters</Button></div>}
         </div>

@@ -423,7 +423,22 @@ def _answer_shape(clause: str, content: str) -> bool:
         word in text
         for word in ("temperature", "celsius", "frozen", "freezer", "chilled", "chiller", "degrees")
     ):
-        return bool(re.search(r"\d|minus|degrees", content, re.IGNORECASE))
+        # Magnitude only when the question asks for a reading or setpoint.
+        # Presence, procedure, and applicability questions stay qualitative.
+        wants_reading = (
+            re.search(
+                r"\b(?:what|which)\b.{0,48}\b(?:temperature|degrees)\b|"
+                r"\b(?:temperature|degrees)\b.{0,24}\b(?:is|at|of|are)\b|"
+                r"\b(?:kept|held|set|stored)\b.{0,24}\b(?:at|to)\b|"
+                r"\bhow (?:cold|warm|hot)\b|"
+                r"\bcelsius\b|\bfahrenheit\b|\bdegrees\b",
+                text,
+            )
+            is not None
+        )
+        if wants_reading:
+            return bool(re.search(r"\d|minus|degrees", content, re.IGNORECASE))
+        return True
     if any(
         word in text
         for word in (

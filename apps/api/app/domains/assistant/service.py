@@ -289,7 +289,9 @@ def prepare_turn(
     db.add(user_message)
     db.commit()
     history = _prior_turns(db, organization_id, conversation.id, user_message.id)
-    titles = _recent_source_titles(db, organization_id, conversation.id, user_message.id, content)
+    titles = _recent_source_titles(
+        db, organization_id, conversation.id, user_message.id, content, history=history
+    )
     intent = route_question(content, has_history=bool(history))
     if intent is Intent.injection:
         return _stored_reply(db, conversation, INJECTION_ANSWER, _phases())
@@ -446,6 +448,32 @@ def _from_plan(
                 precomputed_answer=_deterministic_isolated_answer(question, plan.documents),
                 skip_strict_grounding=True,
             )
+        from app.domains.assistant.continuity import is_conversational_follow_up
+        from app.domains.assistant.rewrite import rewrite_question
+
+        if is_conversational_follow_up(question, history) and plan.documents:
+            titles = [document.document_title for document in plan.documents[:4]]
+            retrieval_question = rewrite_question(question, history, titles)
+            grounded = _deterministic_isolated_answer(retrieval_question, plan.documents)
+            if grounded != NO_RECORDS:
+                return PreparedTurn(
+                    conversation=conversation,
+                    needs_model=False,
+                    system_prompt=system,
+                    user_prompt="",
+                    documents=plan.documents,
+                    crm_records=plan.crm_records,
+                    document_search="ready",
+                    phases=plan.phases,
+                    question=question,
+                    summary=plan.summary,
+                    evidence_confidence=confidence,
+                    execution_id=plan.execution_id,
+                    proposal_draft=plan.proposal,
+                    evidence_pack=evidence_pack,
+                    precomputed_answer=grounded,
+                    skip_strict_grounding=True,
+                )
         return PreparedTurn(
             conversation=conversation,
             needs_model=True,
@@ -1528,6 +1556,7 @@ def _recent_source_titles(
     conversation_id: uuid.UUID,
     current_message_id: uuid.UUID,
     question: str,
+    history: list[tuple[str, str]] | None = None,
 ) -> list[str]:
     sources = db.scalars(
         select(MessageSource)
@@ -1541,10 +1570,15 @@ def _recent_source_titles(
         .order_by(Message.created_at.desc())
     ).all()
     wanted = _referenced_kind(question)
+    from app.domains.assistant.continuity import is_conversational_follow_up
+
+    follow_up = is_conversational_follow_up(question, history or [])
     titles: list[str] = []
     for source in sources:
         kind = source.kind.value if isinstance(source.kind, SourceKind) else str(source.kind)
         if wanted is not None and kind != wanted:
+            continue
+        if wanted is None and follow_up and kind != SourceKind.document.value:
             continue
         title = " ".join(source.title.split())
         if title and title not in titles:

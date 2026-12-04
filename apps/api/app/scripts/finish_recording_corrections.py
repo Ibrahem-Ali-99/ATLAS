@@ -501,6 +501,7 @@ def _improve_contacts(client: httpx.Client, org_id: str, headers: dict[str, str]
     )
     contacts.raise_for_status()
     updates = 0
+    renamed = 0
     titles = [
         "Operations Director",
         "Warehouse Manager",
@@ -508,21 +509,58 @@ def _improve_contacts(client: httpx.Client, org_id: str, headers: dict[str, str]
         "Logistics Coordinator",
         "Facilities Planner",
     ]
-    for index, contact in enumerate(contacts.json().get("items") or []):
+    alternates = [
+        ("Mina", "Patel"),
+        ("Daniel", "Okafor"),
+        ("Sofia", "Marin"),
+        ("Elena", "Cho"),
+        ("Marcus", "Hughes"),
+        ("Priya", "Santos"),
+        ("Jonah", "Ibrahim"),
+        ("Noah", "Nguyen"),
+        ("Aisha", "Berg"),
+        ("Leon", "Rossi"),
+        ("Hana", "Okada"),
+        ("Clara", "Whitman"),
+    ]
+    seen_names: dict[str, str] = {}
+    items = contacts.json().get("items") or []
+    for index, contact in enumerate(items):
         email = str(contact.get("email") or "")
         if "example" not in email and "atlas-co" not in email and "waypoint" not in email:
             continue
+        patch: dict[str, Any] = {}
         title = contact.get("title") or titles[index % len(titles)]
-        if contact.get("title") == title:
+        if contact.get("title") != title:
+            patch["title"] = title
+        full_name = " ".join(str(contact.get("full_name") or "").split())
+        key = full_name.casefold()
+        if key and key in seen_names and seen_names[key] != contact["id"]:
+            first, last = alternates[index % len(alternates)]
+            # Keep the first occurrence of a duplicated identity; rename later ones.
+            candidate = f"{first} {last}"
+            suffix = 0
+            while candidate.casefold() in seen_names:
+                suffix += 1
+                candidate = f"{first} {last} {suffix}"
+            patch["full_name"] = candidate
+            local = f"{first.lower()}.{last.lower()}{index}"
+            domain = email.split("@", 1)[-1] if "@" in email else "example.com"
+            patch["email"] = f"{local}@{domain}"
+            full_name = candidate
+            renamed += 1
+        if full_name:
+            seen_names[full_name.casefold()] = contact["id"]
+        if not patch:
             continue
         response = client.patch(
             f"/api/v1/organizations/{org_id}/contacts/{contact['id']}",
             headers=headers,
-            json={"title": title},
+            json=patch,
         )
         if _ok(response):
             updates += 1
-    return {"titles_updated": updates}
+    return {"titles_updated": updates, "duplicate_names_renamed": renamed}
 
 
 def main() -> int:
