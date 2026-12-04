@@ -818,14 +818,15 @@ def run_connected(*, limit: int | None = None, split: str = "heldout") -> dict[s
 
     def _metric(name: str, *, threshold_attr: str | None = None) -> dict[str, Any]:
         mean = held.get(name)
-        count = held.get(f"{name}_n") or 0
+        raw_count = held.get(f"{name}_n")
+        count = int(raw_count) if isinstance(raw_count, (int, float)) else 0
         threshold = None
         attr = threshold_attr or name
         if hasattr(MANDATE_THRESHOLDS, attr):
             threshold = getattr(MANDATE_THRESHOLDS, attr)
         numer = None
         if isinstance(mean, (int, float)) and count:
-            numer = round(float(mean) * int(count))
+            numer = round(float(mean) * count)
         failed_ids = [
             row["case_id"]
             for row in ok_rows
@@ -961,7 +962,11 @@ def run_connected(*, limit: int | None = None, split: str = "heldout") -> dict[s
         },
         "category_counts": {
             category: sum(1 for row in ok_rows if row.get("category") == category)
-            for category in sorted({row.get("category") for row in ok_rows})
+            for category in sorted(
+                category
+                for category in {row.get("category") for row in ok_rows}
+                if isinstance(category, str)
+            )
         },
         "failed_case_ids": failed,
         "latency_ms": {
