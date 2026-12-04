@@ -36,12 +36,18 @@ ACTIVITY = [
     (
         "Keystone Holdings",
         "note",
-        "Warehouse survey completed for chilled bay expansion. Customer confirmed Q1 capacity needs.",
+        (
+            "Warehouse survey completed for chilled bay expansion. "
+            "Customer confirmed Q1 capacity needs."
+        ),
     ),
     (
         "Southbank Holdings",
         "call",
-        "Follow-up call on bonded storage renewal. Customer requested a written proposal this week.",
+        (
+            "Follow-up call on bonded storage renewal. "
+            "Customer requested a written proposal this week."
+        ),
     ),
     (
         "Bluefield Logistics",
@@ -136,7 +142,8 @@ def _complete_workflow(
         headers=headers,
     )
     definitions.raise_for_status()
-    rows = definitions.json() if isinstance(definitions.json(), list) else definitions.json().get("items") or []
+    payload = definitions.json()
+    rows = payload if isinstance(payload, list) else payload.get("items") or []
     workflow = next(
         (
             row
@@ -402,10 +409,14 @@ def _campaigns(client: httpx.Client, org_id: str, headers: dict[str, str]) -> li
     return created
 
 
-def _appointments(client: httpx.Client, org_id: str, headers: dict[str, str]) -> list[dict[str, Any]]:
+def _appointments(
+    client: httpx.Client, org_id: str, headers: dict[str, str]
+) -> list[dict[str, Any]]:
     companies = _companies(client, org_id, headers)
     created: list[dict[str, Any]] = []
-    start = datetime.now(UTC).replace(minute=0, second=0, microsecond=0) + timedelta(days=2, hours=2)
+    start = datetime.now(UTC).replace(minute=0, second=0, microsecond=0) + timedelta(
+        days=2, hours=2
+    )
     for index, company in enumerate(companies[:4]):
         if any(marker in company["name"].casefold() for marker in ("n8n", "rvw", "debug")):
             continue
@@ -512,7 +523,8 @@ def _refresh_insights(client: httpx.Client, org_id: str, headers: dict[str, str]
         f"/api/v1/organizations/{org_id}/insights/refresh",
         headers=headers,
     )
-    return {"status": response.status_code, "ok": _ok(response), "body": response.json() if _ok(response) else response.text[:200]}
+    body = response.json() if _ok(response) else response.text[:200]
+    return {"status": response.status_code, "ok": _ok(response), "body": body}
 
 
 def main() -> int:
