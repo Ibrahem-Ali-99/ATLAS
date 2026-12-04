@@ -141,9 +141,11 @@ def _ask(
 
 
 def main() -> int:
-    client, organization_id, headers = open_review_session(timeout=120.0)
+    # Keep disposable verification out of the Summit Lane recording workspace.
+    client, organization_id, headers = open_review_session("northwind", timeout=120.0)
     transcript: list[dict[str, object]] = []
     failures = 0
+    conversation_ids: list[str] = []
 
     for spec in FRESH_CHECKS:
         conv = client.post(
@@ -151,6 +153,7 @@ def main() -> int:
             headers=headers,
             json={"title": "Fresh verification"},
         ).json()["id"]
+        conversation_ids.append(conv)
         response = _ask(client, organization_id, headers, conv, str(spec["content"]))
         answer, row_failures = _assess(response, spec)
         failures += len(row_failures)
@@ -169,6 +172,7 @@ def main() -> int:
         headers=headers,
         json={"title": "Fresh compare thread"},
     ).json()["id"]
+    conversation_ids.append(compare_conv)
     for spec in COMPARE_THREAD:
         response = _ask(client, organization_id, headers, compare_conv, str(spec["content"]))
         answer, row_failures = _assess(response, spec)
@@ -183,9 +187,24 @@ def main() -> int:
             }
         )
 
+    for conversation_id in conversation_ids:
+        client.post(
+            f"/api/v1/organizations/{organization_id}/conversations/{conversation_id}/archive",
+            headers=headers,
+        )
+
     out = _REPO_ROOT / "var" / "review" / "assistant-fresh-transcript.json"
-    out.write_text(json.dumps({"transcript": transcript, "failures": failures}, indent=2))
-    print(f"fresh_transcript={out} failures={failures}")
+    out.write_text(
+        json.dumps(
+            {
+                "workspace": "northwind",
+                "transcript": transcript,
+                "failures": failures,
+            },
+            indent=2,
+        )
+    )
+    print(f"fresh_transcript={out} failures={failures} workspace=northwind")
     return 1 if failures else 0
 
 

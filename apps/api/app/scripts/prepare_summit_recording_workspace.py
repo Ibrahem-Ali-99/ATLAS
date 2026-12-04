@@ -323,7 +323,7 @@ def _ensure_campaign_audience(
         grant = client.post(
             f"/api/v1/organizations/{org_id}/contacts/{contact['id']}/marketing-consent",
             headers=headers,
-            params={"status": "granted", "source": "recording_prep"},
+            json={"status": "granted", "source": "recording_prep"},
         )
         if _ok(grant):
             consented += 1

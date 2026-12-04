@@ -966,6 +966,12 @@ input[type="checkbox"]:focus-visible { box-shadow: 0 0 0 3px var(--focus-ring), 
 .affected-record small { margin-top: 3px; color: var(--subtle-foreground); }
 .approval-detail-section pre, .tool-call pre { margin: 0; padding: 11px; overflow-wrap: anywhere; color: var(--info); border: 1px solid var(--info-border); border-radius: 7px; background: var(--info-surface); font-size: 10.5px; line-height: 1.55; white-space: pre-wrap; }
 .approval-detail-section pre svg { display: inline; margin-right: 6px; vertical-align: middle; }
+.approval-summary-grid { display: grid; gap: 8px; }
+.approval-summary-grid > div { display: grid; gap: 2px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 7px; background: var(--panel-soft, var(--surface)); }
+.approval-summary-grid span { color: var(--muted-foreground); font-size: 10px; letter-spacing: 0.01em; }
+.approval-summary-grid strong { color: var(--foreground); font-size: 11px; font-weight: 600; line-height: 1.45; }
+.tech-details-toggle { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 7px; background: transparent; color: var(--foreground); cursor: pointer; font-size: 11px; }
+.tech-details-toggle span { display: inline-flex; align-items: center; gap: 6px; }
 .review-gate { display: grid; grid-template-columns: auto 1fr; gap: 9px; padding: 11px; color: var(--warning); border: 1px solid var(--warning-border); border-radius: 7px; background: var(--warning-surface); }
 .review-gate div { min-width: 0; }
 .review-gate strong { font-size: 10.5px; }
@@ -1335,8 +1341,12 @@ input[type="checkbox"]:focus-visible { box-shadow: 0 0 0 3px var(--focus-ring), 
 .billing-alert span { min-width: 0; }
 .billing-alert strong { display: block; font-size: 11px; }
 .billing-alert p { margin-top: 3px; color: var(--muted-foreground); font-size: 10.5px; }
-.billing-grid, .billing-sections { display: grid; grid-template-columns: 1.2fr .8fr; gap: 12px; margin-bottom: 12px; }
+.billing-grid, .billing-sections { display: grid; grid-template-columns: 1.2fr .8fr; gap: 12px; margin-bottom: 12px; align-items: stretch; }
+.billing-grid > .settings-card, .billing-sections > .settings-card { height: 100%; min-height: 0; }
 .current-plan, .payment-state { padding: 17px; }
+.current-plan { display: flex; flex-direction: column; gap: 10px; }
+.current-plan > p { flex: 1; }
+.payment-state { min-height: 100%; }
 .plan-heading { display: flex; align-items: center; gap: 10px; }
 .plan-heading > span:nth-child(2) { min-width: 0; flex: 1; }
 .plan-heading small, .plan-heading strong { display: block; }
@@ -1348,10 +1358,13 @@ input[type="checkbox"]:focus-visible { box-shadow: 0 0 0 3px var(--focus-ring), 
 .payment-state > svg { color: var(--danger); }
 .payment-state strong { font-size: 11px; }
 .payment-state p { margin-top: 5px; }
-.usage-list { padding: 4px 16px 12px; }
-.usage-list > div { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 10.5px; }
-.usage-list > div:last-child { border-bottom: 0; }
-.usage-list span { color: var(--muted-foreground); }
+.usage-list { padding: 4px 16px 12px; display: flex; flex-direction: column; gap: 0; }
+.usage-list > div, .usage-row { display: flex; flex-direction: column; gap: 5px; padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 10.5px; }
+.usage-list > div:last-child, .usage-row:last-child { border-bottom: 0; }
+.usage-row-head { display: flex; justify-content: space-between; gap: 12px; }
+.usage-list span, .usage-row-head span { color: var(--muted-foreground); }
+.usage-meter { height: 6px; border-radius: 999px; background: var(--border); overflow: hidden; }
+.usage-meter > span { display: block; height: 100%; border-radius: inherit; background: var(--primary); }
 .entitlement-list { display: flex; flex-direction: column; gap: 0; padding: 4px 16px 12px; }
 .entitlement-list li { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: 7px; padding: 9px 0; color: var(--muted-foreground); border-bottom: 1px solid var(--border); font-size: 10.5px; }
 .entitlement-list li:last-child { border-bottom: 0; }

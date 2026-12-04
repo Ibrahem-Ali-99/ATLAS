@@ -640,8 +640,45 @@ export function searchKnowledge(q: string) {
 
 export type ApprovalRow = { id: string; status: string; action_type: string; payload: Record<string, unknown>; created_at: string; decision_note: string | null; execution_error: string | null; requested_by: string };
 
-export function listApprovalRows() {
-  return apiFetch<{ items: ApprovalRow[] }>(orgPath("/approvals?page=1")).then((pageResult) => pageResult.items);
+export type ApprovalListSnapshot = { items: ApprovalRow[]; pendingTotal: number };
+
+export async function listApprovalRows(): Promise<ApprovalListSnapshot> {
+  const pending = await apiFetch<Page<ApprovalRow>>(orgPath("/approvals?page=1&status=pending&page_size=100"));
+  let recentItems: ApprovalRow[] = [];
+  try {
+    const recent = await apiFetch<Page<ApprovalRow>>(orgPath("/approvals?page=1&page_size=20"));
+    recentItems = recent.items || [];
+  } catch {
+    recentItems = [];
+  }
+  const byId = new Map<string, ApprovalRow>();
+  for (const row of [...(pending.items || []), ...recentItems]) byId.set(row.id, row);
+  return { items: [...byId.values()], pendingTotal: pending.total || 0 };
+}
+
+export async function getLeadRecord(id: string) {
+  const lead = await apiFetch<{ id: string; title: string; company_id?: string | null; contact_id?: string | null; status: string; owner_user_id?: string | null; notes?: string | null }>(orgPath(`/leads/${id}`));
+  let companyName: string | null = null;
+  let contactName: string | null = null;
+  if (lead.company_id) {
+    try {
+      companyName = (await apiFetch<{ name: string }>(orgPath(`/companies/${lead.company_id}`))).name;
+    } catch {
+      companyName = null;
+    }
+  }
+  if (lead.contact_id) {
+    try {
+      contactName = (await apiFetch<{ full_name: string }>(orgPath(`/contacts/${lead.contact_id}`))).full_name;
+    } catch {
+      contactName = null;
+    }
+  }
+  return {
+    ...lead,
+    company_name: companyName,
+    contact_name: contactName,
+  };
 }
 
 export function decideApprovalRow(id: string, decision: "approve" | "reject", note: string) {
