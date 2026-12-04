@@ -34,7 +34,10 @@ def _ok(response: httpx.Response) -> bool:
     return 200 <= response.status_code < 300
 
 
-def _open_qualification_session(*, timeout: float = 90.0) -> tuple[httpx.Client, str, dict[str, str], str]:
+def _open_qualification_session(
+    *,
+    timeout: float = 90.0,
+) -> tuple[httpx.Client, str, dict[str, str], str]:
     load_review_env()
     email, password = review_owner_credentials()
     client = httpx.Client(base_url=review_api_base(), timeout=timeout, follow_redirects=True)
