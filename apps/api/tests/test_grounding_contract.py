@@ -74,6 +74,25 @@ def test_requested_information_splits_bounded_multi_part_requests() -> None:
     assert requirements[0].current_or_historical == "current"
 
 
+def test_ground_response_ignores_provider_evidence_markers() -> None:
+    organization_id = uuid.uuid4()
+    pack = build_evidence_pack(
+        organization_id,
+        [_chunk("Northwind dry storage is 26 pounds per pallet per week. Code NWD-DRY-26.")],
+    )
+
+    result = ground_response(
+        "What is Northwind's current weekly dry storage rate?",
+        "The current weekly dry storage rate is **26 pounds per pallet per week**【ev-001】.",
+        pack,
+    )
+
+    assert result.status == "complete"
+    assert "26 pounds" in result.final_response
+    assert "ev-001" not in result.final_response
+    assert result.citation_evidence_ids == ("ev-001",)
+
+
 def test_ground_response_keeps_supported_claims_and_rejects_fake_facts() -> None:
     organization_id = uuid.uuid4()
     pack = build_evidence_pack(

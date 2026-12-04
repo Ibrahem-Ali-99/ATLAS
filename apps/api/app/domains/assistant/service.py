@@ -1793,8 +1793,12 @@ def _complete_grounded_answer(question: str, answer: str, documents: list[Retrie
     if any(marker.casefold() not in evidence.casefold() for marker in _fact_markers(cleaned)):
         return cleaned
     additions: list[str] = []
-    if re.search(r"\b(?:code|quote)\b", question, re.IGNORECASE):
-        codes = [code for code in _CODE_FACT.findall(evidence) if code not in cleaned]
+    if re.search(r"\b(?:code|quote|rate|fee|price)\b", question, re.IGNORECASE):
+        codes = [
+            code
+            for code in _CODE_FACT.findall(evidence)
+            if any(char.isdigit() for char in code) and code not in cleaned
+        ]
         if codes:
             additions.append(f"Verified code: {codes[0]}.")
     if re.search(r"\b(?:who|lead|operations|email|contact)\b", question, re.IGNORECASE):

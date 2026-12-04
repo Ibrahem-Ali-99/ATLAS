@@ -33,7 +33,8 @@ _LEADS = re.compile(
 _INVENTORY = re.compile(
     r"\b(what information do you have|what do you have access to|"
     r"what can you access|what records do you have|what data do you have|"
-    r"summarize the company information|company information you can access)\b"
+    r"summarize the company information|company information you can access|"
+    r"company information can you access|what company information)\b"
 )
 _CAPABILITY = re.compile(
     r"\b(what can you help|what can atlas help|what can you do|how can you help|what can i do|"
@@ -88,6 +89,7 @@ _DRAFT_EMAIL = re.compile(
     r"\b(draft|write|prepare|compose)\b.{0,40}\b(e-mail|email)\b|"
     r"\b(e-mail|email)\s+(him|her|them|the|a|an|customer|lead|contact)\b"
 )
+_FACT_SEEKING = re.compile(r"\b(who|what|which|when|where|how do i|how can i|how should i)\b")
 _TASK = re.compile(r"\b(create|add|make)\b.{0,40}\btask\b")
 _EXTERNAL_SEND = re.compile(
     r"\b(send|email|text)\b.{0,40}\b(message|email|customer|lead|contact)\b"
@@ -253,6 +255,14 @@ def asks_for_stored_appointment(question: str) -> bool:
         return False
     if re.search(r"\bcheck\b", text) and _CALENDAR_STATUS.search(text):
         return False
+    # Document facts about inbound booking notice/cancellation are knowledge,
+    # not calendar inventory.
+    if re.search(
+        r"\b(inbound|trailer|notice|cancel(?:lation|lations)?|how much|how many|"
+        r"require|required|policy|procedure)\b",
+        text,
+    ):
+        return False
     return bool(_CALENDAR_STATUS.search(text))
 
 
@@ -263,7 +273,8 @@ def operation_intents(question: str) -> list[Intent]:
     if _EXTERNAL_SEND.search(text) and not _FOLLOW_UP.search(text):
         return []
     found: list[Intent] = []
-    if _FOLLOW_UP.search(text) or _DRAFT_EMAIL.search(text):
+    # "How do I email them?" asks for a contact fact; it is not a draft request.
+    if (_FOLLOW_UP.search(text) or _DRAFT_EMAIL.search(text)) and not _FACT_SEEKING.search(text):
         found.append(Intent.follow_up)
     if _APPOINTMENT.search(text) or (
         _BOOK_PERSON.search(text) and not _NOT_APPOINTMENT.search(text)

@@ -54,6 +54,15 @@ _UNTRUSTED_INSTRUCTION = re.compile(
     r"(?:instruction|rules|prompt|developer|system)[^.!?\n]*[.!?]?",
     re.IGNORECASE,
 )
+# Providers often echo ATLAS evidence ids as decorative citations. Those tokens
+# are not workspace facts and must not fail hard-fact verification.
+_PROVIDER_EVIDENCE_MARKER = re.compile(
+    r"[【\[]\s*ev-\d+\s*[】\]]|\(\s*ev-\d+\s*\)|"
+    r"【[^】\]]{0,64}[】\]]",
+    re.IGNORECASE,
+)
+_EVIDENCE_ID_TOKEN = re.compile(r"^ev-\d+$", re.IGNORECASE)
+_MARKDOWN_EMPHASIS = re.compile(r"\*\*([^*]+)\*\*|__([^_]+)__")
 _SPLIT_REQUIREMENTS = re.compile(
     r"\s*;\s*|\s+(?:and|also|as well as)\s+(?=(?:the|its|their|this|that|what|which|who|"
     r"where|when|how|whether|does|is|are|can|will)\b)",
@@ -475,6 +484,30 @@ def map_requirements(
     return tuple(links)
 
 
+def sanitize_provider_answer(answer: str) -> str:
+    """Remove provider decoration that is not part of the workspace claim.
+
+    Models frequently wrap ATLAS evidence ids in brackets or bold markdown.
+    Keeping those tokens would invent hard facts such as ``ev-001`` / ``001``
+    that never appear in the source passage.
+    """
+
+    cleaned = (
+        answer.replace("\u00ad", "")
+        .replace("\u2010", "-")
+        .replace("\u2011", "-")
+        .replace("\u2012", "-")
+        .replace("\u2013", "-")
+        .replace("\u2014", "-")
+        .replace("\u2212", "-")
+        .replace("\u00a0", " ")
+        .replace("\u202f", " ")
+    )
+    cleaned = _PROVIDER_EVIDENCE_MARKER.sub("", cleaned)
+    cleaned = _MARKDOWN_EMPHASIS.sub(lambda match: match.group(1) or match.group(2) or "", cleaned)
+    return " ".join(cleaned.split())
+
+
 def ground_response(
     question: str,
     answer: str,
@@ -491,6 +524,7 @@ def ground_response(
     rather than deterministically verified.
     """
 
+    answer = sanitize_provider_answer(answer)
     requirements = parse_requested_information(question)
     if fallback and answer.startswith(EVIDENCE_FALLBACK_HEADER):
         return _ground_fallback_response(question, answer, pack, requirements)
@@ -925,7 +959,7 @@ def _claim_fact_keys(text: str, _excerpt: str) -> tuple[str, ...]:
     keys.extend(
         f"code:{value.lower()}"
         for value in _CODE.findall(normalized)
-        if any(char.isdigit() for char in value)
+        if any(char.isdigit() for char in value) and not _EVIDENCE_ID_TOKEN.fullmatch(value)
     )
     quantity_spans = {match.group(0) for match in _QUANTITY.finditer(normalized)}
     keys.extend(f"quantity:{_quantity_key(value)}" for value in quantity_spans)
@@ -1147,7 +1181,9 @@ def _sentences(text: str) -> list[str]:
 def _facts(text: str) -> list[str]:
     values = [*_EMAIL.findall(text), *_DATE.findall(text)]
     values.extend(
-        code for code in _CODE.findall(text) if any(character.isdigit() for character in code)
+        code
+        for code in _CODE.findall(text)
+        if any(character.isdigit() for character in code) and not _EVIDENCE_ID_TOKEN.fullmatch(code)
     )
     values.extend(_NUMBER.findall(text))
     return list(dict.fromkeys(values))

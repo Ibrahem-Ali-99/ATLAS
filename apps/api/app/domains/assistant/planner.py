@@ -67,10 +67,10 @@ _KNOWLEDGE = re.compile(
     r"\b(polic(?:y|ies)|procedure|documents?|cite|onboarding|checklist|acknowledg\w*|"
     r"warehous\w*|storage|bonded|contract|"
     r"rate(?:s)?|rate card|knowledge|according to|offers?|services|temperature|freezer|frozen|"
-    r"cold[\s-]?chain|"
+    r"cold[\s-]?chain|inbound|trailer|trailers|notice|minimum|term|card|"
     r"fees?|opening hours|invoice|superseded|insurance|deductible|occupancy|"
     r"claim(?:s|ed)?|incident(?:s)?|deadline(?:s)?|operations|yard|quote|code|"
-    r"seal(?:-check)?|booking reference|cover)\b"
+    r"seal(?:-check)?|booking(?:s| reference)?|cover|excursion|arrival)\b"
 )
 _NUMBER_WORDS = {
     "one": 1,
@@ -190,6 +190,14 @@ _GENERIC = {
     "tasks",
     "people",
     "staff",
+    # Meta inventory words must not become CRM search filters.
+    "information",
+    "access",
+    "crm",
+    "record",
+    "records",
+    "data",
+    "available",
 }
 
 PRIVATE_ANSWER = (

@@ -7,8 +7,8 @@ def test_deterministic_verifier_qualification_set_has_no_known_confusion_errors(
     report = evaluate()
 
     assert report["cases"] == 40
-    assert report["expected_supported"] == 21
-    assert report["expected_unsupported"] == 19
+    assert report["expected_supported"] == 22
+    assert report["expected_unsupported"] == 18
     assert report["false_positive_rejection"] == 0
     assert report["false_negative_acceptance"] == 0
     assert report["conflicts_found"] == report["conflicts_expected"] == 1
