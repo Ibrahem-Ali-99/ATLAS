@@ -80,7 +80,8 @@ _HANDOFF = re.compile(
 )
 _SUMMARY = re.compile(r"\bsummar(?:y|ize|ise)\b.{0,40}\b(lead|customer|contact)\b")
 _FOLLOW_UP = re.compile(
-    r"\b(draft|write|prepare)\b.{0,40}\b(follow-up|follow up|reply|response|message)\b"
+    r"\b(draft|write|prepare)\b.{0,40}"
+    r"\b(?:follow[- ]up\b(?!\s+tasks?\b)|(?:reply|response|message)\b)"
 )
 _APPOINTMENT = re.compile(r"\b(request|schedule|book|propose)\b.{0,40}\b(appointment|meeting)\b")
 _BOOK_PERSON = re.compile(r"\b(book|schedule|arrange)\b")
@@ -90,7 +91,7 @@ _DRAFT_EMAIL = re.compile(
     r"\b(e-mail|email)\s+(him|her|them|the|a|an|customer|lead|contact)\b"
 )
 _FACT_SEEKING = re.compile(r"\b(who|what|which|when|where|how do i|how can i|how should i)\b")
-_TASK = re.compile(r"\b(create|add|make)\b.{0,40}\btask\b")
+_TASK = re.compile(r"\b(create|add|make|prepare|propose)\b.{0,40}\btask\b")
 _EXTERNAL_SEND = re.compile(
     r"\b(send|email|text)\b.{0,40}\b(message|email|customer|lead|contact)\b"
 )

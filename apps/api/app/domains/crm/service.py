@@ -319,6 +319,7 @@ def list_leads(
     page_size: int,
     include_archived: bool = False,
     sort: str = "updated",
+    unassigned_only: bool = False,
 ) -> tuple[list[Lead], int]:
     query = _archive_filter(
         select(Lead).where(Lead.organization_id == organization_id),
@@ -333,6 +334,8 @@ def list_leads(
         query = query.where(Lead.company_id == company_id)
     if owner_user_id is not None:
         query = query.where(Lead.owner_user_id == owner_user_id)
+    if unassigned_only:
+        query = query.where(Lead.owner_user_id.is_(None))
     if q and q.strip():
         term = f"%{q.strip()}%"
         query = query.where(

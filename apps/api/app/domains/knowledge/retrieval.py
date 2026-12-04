@@ -187,28 +187,17 @@ def search_chunks(
             if fallback:
                 fallback_pool = {item.chunk.id: item for item in fallback}
                 evidence = _answerable(query, fallback_pool, query_terms, limit)
-        # When answerability keeps a thin set, backfill from the hybrid candidate
-        # pool (not title-filtered hybrid_full) so multi-document questions keep
-        # recall that plain hybrid already found.
-        if len(evidence) < limit:
-            hybrid_ranked = sorted(
-                fused.values(), key=lambda item: _hybrid_rank(item, query_terms), reverse=True
-            )
-            hybrid_ranked = [
-                item
-                for item in hybrid_ranked
-                if _is_hybrid_evidence(
-                    item, len(query_terms), settings.rag_vector_only_max_distance
-                )
-            ]
-            seen = {item.chunk.id for item in evidence}
-            for item in hybrid_ranked:
-                if item.chunk.id in seen:
-                    continue
-                evidence.append(item)
-                seen.add(item.chunk.id)
-                if len(evidence) >= limit:
-                    break
+        # A compound question can require documents excluded by the title filter.
+        # Recheck each clause against the full pool using the same answerability gate.
+        if pool is not fused and len(evidence) < limit:
+            fragments = decompose_query(query)
+            if len(fragments) > 1:
+                seen = {item.chunk.id for item in evidence}
+                for fragment in fragments:
+                    for item in _answerable(fragment, fused, _content_terms(fragment), limit=1):
+                        if item.chunk.id not in seen and len(evidence) < limit:
+                            evidence.append(item)
+                            seen.add(item.chunk.id)
     else:
         evidence = _select_evidence(
             fused, pipeline, query_terms, settings.rag_vector_only_max_distance
@@ -271,7 +260,7 @@ def decompose_query(query_text: str) -> list[str]:
             r"\b(?:rate|fee|price|cost|amount|charge|code|identifier|reference|date|"
             r"deadline|address|location|capacity|quantity|number|hours?|schedule|status|"
             r"policy|condition|exception|insurance|email|website|temperature|salary|"
-            r"telephone|phone)\b",
+            r"telephone|phone|notice|cancellation|booking)\b",
             re.IGNORECASE,
         )
         if len(parts) == 2 and field_hint.search(parts[0]) and field_hint.search(parts[1]):

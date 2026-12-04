@@ -208,8 +208,7 @@ def _attribute(row: dict[str, Any], case: EvalCase) -> dict[str, Any]:
                     "primary": "grounding_verification",
                     "secondary": ["model_synthesis"],
                     "rationale": (
-                        "citations present but grounding-like abstention; "
-                        f"missing {missing_facts}"
+                        f"citations present but grounding-like abstention; missing {missing_facts}"
                     ),
                 }
             if len(missing_facts) < len(case.expected_facts):

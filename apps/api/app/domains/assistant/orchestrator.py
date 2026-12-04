@@ -24,6 +24,7 @@ from app.domains.assistant.operations import (
 from app.domains.assistant.planner import (
     CLARIFY_ANSWER,
     PRIVATE_ANSWER,
+    LocalDecision,
     answer_uses_results,
     compare_document_queries,
     compose_answer,
@@ -125,9 +126,20 @@ def orchestrate_turn(
                         "llm_rate_limited",
                     }:
                         raise
-                    plan = _run_local(db, execution, context, question, history, summary)
+                    plan = _run_local(
+                        db,
+                        execution,
+                        context,
+                        question,
+                        history,
+                        summary,
+                        decision,
+                        structured_request,
+                    )
             else:
-                plan = _run_local(db, execution, context, question, history, summary)
+                plan = _run_local(
+                    db, execution, context, question, history, summary, decision, structured_request
+                )
     except AppError as exc:
         executions.fail_execution(db, execution.id, exc.code, exc.message)
         if exc.code.startswith("embedding_") or exc.code.startswith("llm_"):
@@ -152,11 +164,12 @@ def _run_local(
     question: str,
     history: list[tuple[str, str]],
     summary: str | None,
+    decision: LocalDecision,
+    structured: ExecutionPlan | None,
 ) -> TurnPlan:
     linked = _linked_contact(db, execution, context, question, [])
     if linked is not None:
         return linked
-    structured = plan_structured_request(question, history)
     if structured is not None:
         if structured.clarification:
             executions.add_step(
@@ -176,7 +189,6 @@ def _run_local(
             )
         outcomes = _run_execution_plan(db, execution, context, structured)
         return _assemble(outcomes, summary, question=question, execution_plan=structured)
-    decision = plan_request(question, history)
     if decision.general:
         executions.add_step(
             db,
@@ -296,46 +308,14 @@ def _run_model(
                     "content": _tool_content(outcomes[-1]),
                 }
             )
-    outcomes, trust_model = _cover_business_tools(
-        db, execution, context, question, history, outcomes
-    )
     outcomes = _fill_knowledge(db, execution, context, question, history, outcomes)
     linked = _linked_contact(db, execution, context, question, outcomes)
     if linked is not None:
         return linked
-    if any(outcome.documents for outcome in outcomes):
-        trust_model = True
     outcomes = _apply_count(question, outcomes)
-    return _assemble(outcomes, final_text if trust_model else None, summary, question=question)
-
-
-def _cover_business_tools(
-    db: Session,
-    execution: Any,
-    context: ToolContext,
-    question: str,
-    history: list[tuple[str, str]],
-    outcomes: list[ToolOutcome],
-) -> tuple[list[ToolOutcome], bool]:
-    """Run the business lookup when the model only searched documents."""
-
-    decision = plan_request(question, history)
-    wants_documents = any(name == "search_knowledge" for name, _arguments in decision.tools)
-    planned = [
-        (name, arguments) for name, arguments in decision.tools if name != "search_knowledge"
-    ]
-    stripped = False
-    if not wants_documents:
-        stripped = any(outcome.name == "search_knowledge" for outcome in outcomes)
-        outcomes = [outcome for outcome in outcomes if outcome.name != "search_knowledge"]
-    if not planned:
-        return outcomes, not stripped
-    called = {outcome.name for outcome in outcomes if outcome.status == "succeeded"}
-    if any(name in called for name, _arguments in planned):
-        return outcomes, not stripped
-    for name, arguments in planned:
-        outcomes.append(_run_one(db, execution, context, name, arguments))
-    return outcomes, False
+    return _assemble(
+        outcomes, summary, model_text=final_text if outcomes else None, question=question
+    )
 
 
 def _run_one(
@@ -397,6 +377,10 @@ def _fill_knowledge(
     decision = plan_request(question, history)
     wants_documents = any(name == "search_knowledge" for name, _arguments in decision.tools)
     follow_up = is_conversational_follow_up(question, history)
+    if not wants_documents and (
+        not follow_up or any(outcome.name != "search_knowledge" for outcome in outcomes)
+    ):
+        return outcomes
     titles = _recent_source_titles(
         db,
         context.organization_id,
@@ -608,14 +592,15 @@ def _assemble(
     question: str = "",
     execution_plan: ExecutionPlan | None = None,
 ) -> TurnPlan:
-    documents: list[RetrievedChunk] = []
+    documents: dict[uuid.UUID, RetrievedChunk] = {}
     records: list[dict[str, str]] = []
     proposal: ProposalDraft | None = None
     proposals: list[ProposalDraft] = []
     payloads: list[dict[str, Any]] = []
     knowledge = False
     for outcome in outcomes:
-        documents.extend(outcome.documents)
+        for document in outcome.documents:
+            documents.setdefault(document.chunk_id, document)
         records.extend(outcome.records)
         payloads.append(outcome.payload)
         if outcome.proposal is not None and proposal is None:
@@ -631,7 +616,7 @@ def _assemble(
     if documents:
         return TurnPlan(
             mode="knowledge",
-            documents=documents,
+            documents=list(documents.values()),
             crm_records=records,
             document_search="ready",
             phases=phases,

@@ -70,7 +70,8 @@ _KNOWLEDGE = re.compile(
     r"cold[\s-]?chain|inbound|trailer|trailers|notice|minimum|term|card|"
     r"fees?|opening hours|invoice|superseded|insurance|deductible|occupancy|"
     r"claim(?:s|ed)?|incident(?:s)?|deadline(?:s)?|operations|yard|quote|code|"
-    r"seal(?:-check)?|booking(?:s| reference)?|cover|excursion|arrival)\b"
+    r"seal(?:-check)?|booking(?:s| reference)?|cover|excursion|arrival|"
+    r"cross-?dock)\b"
 )
 _NUMBER_WORDS = {
     "one": 1,
@@ -122,10 +123,22 @@ _FILLER = {
     "active",
 }
 _WORKSPACE_HINT = re.compile(r"\b(workspace|stored|crm|our records)\b")
-_RECORD_TOPIC = re.compile(r"\b(phone|address|booking|pallet|hours)\b")
+_RECORD_TOPIC = re.compile(
+    r"\b(phone|address|booking|pallet|hours|hold|holds|capacity|dock|directory)\b"
+)
+_CRM_DOCUMENT_BRIDGE = re.compile(
+    r"\b(timing|quote|absorb|arrival|using|compare|contact|owner|manages?|"
+    r"pallet count|rate card|inbound)\b"
+)
 _EXPLAIN = re.compile(r"\b(explain|describe|overview|how does|what is a|what is an|what are)\b")
-_FIGURE = re.compile(r"\b(how much|how many|when|code|fee|rate|address|phone|salary|temperature)\b")
+_FIGURE = re.compile(
+    r"\b(how much|how many|when|code|fee|rate|address|phone|salary|temperature|hold|capacity)\b"
+)
 _REFERENCE = re.compile(r"\b(that|this|those|them|it|mentioned|earlier)\b")
+_NAMED_LEAD = re.compile(
+    r"\b(summarize|summary|who owns|resolve|pull|about|for|contact on|timing|"
+    r"inbound|quote|using|absorb|compare|owner|manages?)\b"
+)
 _NOISE = re.compile(
     r"\b(what|whats|what's|is|the|a|an|of|our|my|please|show|me|list|who|are|does|do|"
     r"how|many|tell|about|can|you|there|any|which|in|for|to|with|status|names|name|"
@@ -337,38 +350,64 @@ def plan_request(question: str, history: list[tuple[str, str]]) -> LocalDecision
         return LocalDecision(direct=PRIVATE_ANSWER)
     if is_self_contained_reasoning(question) or continues_supplied_reasoning(question, history):
         return LocalDecision(general=True)
-    if is_open_conversation(question) and not (
-        _KNOWLEDGE.search(text) or _RECORD_TOPIC.search(text)
-    ):
-        return LocalDecision(general=True)
-    if allows_ungrounded_chat(text) and not _business(text):
-        return LocalDecision(general=True)
     prior = _prior_topic(history) if _REFERENCE.search(text) else None
     combined = f"{text} {prior.lower()}" if prior else text
+    grounded_follow_up = bool(
+        _REFERENCE.search(text)
+        and prior
+        and (_KNOWLEDGE.search(combined) or _RECORD_TOPIC.search(combined) or _FIGURE.search(text))
+    )
+    if (
+        is_open_conversation(question)
+        and not (_KNOWLEDGE.search(text) or _RECORD_TOPIC.search(text))
+        and not grounded_follow_up
+    ):
+        return LocalDecision(general=True)
+    if allows_ungrounded_chat(text) and not _business(text) and not grounded_follow_up:
+        return LocalDecision(general=True)
     if _REFERENCE.search(text) and prior is None and not _business(text):
         return LocalDecision(direct=UNKNOWN_REFERENCE)
     count = requested_count(question)
-    if _COMPARE.search(text) and _KNOWLEDGE.search(text):
+    if (
+        _COMPARE.search(text)
+        and _KNOWLEDGE.search(text)
+        and not _LEADS.search(text)
+        and not _CRM_DOCUMENT_BRIDGE.search(text)
+        and not _names_a_record(question)
+    ):
         return LocalDecision(
             tools=[("search_knowledge", {"query": question.strip()[:500]})],
         )
+    # CRM intent comes from the current turn. Prior context only fills elliptical
+    # document follow-ups so a "that company" switch is not treated as knowledge.
+    select_text = combined if prior else text
     named = [
         (name, arguments)
         for name, arguments in _select(text, _query(question), question, count)
         if name != "search_knowledge"
     ]
     if named:
-        return LocalDecision(tools=named[:3])
+        tools = list(named[:3])
+        proposal = {"propose_follow_up", "propose_task", "propose_appointment"}
+        if not any(name in proposal for name, _ in tools) and (
+            _KNOWLEDGE.search(text) or _RECORD_TOPIC.search(text)
+        ):
+            tools = _with_knowledge(tools, question.strip()[:500])
+        return LocalDecision(tools=tools[:3])
     query = _query(prior if prior else question)
     # For a short reference turn, the prior user question is the entity anchor;
     # the current question remains in the final answer prompt. Keeping it out
     # of the retrieval query avoids unrelated words suppressing the anchor.
     source = prior if prior else question
-    tools = _select(combined, query, source, count)
+    tools = _select(select_text, query, source, count)
     if tools:
         return LocalDecision(tools=tools[:3])
     if _REFERENCE.search(text) and prior is None:
         return LocalDecision(direct=UNKNOWN_REFERENCE)
+    if grounded_follow_up and prior:
+        return LocalDecision(
+            tools=[("search_knowledge", {"query": f"{question.strip()} {prior}".strip()[:500]})]
+        )
     if _names_a_record(question):
         label = _lookup_query(_query(question)) or question.strip()[:200]
         return LocalDecision(
@@ -377,8 +416,10 @@ def plan_request(question: str, history: list[tuple[str, str]]) -> LocalDecision
                 ("search_knowledge", {"query": question.strip()[:500]}),
             ]
         )
-    if _KNOWLEDGE.search(text) or _RECORD_TOPIC.search(text):
-        return LocalDecision(tools=[("search_knowledge", {"query": question.strip()[:500]})])
+    if _KNOWLEDGE.search(select_text) or _RECORD_TOPIC.search(select_text):
+        return LocalDecision(
+            tools=[("search_knowledge", {"query": (prior or question).strip()[:500]})]
+        )
     if _WORKSPACE_HINT.search(text):
         return LocalDecision()
     return LocalDecision(general=True)
@@ -425,6 +466,14 @@ def answer_uses_results(text: str, payloads: list[dict[str, Any]]) -> bool:
     if len(names) >= 3:
         return mentioned >= 3
     return mentioned >= 1
+
+
+def _with_knowledge(
+    tools: list[tuple[str, dict[str, Any]]], query: str
+) -> list[tuple[str, dict[str, Any]]]:
+    if any(name == "search_knowledge" for name, _ in tools):
+        return tools
+    return [*tools, ("search_knowledge", {"query": query})]
 
 
 def _select(
@@ -481,22 +530,19 @@ def _select(
     ):
         company_args: dict[str, Any] = {"query": "" if re.search(r"\bindustr", text) else lookup}
         tools.append(("list_companies", _with_limit(company_args, count)))
-    # An operations lead is a document fact; leads needing attention are CRM
-    # records. Knowledge intent wins when the question asks for the former.
-    if _LEADS.search(text) and not knowledge:
+    # An operations lead is a document fact; named CRM leads stay on get_lead
+    # even when the same turn also asks for a document fact.
+    operations_lead_doc = bool(re.search(r"\boperations\s+lead\b", text))
+    if _LEADS.search(text) and not operations_lead_doc:
         attention = bool(
             re.search(r"priorit|attention|open lead|need", text) or _UNOWNED.search(text)
         )
-        named = bool(
-            lookup
-            and re.search(
-                r"\b(summarize|summary|who owns|resolve|pull|about|for|contact on)\b",
-                text,
-            )
-        )
+        named = bool(lookup and (_NAMED_LEAD.search(text) or not knowledge))
         if named and not attention:
-            tools.append(("get_lead", {"lead_name": lookup[:200]}))
-        else:
+            lead_label = _record_name(source) if knowledge else lookup
+            lead_label = lead_label or lookup
+            tools.append(("get_lead", {"lead_name": lead_label[:200]}))
+        elif not knowledge or attention:
             tools.append(
                 (
                     "list_leads",
@@ -504,12 +550,18 @@ def _select(
                         {
                             "query": "" if attention else lookup,
                             "needs_attention": attention,
+                            **({"unassigned_only": True} if _UNOWNED.search(text) else {}),
+                            **(
+                                {"status": "qualified"}
+                                if re.search(r"\bqualified\s+(?:leads?|prospects?)\b", text)
+                                else {}
+                            ),
                         },
                         count,
                     ),
                 )
             )
-    if _CONTACTS.search(text):
+    if _CONTACTS.search(text) and not any(name == "get_lead" for name, _ in tools):
         tools.append(("list_contacts", _with_limit({"query": lookup}, count)))
     if (
         _OPPORTUNITIES.search(text)
@@ -551,13 +603,17 @@ def _select(
     if _APPOINTMENT.search(text) and "available" not in text:
         tools = [("propose_appointment", {"lead_name": lead_name or "the lead"})]
         return tools
-    if knowledge and not tools:
-        tools.append(("search_knowledge", {"query": source.strip()[:500]}))
-    elif knowledge and not any(name == "search_knowledge" for name, _ in tools):
-        # Keep CRM tools when the question is primarily about accounts; only
-        # attach knowledge when no CRM tool was selected yet.
-        if not tools:
-            tools.append(("search_knowledge", {"query": source.strip()[:500]}))
+    if (
+        knowledge
+        and not any(name == "get_lead" for name, _ in tools)
+        and not operations_lead_doc
+        and _CRM_DOCUMENT_BRIDGE.search(text)
+    ):
+        lead_label = _record_name(source)
+        if lead_label and not _KNOWLEDGE.search(lead_label):
+            tools.insert(0, ("get_lead", {"lead_name": lead_label[:200]}))
+    if knowledge:
+        tools = _with_knowledge(tools, source.strip()[:500])
     return tools
 
 
@@ -643,7 +699,12 @@ def _with_limit(arguments: dict[str, Any], count: int | None) -> dict[str, Any]:
 def _names_a_record(question: str) -> bool:
     if "&" in question:
         return True
-    return bool(re.search(r"\b[A-Z][a-z]+(?:\s+[A-Z][a-z]+)+\b", question))
+    return bool(_record_name(question))
+
+
+def _record_name(question: str) -> str:
+    match = re.search(r"\b[A-Z][a-z]+(?:\s+[A-Z][a-z]+)+\b", question)
+    return match.group(0).casefold() if match else ""
 
 
 def _payload_limit(payloads: list[dict[str, Any]]) -> int | None:

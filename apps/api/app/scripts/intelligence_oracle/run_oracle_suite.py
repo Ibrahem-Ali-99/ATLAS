@@ -45,7 +45,10 @@ def _db() -> Session:
 
 
 def _workspace_meta() -> dict[str, Any]:
-    return json.loads(WORKSPACE_PATH.read_text(encoding="utf-8"))
+    payload = json.loads(WORKSPACE_PATH.read_text(encoding="utf-8"))
+    if not isinstance(payload, dict):
+        raise ValueError("Expected an evaluation workspace object")
+    return payload
 
 
 def _case_pool(*, include_failed: bool) -> list[EvalCase]:
@@ -222,7 +225,7 @@ def experiment_b(db: Session, cases: list[EvalCase], meta: dict[str, Any]) -> di
             role=role,
             embedder=embedder,
         )
-        tool_results = []
+        tool_results: list[dict[str, Any]] = []
         all_ok = True
         for tool_name in case.expected_tools:
             args: dict[str, Any] = {}
@@ -377,8 +380,7 @@ def experiment_d(cases: list[EvalCase]) -> dict[str, Any]:
                 "post_len": len(post),
             }
         )
-    stats["rows"] = rows
-    return stats
+    return {**stats, "rows": rows}
 
 
 def experiment_a_c(

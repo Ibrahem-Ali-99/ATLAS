@@ -25,7 +25,7 @@ from app.domains.assistant.business_intelligence import (
     sales_priorities,
     workflow_investigation,
 )
-from app.domains.assistant.entity_resolution import resolve_entity
+from app.domains.assistant.entity_resolution import normalize, resolve_entity
 from app.domains.assistant.operations import ProposalDraft
 from app.domains.assistant.routing import Intent
 from app.domains.automation.models import WorkflowRun, WorkflowTask
@@ -66,6 +66,8 @@ class QueryArgs(BaseModel):
 class LeadArgs(BaseModel):
     query: str = Field(default="", max_length=200)
     needs_attention: bool = False
+    status: LeadStatus | None = None
+    unassigned_only: bool = False
     limit: int | None = Field(default=None, ge=1, le=8)
 
 
@@ -315,36 +317,22 @@ def _get_lead(ctx: ToolContext, args: NamedArgs) -> ToolOutcome:
         page=1,
         page_size=_LIMIT,
     )
-    if not rows:
-        # Title search can miss when the user names the company; retry broad.
-        rows, _total = crm.list_leads(
-            ctx.db,
-            ctx.organization_id,
-            q=None,
-            status=None,
-            company_id=None,
-            owner_user_id=None,
-            origin=None,
-            page=1,
-            page_size=_LIMIT,
-        )
-        lowered = query.casefold()
-        rows = [
-            row
-            for row in rows
-            if lowered in (row.title or "").casefold() or lowered in (row.notes or "").casefold()
-        ]
-    if not rows:
-        return _ok(
-            "get_lead",
-            {"lead": None, "summary": f"No lead matches {query!r}."},
-            [],
-        )
-    if len(rows) > 1:
-        # Prefer exact title match when several rows share a token.
-        exact = [row for row in rows if (row.title or "").casefold() == query.casefold()]
-        rows = exact or rows
-    lead = rows[0]
+    exact = [row for row in rows if normalize(row.title) == normalize(query)]
+    if len(exact) == 1 and len(rows) < _LIMIT:
+        lead = exact[0]
+    else:
+        match = resolve_entity(ctx.db, ctx.organization_id, "lead", query)
+        if match.id is not None:
+            lead = crm.get_lead(ctx.db, ctx.organization_id, match.id)
+        elif len(rows) == 1 and not match.ambiguous:
+            lead = rows[0]
+        else:
+            summary = (
+                f"More than one lead matches {query!r}. Which lead title should I use?"
+                if rows or match.ambiguous
+                else f"No lead matches {query!r}."
+            )
+            return _ok("get_lead", {"lead": None, "summary": summary}, [])
     contact_name = None
     if lead.contact_id is not None:
         contact = ctx.db.scalar(
@@ -391,7 +379,7 @@ def _get_lead(ctx: ToolContext, args: NamedArgs) -> ToolOutcome:
 def _list_leads(ctx: ToolContext, args: LeadArgs) -> ToolOutcome:
     size = _cap(args.limit)
     term = args.query.strip() or None
-    if args.needs_attention:
+    if args.needs_attention and args.status is None:
         rows: list[Lead] = []
         total = 0
         for status in _ATTENTION:
@@ -405,6 +393,7 @@ def _list_leads(ctx: ToolContext, args: LeadArgs) -> ToolOutcome:
                 origin=None,
                 page=1,
                 page_size=size,
+                unassigned_only=args.unassigned_only,
             )
             total += count
             for row in found:
@@ -415,12 +404,13 @@ def _list_leads(ctx: ToolContext, args: LeadArgs) -> ToolOutcome:
             ctx.db,
             ctx.organization_id,
             q=term,
-            status=None,
+            status=args.status.value if args.status is not None else None,
             company_id=None,
             owner_user_id=None,
             origin=None,
             page=1,
             page_size=size,
+            unassigned_only=args.unassigned_only,
         )
     contact_ids = [row.contact_id for row in rows[:size] if row.contact_id]
     contact_names = {}

@@ -23,6 +23,7 @@ from app.domains.assistant.grounding import (
     build_evidence_pack,
     evidence_only_response,
     ground_response,
+    parse_requested_information,
 )
 from app.domains.assistant.models import (
     AssistantExecution,
@@ -70,7 +71,7 @@ from app.domains.assistant.routing import (
 )
 from app.domains.assistant.schemas import MessageOut, ReplyOut, SourceOut
 from app.domains.knowledge.attribution import QUALIFIED_ANSWER
-from app.domains.knowledge.models import Chunk
+from app.domains.knowledge.models import Chunk, Document, DocumentStatus
 from app.domains.knowledge.retrieval import (
     PRODUCTION_PIPELINE,
     RetrievedChunk,
@@ -437,7 +438,10 @@ def _from_plan(
                 evidence_pack=evidence_pack,
             )
         isolated = isolated_knowledge_query(question)
-        if isolated is not None and plan.documents:
+        single_document_request = (
+            not plan.crm_records and len(parse_requested_information(question)) == 1
+        )
+        if isolated is not None and plan.documents and single_document_request:
             return PreparedTurn(
                 conversation=conversation,
                 needs_model=False,
@@ -465,6 +469,7 @@ def _from_plan(
         if (
             is_conversational_follow_up(question, history)
             and plan.documents
+            and single_document_request
             and not refers_to_earlier_record(question)
         ):
             titles = [document.document_title for document in plan.documents[:4]]
@@ -1671,19 +1676,26 @@ def _prior_document_chunks(
     for source in sources:
         if source.chunk_id is None or source.chunk_id in seen:
             continue
-        chunk = db.scalar(
-            select(Chunk).where(
-                Chunk.id == source.chunk_id, Chunk.organization_id == organization_id
+        row = db.execute(
+            select(Chunk, Document.title)
+            .join(Document, Document.id == Chunk.document_id)
+            .where(
+                Chunk.id == source.chunk_id,
+                Chunk.organization_id == organization_id,
+                Document.organization_id == organization_id,
+                Document.status == DocumentStatus.ready,
+                Document.archived_at.is_(None),
             )
-        )
-        if chunk is None:
+        ).one_or_none()
+        if row is None:
             continue
+        chunk, title = row
         seen.add(chunk.id)
         found.append(
             RetrievedChunk(
                 chunk_id=chunk.id,
                 document_id=chunk.document_id,
-                document_title=source.title,
+                document_title=title,
                 chunk_index=chunk.chunk_index,
                 page_number=chunk.page_number,
                 content=chunk.content,

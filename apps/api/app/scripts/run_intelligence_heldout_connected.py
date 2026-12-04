@@ -880,9 +880,9 @@ def run_connected(*, limit: int | None = None, split: str = "heldout") -> dict[s
         """
 
         values = [
-            float((row.get("scores") or {}).get(name))
+            float(value)
             for row in ok_rows
-            if (row.get("scores") or {}).get(name) is not None
+            if (value := (row.get("scores") or {}).get(name)) is not None
         ]
         count = len(values)
         mean = (sum(values) / count) if count else held.get(name)

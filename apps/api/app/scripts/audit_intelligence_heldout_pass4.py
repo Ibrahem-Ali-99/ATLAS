@@ -183,7 +183,7 @@ def recompute() -> dict[str, Any]:
     original = (
         json.loads(PASS4_SUMMARY.read_text(encoding="utf-8")) if PASS4_SUMMARY.is_file() else {}
     )
-    summary = {
+    summary: dict[str, Any] = {
         "generated_from": str(PASS4_JSONL.as_posix()),
         "original_summary": str(PASS4_SUMMARY.as_posix()),
         "corpus_version": original.get("corpus_version"),

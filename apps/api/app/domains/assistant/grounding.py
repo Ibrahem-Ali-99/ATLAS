@@ -71,7 +71,8 @@ _SPLIT_REQUIREMENTS = re.compile(
 _FIELD_HINT = re.compile(
     r"\b(?:rate|fee|price|cost|amount|charge|code|identifier|reference|date|deadline|"
     r"address|location|capacity|quantity|number|hours?|schedule|status|policy|condition|"
-    r"exception|insurance|email|website|temperature|salary|telephone|phone)\b",
+    r"exception|insurance|email|website|temperature|salary|telephone|phone|"
+    r"notice|cancellation|booking)\b",
     re.IGNORECASE,
 )
 _UNSPLIT_CONJUNCTION = re.compile(
@@ -505,7 +506,7 @@ def sanitize_provider_answer(answer: str) -> str:
     )
     cleaned = _PROVIDER_EVIDENCE_MARKER.sub("", cleaned)
     cleaned = _MARKDOWN_EMPHASIS.sub(lambda match: match.group(1) or match.group(2) or "", cleaned)
-    return " ".join(cleaned.split())
+    return "\n".join(" ".join(line.split()) for line in cleaned.splitlines()).strip()
 
 
 def ground_response(
@@ -673,21 +674,14 @@ def _supplement_missing_requirements(
         }
         for requirement_id in claim.requirement_ids
     }
-    blocked_requirements = {
+    rejected_requirements = {
         requirement_id
         for claim in claims
-        if claim.verification
-        in {
-            VerificationStatus.unsupported,
-            VerificationStatus.unverified,
-        }
+        if claim.verification in {VerificationStatus.unsupported, VerificationStatus.unverified}
         for requirement_id in claim.requirement_ids
     }
     for requirement in requirements:
-        if (
-            requirement.requirement_id in already_supported
-            or requirement.requirement_id in blocked_requirements
-        ):
+        if requirement.requirement_id in already_supported | rejected_requirements:
             continue
         links_for_requirement = [
             link
@@ -699,13 +693,14 @@ def _supplement_missing_requirements(
             item = pack.by_id(link.evidence_id)
             if item is None:
                 continue
-            best = max(
-                _sentences(item.excerpt),
-                key=lambda sentence: len(_tokens(requirement.question) & _tokens(sentence)),
-                default="",
-            )
-            if not best or _overlap(requirement.question, item) < 1:
+            sentences = [
+                PassageView(str(index), item.title, sentence)
+                for index, sentence in enumerate(_sentences(item.excerpt))
+            ]
+            answerable = select_answerable(requirement.question, sentences, limit=1)
+            if not answerable:
                 continue
+            best = answerable[0].content
             evidence_ids, _uncertain = _verify_claim(best, [requirement], pack)
             if item.evidence_id not in evidence_ids:
                 continue
@@ -806,6 +801,12 @@ def _claim_segments(answer: str) -> list[str]:
 
     segments: list[str] = []
     for sentence in _sentences(answer):
+        sentence = re.sub(
+            r"^(?:according to|based on) the (?:provided )?excerpts?\s*[:,]\s*",
+            "",
+            sentence,
+            flags=re.IGNORECASE,
+        )
         parts = re.split(
             r"\s+(?=and\s+(?:the|its|their|this|that|a|an|current|old|active|[A-Z]))",
             sentence,
@@ -897,6 +898,28 @@ def _eligible_for_requirements(
     return True
 
 
+_PROPER_STOP = frozenset(
+    {
+        "the",
+        "a",
+        "an",
+        "no",
+        "yes",
+        "correct",
+        "true",
+        "false",
+        "source",
+        "answer",
+        "from",
+        "it",
+        "its",
+        "this",
+        "that",
+        "which",
+    }
+)
+
+
 def _claim_context_matches(sentence: str, excerpt: str) -> bool:
     contexts = _sentences(excerpt) or [excerpt]
     claim_tokens = _tokens(sentence)
@@ -919,30 +942,12 @@ def _claim_context_matches(sentence: str, excerpt: str) -> bool:
         token.casefold()
         for phrase in _PROPER.findall(sentence)
         for token in phrase.split()
-        if token.casefold()
-        not in {
-            "the",
-            "a",
-            "an",
-            "no",
-            "yes",
-            "correct",
-            "true",
-            "false",
-            "source",
-            "answer",
-            "from",
-            "it",
-            "its",
-            "this",
-            "that",
-            "which",
-        }
+        if token.casefold() not in _PROPER_STOP
     }
-    excerpt_tokens = _tokens(context)
-    if proper and not proper.issubset(excerpt_tokens):
+    context_tokens = _tokens(context)
+    if proper and not proper.issubset(context_tokens):
         return False
-    overlap = len(claim_tokens & excerpt_tokens)
+    overlap = len(claim_tokens & context_tokens)
     return overlap >= min(2, max(1, len(claim_tokens)))
 
 

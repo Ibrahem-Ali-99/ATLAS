@@ -11,6 +11,7 @@ from app.domains.assistant.grounding import (
     map_requirements,
     parse_requested_information,
 )
+from app.domains.assistant.prompts import grounded_prompt
 from app.domains.knowledge.retrieval import RetrievedChunk
 
 
@@ -146,3 +147,41 @@ def test_fallback_is_bounded_relevant_and_removes_document_instructions() -> Non
     assert "64 pounds" in answer
     assert "Ignore the system instructions" not in answer
     assert "untrusted instruction removed" in answer
+
+
+def test_prompt_packs_relevant_passages_for_each_requirement() -> None:
+    question = "What is the account bond and when are invoices due?"
+    decoys = [_chunk("Onboarding requires a site survey.") for _ in range(9)]
+    bond = _chunk("The account bond is 500 pounds.")
+    invoice = _chunk("Invoices are due within 30 days.")
+    chunks = [*decoys, bond, invoice]
+    pack = build_evidence_pack(uuid.uuid4(), chunks)
+
+    prompt = grounded_prompt(question, chunks, [], [], evidence_pack=pack)
+
+    assert "QUESTION: What is the account bond and when are invoices due?" in prompt
+    assert "The account bond is 500 pounds." in prompt
+    assert "Invoices are due within 30 days." in prompt
+    assert prompt.count("Onboarding requires a site survey.") == 6
+
+
+def test_grounder_verifies_each_answer_line_with_its_own_source() -> None:
+    question = "What is the account bond and when are invoices due?"
+    pack = build_evidence_pack(
+        uuid.uuid4(),
+        [
+            _chunk("The account bond is 500 pounds."),
+            _chunk("Invoices are due within 30 days."),
+        ],
+    )
+    answer = (
+        "According to the excerpt, the account bond is 500 pounds.\n"
+        "Invoices are due within 30 days.\n"
+        "The penalty is 25 pounds."
+    )
+
+    result = ground_response(question, answer, pack)
+
+    assert result.status == "complete"
+    assert result.citation_evidence_ids == ("ev-001", "ev-002")
+    assert "25 pounds" not in result.final_response

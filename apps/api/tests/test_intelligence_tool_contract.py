@@ -2,11 +2,17 @@
 
 from __future__ import annotations
 
+from sqlalchemy.orm import Session
+
 from app.domains.assistant.planner import plan_request
-from app.domains.assistant.tools import registry
+from app.domains.assistant.tools import ToolContext, execute_tool, registry
+from app.domains.crm.models import Lead, LeadStatus
 from app.domains.evaluation.fact_match import statement_covers
 from app.domains.evaluation.phase2a.metrics import score_case
 from app.domains.evaluation.phase2a.models import EvalCase, Evidence, Observation
+from app.domains.identity.models import MembershipRole
+from tests.ai_clients import HashEmbeddingClient
+from tests.factories import make_membership, make_organization, make_user
 
 
 def test_get_lead_and_propose_follow_up_are_authorized() -> None:
@@ -28,6 +34,56 @@ def test_planner_selects_propose_follow_up_for_draft() -> None:
     decision = plan_request("Draft a follow-up email for Birch Point retrofit.", [])
     assert decision.tools
     assert decision.tools[0][0] == "propose_follow_up"
+
+
+def test_planner_composes_get_lead_with_knowledge() -> None:
+    decision = plan_request(
+        "Compare Willow Creek timing with inbound booking rules.",
+        [],
+    )
+    names = [name for name, _arguments in decision.tools]
+    assert "get_lead" in names
+    assert "search_knowledge" in names
+    assert "willow creek" in decision.tools[0][1].get("lead_name", "")
+
+
+def test_planner_resolves_capacity_follow_up_from_prior() -> None:
+    history = [("user", "Where is the Northwind Harbor Lane cross-dock?")]
+    decision = plan_request("How many can it hold?", history)
+    assert decision.general is False
+    assert decision.tools
+    assert decision.tools[0][0] == "search_knowledge"
+
+
+def test_unassigned_qualified_lead_filter_runs_inside_the_workspace(db: Session) -> None:
+    user = make_user(db, "lead-filter@example.test")
+    org = make_organization(db, "Intelligence Test", "intelligence-filter")
+    other = make_organization(db, "Other Test", "intelligence-filter-other")
+    make_membership(db, user, org, MembershipRole.admin)
+    db.add_all(
+        [
+            Lead(organization_id=org.id, title="Qualified unassigned", status=LeadStatus.qualified),
+            Lead(
+                organization_id=org.id,
+                title="Qualified assigned",
+                status=LeadStatus.qualified,
+                owner_user_id=user.id,
+            ),
+            Lead(organization_id=org.id, title="New unassigned", status=LeadStatus.new),
+            Lead(organization_id=other.id, title="Other qualified", status=LeadStatus.qualified),
+        ]
+    )
+    db.commit()
+    plan = plan_request("Which qualified leads are unassigned?", [])
+    assert len(plan.tools) == 1
+    name, arguments = plan.tools[0]
+    assert name == "list_leads"
+    ctx = ToolContext(db, org.id, user.id, MembershipRole.admin, HashEmbeddingClient())
+
+    outcome = execute_tool(ctx, name, arguments)
+
+    assert outcome.status == "succeeded"
+    assert [row["title"] for row in outcome.payload["leads"]] == ["Qualified unassigned"]
 
 
 def test_statement_covers_scores_equivalent_wording() -> None:
