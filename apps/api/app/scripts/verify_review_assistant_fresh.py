@@ -113,11 +113,14 @@ def _ask(
     conversation_id: str,
     content: str,
 ) -> dict[str, Any]:
-    return client.post(
+    payload = client.post(
         f"/api/v1/organizations/{organization_id}/conversations/{conversation_id}/messages",
         headers=headers,
         json={"content": content},
     ).json()
+    if not isinstance(payload, dict):
+        raise TypeError("assistant message response must be an object")
+    return payload
 
 
 def main() -> int:
