@@ -38,6 +38,9 @@ async function step(name, fn) {
 
 try {
   await page.goto(`${base}/login`);
+  await page.evaluate(() => {
+    localStorage.setItem("atlas.rebuild.preferFlagship", "1");
+  });
   await page.getByLabel("Email address").fill(email);
   await page.getByLabel("Password").fill(password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();

@@ -87,6 +87,14 @@ const navigation = [
 
 const ORG_KEY = "atlas.rebuild.organization";
 const RECORDING_SLUG = "atlas-demo";
+const PREFER_FLAGSHIP_KEY = "atlas.rebuild.preferFlagship";
+
+function preferRecordingWorkspace(): boolean {
+  if (typeof window === "undefined") return false;
+  if (localStorage.getItem(PREFER_FLAGSHIP_KEY) === "1") return true;
+  // Review stack only (var/review uses 3020). CI Playwright uses 3012.
+  return window.location.port === "3020";
+}
 
 function defaultMembership(
   memberships: Session["memberships"],
@@ -96,8 +104,11 @@ function defaultMembership(
     const remembered = memberships.find((item) => item.organization_id === saved);
     if (remembered) return remembered;
   }
-  const flagship = memberships.find((item) => item.organization_slug === RECORDING_SLUG);
-  return flagship ?? memberships[0];
+  if (preferRecordingWorkspace()) {
+    const flagship = memberships.find((item) => item.organization_slug === RECORDING_SLUG);
+    if (flagship) return flagship;
+  }
+  return memberships[0];
 }
 
 export function Workspace() {

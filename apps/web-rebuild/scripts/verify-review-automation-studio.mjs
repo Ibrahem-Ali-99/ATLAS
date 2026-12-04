@@ -34,6 +34,7 @@ const memberships = (await me.json()).memberships ?? [];
 const flagshipMembership = memberships.find((item) => item.organization_slug === "atlas-demo");
 if (flagshipMembership) {
   await page.evaluate((organizationId) => {
+    localStorage.setItem("atlas.rebuild.preferFlagship", "1");
     localStorage.setItem("atlas.rebuild.organization", organizationId);
   }, flagshipMembership.organization_id);
   await page.reload();
