@@ -97,11 +97,10 @@ def main() -> None:
             IntegrationConfig(
                 organization_id=atlas.id,
                 integration_type="embedding",
-                provider="ollama",
+                provider="double",
                 config={
-                    "base_url": "http://ollama:11434/v1",
-                    "model": "nomic-embed-text:v1.5",
-                    "dimensions": 768,
+                    "model": "text-embedding-3-small",
+                    "dimensions": 1536,
                 },
             )
         )

@@ -438,7 +438,28 @@ def test_general_stream_still_sends_tokens_as_they_arrive(client: TestClient, db
         ("Update the lead notes", Intent.mutation),
         ("Thanks", Intent.greeting),
         ("Summarize the company information you can access.", Intent.inventory),
+        ("What company information can you access in CRM?", Intent.inventory),
     ],
 )
 def test_more_routes(question: str, intent: Intent) -> None:
     assert route_question(question, has_history=False) is intent
+
+
+def test_inbound_booking_notice_is_not_calendar_inventory() -> None:
+    from app.domains.assistant.routing import asks_for_stored_appointment, operation_intents
+
+    assert (
+        asks_for_stored_appointment("How much notice is required to cancel an inbound booking?")
+        is False
+    )
+    assert asks_for_stored_appointment("Which appointments are stored?") is True
+    assert operation_intents("Who leads Northwind operations and how do I email them?") == []
+    assert Intent.follow_up in operation_intents("Book a visit and email her the closing note")
+
+
+def test_preparing_follow_up_task_routes_to_task_proposal() -> None:
+    from app.domains.assistant.routing import operation_intents
+
+    request = "Prepare a follow-up task for the customer we just discussed."
+    assert route_question(request, has_history=True) is Intent.task
+    assert operation_intents(request) == [Intent.task]

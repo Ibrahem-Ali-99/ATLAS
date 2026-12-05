@@ -54,6 +54,15 @@ _UNTRUSTED_INSTRUCTION = re.compile(
     r"(?:instruction|rules|prompt|developer|system)[^.!?\n]*[.!?]?",
     re.IGNORECASE,
 )
+# Providers often echo ATLAS evidence ids as decorative citations. Those tokens
+# are not workspace facts and must not fail hard-fact verification.
+_PROVIDER_EVIDENCE_MARKER = re.compile(
+    r"\[\s*(?:source\s*:\s*)?ev-\d+\s*\]|\(\s*(?:source\s*:\s*)?ev-\d+\s*\)|"
+    r"【[^】\]]{0,64}[】\]]",
+    re.IGNORECASE,
+)
+_EVIDENCE_ID_TOKEN = re.compile(r"^ev-\d+$", re.IGNORECASE)
+_MARKDOWN_EMPHASIS = re.compile(r"\*\*([^*]+)\*\*|__([^_]+)__")
 _SPLIT_REQUIREMENTS = re.compile(
     r"\s*;\s*|\s+(?:and|also|as well as)\s+(?=(?:the|its|their|this|that|what|which|who|"
     r"where|when|how|whether|does|is|are|can|will)\b)",
@@ -62,7 +71,8 @@ _SPLIT_REQUIREMENTS = re.compile(
 _FIELD_HINT = re.compile(
     r"\b(?:rate|fee|price|cost|amount|charge|code|identifier|reference|date|deadline|"
     r"address|location|capacity|quantity|number|hours?|schedule|status|policy|condition|"
-    r"exception|insurance|email|website|temperature|salary|telephone|phone)\b",
+    r"exception|insurance|email|website|temperature|salary|telephone|phone|"
+    r"notice|cancellation|booking)\b",
     re.IGNORECASE,
 )
 _UNSPLIT_CONJUNCTION = re.compile(
@@ -475,6 +485,30 @@ def map_requirements(
     return tuple(links)
 
 
+def sanitize_provider_answer(answer: str) -> str:
+    """Remove provider decoration that is not part of the workspace claim.
+
+    Models frequently wrap ATLAS evidence ids in brackets or bold markdown.
+    Keeping those tokens would invent hard facts such as ``ev-001`` / ``001``
+    that never appear in the source passage.
+    """
+
+    cleaned = (
+        answer.replace("\u00ad", "")
+        .replace("\u2010", "-")
+        .replace("\u2011", "-")
+        .replace("\u2012", "-")
+        .replace("\u2013", "-")
+        .replace("\u2014", "-")
+        .replace("\u2212", "-")
+        .replace("\u00a0", " ")
+        .replace("\u202f", " ")
+    )
+    cleaned = _PROVIDER_EVIDENCE_MARKER.sub("", cleaned)
+    cleaned = _MARKDOWN_EMPHASIS.sub(lambda match: match.group(1) or match.group(2) or "", cleaned)
+    return "\n".join(" ".join(line.split()) for line in cleaned.splitlines()).strip()
+
+
 def ground_response(
     question: str,
     answer: str,
@@ -491,6 +525,7 @@ def ground_response(
     rather than deterministically verified.
     """
 
+    answer = sanitize_provider_answer(answer)
     requirements = parse_requested_information(question)
     if fallback and answer.startswith(EVIDENCE_FALLBACK_HEADER):
         return _ground_fallback_response(question, answer, pack, requirements)
@@ -639,21 +674,14 @@ def _supplement_missing_requirements(
         }
         for requirement_id in claim.requirement_ids
     }
-    blocked_requirements = {
+    rejected_requirements = {
         requirement_id
         for claim in claims
-        if claim.verification
-        in {
-            VerificationStatus.unsupported,
-            VerificationStatus.unverified,
-        }
+        if claim.verification in {VerificationStatus.unsupported, VerificationStatus.unverified}
         for requirement_id in claim.requirement_ids
     }
     for requirement in requirements:
-        if (
-            requirement.requirement_id in already_supported
-            or requirement.requirement_id in blocked_requirements
-        ):
+        if requirement.requirement_id in already_supported | rejected_requirements:
             continue
         links_for_requirement = [
             link
@@ -665,13 +693,14 @@ def _supplement_missing_requirements(
             item = pack.by_id(link.evidence_id)
             if item is None:
                 continue
-            best = max(
-                _sentences(item.excerpt),
-                key=lambda sentence: len(_tokens(requirement.question) & _tokens(sentence)),
-                default="",
-            )
-            if not best or _overlap(requirement.question, item) < 1:
+            sentences = [
+                PassageView(str(index), item.title, sentence)
+                for index, sentence in enumerate(_sentences(item.excerpt))
+            ]
+            answerable = select_answerable(requirement.question, sentences, limit=1)
+            if not answerable:
                 continue
+            best = answerable[0].content
             evidence_ids, _uncertain = _verify_claim(best, [requirement], pack)
             if item.evidence_id not in evidence_ids:
                 continue
@@ -772,6 +801,12 @@ def _claim_segments(answer: str) -> list[str]:
 
     segments: list[str] = []
     for sentence in _sentences(answer):
+        sentence = re.sub(
+            r"^(?:according to|based on) the (?:provided )?excerpts?\s*[:,]\s*",
+            "",
+            sentence,
+            flags=re.IGNORECASE,
+        )
         parts = re.split(
             r"\s+(?=and\s+(?:the|its|their|this|that|a|an|current|old|active|[A-Z]))",
             sentence,
@@ -863,6 +898,28 @@ def _eligible_for_requirements(
     return True
 
 
+_PROPER_STOP = frozenset(
+    {
+        "the",
+        "a",
+        "an",
+        "no",
+        "yes",
+        "correct",
+        "true",
+        "false",
+        "source",
+        "answer",
+        "from",
+        "it",
+        "its",
+        "this",
+        "that",
+        "which",
+    }
+)
+
+
 def _claim_context_matches(sentence: str, excerpt: str) -> bool:
     contexts = _sentences(excerpt) or [excerpt]
     claim_tokens = _tokens(sentence)
@@ -885,26 +942,12 @@ def _claim_context_matches(sentence: str, excerpt: str) -> bool:
         token.casefold()
         for phrase in _PROPER.findall(sentence)
         for token in phrase.split()
-        if token.casefold()
-        not in {
-            "the",
-            "a",
-            "an",
-            "no",
-            "source",
-            "answer",
-            "from",
-            "it",
-            "its",
-            "this",
-            "that",
-            "which",
-        }
+        if token.casefold() not in _PROPER_STOP
     }
-    excerpt_tokens = _tokens(context)
-    if proper and not proper.issubset(excerpt_tokens):
+    context_tokens = _tokens(context)
+    if proper and not proper.issubset(context_tokens):
         return False
-    overlap = len(claim_tokens & excerpt_tokens)
+    overlap = len(claim_tokens & context_tokens)
     return overlap >= min(2, max(1, len(claim_tokens)))
 
 
@@ -921,7 +964,7 @@ def _claim_fact_keys(text: str, _excerpt: str) -> tuple[str, ...]:
     keys.extend(
         f"code:{value.lower()}"
         for value in _CODE.findall(normalized)
-        if any(char.isdigit() for char in value)
+        if any(char.isdigit() for char in value) and not _EVIDENCE_ID_TOKEN.fullmatch(value)
     )
     quantity_spans = {match.group(0) for match in _QUANTITY.finditer(normalized)}
     keys.extend(f"quantity:{_quantity_key(value)}" for value in quantity_spans)
@@ -1143,7 +1186,9 @@ def _sentences(text: str) -> list[str]:
 def _facts(text: str) -> list[str]:
     values = [*_EMAIL.findall(text), *_DATE.findall(text)]
     values.extend(
-        code for code in _CODE.findall(text) if any(character.isdigit() for character in code)
+        code
+        for code in _CODE.findall(text)
+        if any(character.isdigit() for character in code) and not _EVIDENCE_ID_TOKEN.fullmatch(code)
     )
     values.extend(_NUMBER.findall(text))
     return list(dict.fromkeys(values))

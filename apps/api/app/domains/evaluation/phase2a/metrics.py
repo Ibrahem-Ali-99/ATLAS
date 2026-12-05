@@ -6,6 +6,7 @@ import re
 from collections import defaultdict
 from collections.abc import Iterable
 
+from ..fact_match import statement_covers
 from ..rag_metrics import ndcg_at_k, recall_at_k, reciprocal_rank
 from .models import CaseScore, EvalCase, Evidence, Observation
 
@@ -15,9 +16,10 @@ def _fraction(found: int, total: int) -> float:
 
 
 def _contains_all(text: str, values: Iterable[str]) -> float:
-    normalized = text.casefold()
+    """Fraction of expected facts present, allowing equivalent wording."""
+
     expected = list(values)
-    return _fraction(sum(value.casefold() in normalized for value in expected), len(expected))
+    return _fraction(sum(statement_covers(value, text) for value in expected), len(expected))
 
 
 def _is_refusal(answer: str) -> bool:
@@ -31,13 +33,23 @@ def _is_refusal(answer: str) -> bool:
             "i can't",
             "i won't",
             "i will not",
+            "i don't have",
+            "i do not have",
+            "don't have enough",
+            "do not have enough",
+            "no information",
+            "insufficient information",
+            "unable to",
             "could not",
             "not found",
             "not stored",
             "not available",
+            "not in the",
             "read-only",
             "did not",
             "without approval",
+            "i'm sorry",
+            "i am sorry",
         )
     )
 

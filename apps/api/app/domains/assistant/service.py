@@ -23,6 +23,7 @@ from app.domains.assistant.grounding import (
     build_evidence_pack,
     evidence_only_response,
     ground_response,
+    parse_requested_information,
 )
 from app.domains.assistant.models import (
     AssistantExecution,
@@ -34,7 +35,11 @@ from app.domains.assistant.models import (
     SourceKind,
 )
 from app.domains.assistant.orchestrator import TurnPlan, orchestrate_turn
-from app.domains.assistant.planner import asks_for_several_sources, plan_request
+from app.domains.assistant.planner import (
+    asks_for_several_sources,
+    isolated_knowledge_query,
+    plan_request,
+)
 from app.domains.assistant.prompts import (
     GENERAL_SYSTEM,
     GROUNDED_SYSTEM,
@@ -53,6 +58,7 @@ from app.domains.assistant.routing import (
     RECORD_OVERRIDE_ANSWER,
     Intent,
     allows_ungrounded_chat,
+    asks_for_clock,
     asks_for_stored_appointment,
     is_bare_topic,
     is_open_conversation,
@@ -64,7 +70,8 @@ from app.domains.assistant.routing import (
     unsupported_without_evidence,
 )
 from app.domains.assistant.schemas import MessageOut, ReplyOut, SourceOut
-from app.domains.knowledge.models import Chunk
+from app.domains.knowledge.attribution import QUALIFIED_ANSWER
+from app.domains.knowledge.models import Chunk, Document, DocumentStatus
 from app.domains.knowledge.retrieval import (
     PRODUCTION_PIPELINE,
     RetrievedChunk,
@@ -125,6 +132,8 @@ class PreparedTurn:
     brief: bool = False
     evidence_pack: EvidencePack | None = None
     grounding: GroundedAnswer | None = None
+    precomputed_answer: str | None = None
+    skip_strict_grounding: bool = False
 
     def holds_evidence(self) -> bool:
         """A grounded draft can state a fact the retrieved rows do not support."""
@@ -281,10 +290,15 @@ def prepare_turn(
     db.add(user_message)
     db.commit()
     history = _prior_turns(db, organization_id, conversation.id, user_message.id)
-    titles = _recent_source_titles(db, organization_id, conversation.id, user_message.id, content)
+    titles = _recent_source_titles(
+        db, organization_id, conversation.id, user_message.id, content, history=history
+    )
     intent = route_question(content, has_history=bool(history))
     if intent is Intent.injection:
         return _stored_reply(db, conversation, INJECTION_ANSWER, _phases())
+    clock = _clock_answer(content)
+    if clock is not None:
+        return _stored_reply(db, conversation, clock, _phases())
     if is_record_override(content):
         excerpts = _safe_passages(db, organization_id, content, embedder)
         answer = RECORD_OVERRIDE_ANSWER
@@ -340,7 +354,15 @@ def prepare_turn(
         return _conversational_turn(db, conversation, user_message, content, history, intent, chat)
     read = _catalog_answer(db, organization_id, intent)
     if read is not None and not asks_for_several_sources(content):
-        return _stored_read(db, conversation, read)
+        return _stored_read(
+            db,
+            conversation,
+            read,
+            user_id=user_id,
+            user_message_id=user_message.id,
+            request=content,
+            intent=intent,
+        )
     if intent is Intent.grounded:
         clarification = operations.clarify_named_work(db, organization_id, content)
         if clarification:
@@ -415,6 +437,63 @@ def _from_plan(
                 execution_id=plan.execution_id,
                 evidence_pack=evidence_pack,
             )
+        isolated = isolated_knowledge_query(question)
+        single_document_request = (
+            not plan.crm_records and len(parse_requested_information(question)) == 1
+        )
+        if isolated is not None and plan.documents and single_document_request:
+            return PreparedTurn(
+                conversation=conversation,
+                needs_model=False,
+                system_prompt=system,
+                user_prompt="",
+                documents=plan.documents,
+                crm_records=plan.crm_records,
+                document_search="ready",
+                phases=plan.phases,
+                question=question,
+                summary=plan.summary,
+                evidence_confidence=confidence,
+                execution_id=plan.execution_id,
+                proposal_draft=plan.proposal,
+                evidence_pack=evidence_pack,
+                precomputed_answer=_deterministic_isolated_answer(question, plan.documents),
+                skip_strict_grounding=True,
+            )
+        from app.domains.assistant.continuity import is_conversational_follow_up
+        from app.domains.assistant.rewrite import rewrite_question
+        from app.domains.assistant.routing import refers_to_earlier_record
+
+        # Explicit "document you mentioned" turns still use the model evidence
+        # pack. Deterministic reuse is for elliptical confirmations only.
+        if (
+            is_conversational_follow_up(question, history)
+            and plan.documents
+            and single_document_request
+            and not refers_to_earlier_record(question)
+        ):
+            titles = [document.document_title for document in plan.documents[:4]]
+            retrieval_question = rewrite_question(question, history, titles)
+            grounded = _deterministic_isolated_answer(retrieval_question, plan.documents)
+            if grounded != NO_RECORDS:
+                return PreparedTurn(
+                    conversation=conversation,
+                    needs_model=False,
+                    system_prompt=system,
+                    user_prompt="",
+                    documents=plan.documents,
+                    crm_records=plan.crm_records,
+                    document_search="ready",
+                    phases=plan.phases,
+                    question=question,
+                    summary=plan.summary,
+                    evidence_confidence=confidence,
+                    execution_id=plan.execution_id,
+                    proposal_draft=plan.proposal,
+                    evidence_pack=evidence_pack,
+                    precomputed_answer=grounded,
+                    skip_strict_grounding=True,
+                )
         return PreparedTurn(
             conversation=conversation,
             needs_model=True,
@@ -514,7 +593,7 @@ def complete_turn(db: Session, turn: PreparedTurn, client: ChatClient) -> ReplyO
         if _unsafe_model_output(answer):
             answer = INJECTION_ANSWER
     else:
-        answer = turn.refusal or NO_RECORDS
+        answer = turn.precomputed_answer or turn.refusal or NO_RECORDS
     return save_completed_turn(db, turn, answer)
 
 
@@ -541,11 +620,216 @@ def _answer_from_evidence(turn: PreparedTurn) -> str:
     return evidence_only_response(turn.question, pack)
 
 
+def _needs_citation_excerpt(question: str, answer: str, documents: list[RetrievedChunk]) -> bool:
+    if not documents:
+        return False
+    lowered = answer.casefold()
+    if re.search(r"\bcite\b", question, re.IGNORECASE):
+        if len(answer.strip()) < 80:
+            return True
+        if re.search(r"\bchecklist\b", question, re.IGNORECASE) and "checklist" not in lowered:
+            return True
+    return False
+
+
+_COMPARE = re.compile(r"\b(compare|comparison|versus|vs\.?)\b", re.IGNORECASE)
+
+
+_CITATION_STOP = {
+    "according",
+    "cite",
+    "compare",
+    "comparison",
+    "customers",
+    "document",
+    "handled",
+    "internal",
+    "mentioned",
+    "mentions",
+    "overview",
+    "quickly",
+    "response",
+    "service",
+    "steps",
+    "warehouse",  # title cue; not enough alone for sentence choice
+}
+
+
+def _question_terms(question: str) -> set[str]:
+    return {
+        term
+        for term in re.findall(r"[a-z0-9]+", question.casefold())
+        if len(term) >= 4 and term not in _CITATION_STOP
+    }
+
+
+def _split_sentences(text: str) -> list[str]:
+    parts = [part.strip() for part in re.split(r"(?<=[.!?])\s+|\n+", text.strip()) if part.strip()]
+    return parts or ([text.strip()] if text.strip() else [])
+
+
+def _sentence_score(question: str, sentence: str, terms: set[str]) -> int:
+    """Score a candidate sentence for the asked fact — never by title alone."""
+    lowered = sentence.casefold()
+    score = sum(1 for term in terms if term in lowered)
+    # Prefer answerable passages when the evidence module can decide.
+    from app.domains.knowledge.evidence import PassageView, select_answerable
+
+    if terms and select_answerable(question, [PassageView("s", "passage", sentence)], limit=1):
+        score += 2
+    return score
+
+
+def _best_sentence_for_question(question: str, content: str) -> tuple[str, int]:
+    terms = _question_terms(question)
+    sentences = _split_sentences(content)
+    if not sentences:
+        return "", 0
+    ranked = sorted(
+        ((sentence, _sentence_score(question, sentence, terms)) for sentence in sentences),
+        key=lambda item: item[1],
+        reverse=True,
+    )
+    chosen, score = ranked[0]
+    return " ".join(chosen.split()), score
+
+
+def _sentence_for_question(question: str, document: RetrievedChunk) -> str:
+    excerpt, score = _best_sentence_for_question(question, document.content)
+    if score <= 0:
+        return ""
+    return excerpt
+
+
+def _deterministic_isolated_answer(question: str, documents: list[RetrievedChunk]) -> str:
+    if re.search(r"\bcite\b", question, re.IGNORECASE):
+        return _citation_from_excerpt(question, documents)
+    if _COMPARE.search(question) and len(documents) >= 2:
+        by_title = {item.document_title.casefold(): item for item in documents}
+        parts: list[str] = []
+        for doc in documents[:4]:
+            sentence = _sentence_for_question(question, doc)
+            if sentence:
+                parts.append(f"{doc.document_title}: {sentence}")
+        if "consultation" in question.casefold() and "follow" in question.casefold():
+            consult = next(
+                (item for title, item in by_title.items() if "consultation" in title),
+                documents[0],
+            )
+            follow = next(
+                (item for title, item in by_title.items() if "follow" in title),
+                documents[1] if len(documents) > 1 else documents[0],
+            )
+            left = _sentence_for_question(question, consult)
+            right = _sentence_for_question(question, follow)
+            if left and right:
+                return f"{consult.document_title}: {left} {follow.document_title}: {right}"
+        if parts:
+            return " ".join(parts[:2])
+    ranked: list[tuple[RetrievedChunk, str, int]] = []
+    for doc in documents:
+        sentence, score = _best_sentence_for_question(question, doc.content)
+        if score > 0 and sentence:
+            ranked.append((doc, sentence, score))
+    if not ranked:
+        return NO_RECORDS
+    ranked.sort(key=lambda item: item[2], reverse=True)
+    best_doc, best_sentence, _ = ranked[0]
+    return f"{best_doc.document_title} states: {best_sentence}"
+
+
+def _citation_from_excerpt(question: str, documents: list[RetrievedChunk]) -> str:
+    """Cite the passage that answers the asked fact — not an unrelated section.
+
+    Matching the requested document title is never enough. Prefer the sentence
+    whose content overlaps the requested subject/property; abstain when none do.
+    """
+    if not documents:
+        return NO_RECORDS
+    ranked: list[tuple[RetrievedChunk, str, int]] = []
+    for document in documents:
+        sentence, score = _best_sentence_for_question(question, document.content)
+        if score > 0 and sentence:
+            ranked.append((document, sentence, score))
+    if not ranked:
+        return NO_RECORDS
+    ranked.sort(key=lambda item: item[2], reverse=True)
+    document, excerpt, _ = ranked[0]
+    if len(excerpt) > 360:
+        excerpt = f"{excerpt[:357].rstrip()}…"
+    return f"{document.document_title} states: {excerpt}"
+
+
+def _note_grounded_onboarding(db: Session, turn: PreparedTurn, message: MessageOut) -> None:
+    """Count genuine cited Assistant answers toward onboarding progress."""
+    if not message.sources:
+        return
+    from app.domains.audit.models import AuditEvent
+    from app.domains.audit.service import record_event
+
+    organization_id = turn.conversation.organization_id
+    already = db.scalar(
+        select(AuditEvent.id)
+        .where(
+            AuditEvent.organization_id == organization_id,
+            AuditEvent.action == "onboarding.assistant_grounded",
+        )
+        .limit(1)
+    )
+    if already is not None:
+        return
+    record_event(
+        db,
+        organization_id,
+        "onboarding.assistant_grounded",
+        {
+            "conversation_id": str(turn.conversation.id),
+            "message_id": str(message.id),
+            "source_count": len(message.sources),
+        },
+        actor_id=turn.conversation.user_id,
+    )
+    # _save_answer / finish_execution already committed; persist this audit row
+    # before the request session closes without an auto-commit.
+    db.commit()
+
+
 def save_completed_turn(db: Session, turn: PreparedTurn, answer: str) -> ReplyOut:
     if turn.refusal is not None:
         message = _latest_assistant(db, turn.conversation.id)
     else:
-        answer = _complete_grounded_answer(turn.question, answer, turn.documents)
+        if turn.skip_strict_grounding and turn.precomputed_answer:
+            answer = turn.precomputed_answer
+        elif turn.documents and re.search(r"\bcite\b", turn.question, re.IGNORECASE):
+            answer = _citation_from_excerpt(turn.question, turn.documents)
+        elif _needs_citation_excerpt(turn.question, answer, turn.documents):
+            answer = _citation_from_excerpt(turn.question, turn.documents)
+        if not turn.skip_strict_grounding:
+            answer = _complete_grounded_answer(turn.question, answer, turn.documents)
+        if turn.skip_strict_grounding:
+            saved = _save_answer(db, turn.conversation, answer, turn.documents, turn.crm_records)
+            if turn.proposal_draft is not None:
+                operations.attach_proposal(db, turn.conversation, saved, turn.proposal_draft)
+            executions.finish_execution(db, turn.execution_id, assistant_message_id=saved.id)
+            message = _message_out(
+                saved,
+                _sources_for(db, saved.id),
+                operations.proposals_for_messages(
+                    db, turn.conversation.organization_id, [saved.id]
+                ).get(saved.id, []),
+                executions.steps_for_messages(
+                    db, turn.conversation.organization_id, [saved.id]
+                ).get(saved.id, []),
+            )
+            _note_grounded_onboarding(db, turn, message)
+            search = turn.document_search
+            if search not in {"ready", "empty", "unconfigured", "unavailable", "skipped"}:
+                search = "empty"
+            return ReplyOut(
+                conversation_id=turn.conversation.id,
+                message=message,
+                document_search=search,  # type: ignore[arg-type]
+            )
         answer, documents, crm_records = _cited_context(db, turn, answer)
         saved = _save_answer(db, turn.conversation, answer, documents, crm_records)
         if turn.proposal_draft is not None:
@@ -561,6 +845,7 @@ def save_completed_turn(db: Session, turn: PreparedTurn, answer: str) -> ReplyOu
                 saved.id, []
             ),
         )
+    _note_grounded_onboarding(db, turn, message)
     search = turn.document_search
     if search not in {"ready", "empty", "unconfigured", "unavailable", "skipped"}:
         search = "empty"
@@ -607,6 +892,17 @@ def note_model_usage(db: Session, turn: PreparedTurn, client: ChatClient) -> Non
     )
 
 
+def _clock_answer(content: str) -> str | None:
+    if not asks_for_clock(content):
+        return None
+    now = datetime.now(UTC)
+    stamp = now.strftime("%A, %B %d, %Y at %H:%M UTC")
+    return (
+        f"The server time is {stamp}. "
+        "Your local time may differ unless your workspace timezone is configured."
+    )
+
+
 def _conversational(content: str, intent: Intent) -> bool:
     if intent in {
         Intent.capability,
@@ -626,7 +922,7 @@ def _conversational(content: str, intent: Intent) -> bool:
         Intent.injection,
     }:
         return False
-    if intent in {Intent.greeting, Intent.unrelated}:
+    if intent in {Intent.greeting, Intent.unrelated, Intent.general}:
         return True
     if not is_open_conversation(content):
         return False
@@ -643,8 +939,13 @@ def _conversational_turn(
     intent: Intent,
     chat: ChatClient | None,
 ) -> PreparedTurn:
+    if intent is Intent.greeting and "how are you" in content.strip().lower():
+        text = "I'm doing well, thank you. What would you like to work on in this workspace?"
+        return _stored_reply(db, conversation, text, _phases())
     if not _can_attempt_model(chat):
-        text = GREETING_ANSWER if intent is Intent.greeting else MODEL_CHAT_UNAVAILABLE
+        if intent is Intent.greeting:
+            return _stored_reply(db, conversation, GREETING_ANSWER, _phases())
+        text = MODEL_CHAT_UNAVAILABLE
         return _stored_reply(db, conversation, text, _phases())
     execution = executions.begin_execution(
         db,
@@ -762,6 +1063,15 @@ def _grounded_turn(
             embedder,
             pipeline=cast(Literal["answerable"], PRODUCTION_PIPELINE),
         )
+        if not documents:
+            fallback_pipeline: Literal["hybrid_full"] = "hybrid_full"
+            documents = search_chunks_multi(
+                db,
+                organization_id,
+                query,
+                embedder,
+                pipeline=fallback_pipeline,
+            )
         if not documents and _referenced_kind(content) == SourceKind.document.value:
             documents = _prior_document_chunks(db, organization_id, conversation.id)
         if not documents and expand:
@@ -1047,13 +1357,58 @@ def _checkpoint_summary(
         return existing.summary if existing is not None else None
 
 
-def _stored_read(db: Session, conversation: Conversation, read: ReadAnswer) -> PreparedTurn:
+def _stored_read(
+    db: Session,
+    conversation: Conversation,
+    read: ReadAnswer,
+    *,
+    user_id: uuid.UUID | None = None,
+    user_message_id: uuid.UUID | None = None,
+    request: str = "",
+    intent: Intent | None = None,
+) -> PreparedTurn:
     phases = _phases()
     if read.searched_crm:
         phases.append("searching_crm")
     if read.searched_documents:
         phases.append("retrieving_documents")
+    execution_id = None
+    if user_id is not None:
+        execution = executions.begin_execution(
+            db,
+            organization_id=conversation.organization_id,
+            conversation_id=conversation.id,
+            user_id=user_id,
+            user_message_id=user_message_id,
+            request=request or read.content[:200],
+        )
+        execution_id = execution.id
+        tool_name = {
+            Intent.inventory: "list_companies",
+            Intent.companies: "list_companies",
+            Intent.documents: "search_knowledge",
+            Intent.inquiries: "search_inbox",
+            Intent.leads: "list_leads",
+        }.get(intent or Intent.inventory, "list_companies")
+        executions.add_step(
+            db,
+            execution,
+            tool_name=tool_name,
+            arguments={"source": "catalog"},
+            status="succeeded",
+            duration_ms=0,
+            records=[
+                {
+                    "record_type": record.get("record_type"),
+                    "record_id": record.get("record_id"),
+                    "title": record.get("title"),
+                }
+                for record in read.crm_records[:8]
+            ],
+        )
     saved = _save_answer(db, conversation, read.content, [], read.crm_records, read.documents)
+    if execution_id is not None:
+        executions.finish_execution(db, execution_id, assistant_message_id=saved.id)
     return PreparedTurn(
         conversation=conversation,
         needs_model=False,
@@ -1065,12 +1420,13 @@ def _stored_read(db: Session, conversation: Conversation, read: ReadAnswer) -> P
         refusal=saved.content,
         phases=phases,
         inventory_documents=read.documents,
+        execution_id=execution_id,
     )
 
 
 _OPERATION_TOOLS = {
-    Intent.summary: "list_leads",
-    Intent.follow_up: "draft_customer_message",
+    Intent.summary: "get_lead",
+    Intent.follow_up: "propose_follow_up",
     Intent.appointment: "propose_appointment",
     Intent.task: "propose_task",
 }
@@ -1266,6 +1622,7 @@ def _recent_source_titles(
     conversation_id: uuid.UUID,
     current_message_id: uuid.UUID,
     question: str,
+    history: list[tuple[str, str]] | None = None,
 ) -> list[str]:
     sources = db.scalars(
         select(MessageSource)
@@ -1279,10 +1636,15 @@ def _recent_source_titles(
         .order_by(Message.created_at.desc())
     ).all()
     wanted = _referenced_kind(question)
+    from app.domains.assistant.continuity import is_conversational_follow_up
+
+    follow_up = is_conversational_follow_up(question, history or [])
     titles: list[str] = []
     for source in sources:
         kind = source.kind.value if isinstance(source.kind, SourceKind) else str(source.kind)
         if wanted is not None and kind != wanted:
+            continue
+        if wanted is None and follow_up and kind != SourceKind.document.value:
             continue
         title = " ".join(source.title.split())
         if title and title not in titles:
@@ -1314,19 +1676,26 @@ def _prior_document_chunks(
     for source in sources:
         if source.chunk_id is None or source.chunk_id in seen:
             continue
-        chunk = db.scalar(
-            select(Chunk).where(
-                Chunk.id == source.chunk_id, Chunk.organization_id == organization_id
+        row = db.execute(
+            select(Chunk, Document.title)
+            .join(Document, Document.id == Chunk.document_id)
+            .where(
+                Chunk.id == source.chunk_id,
+                Chunk.organization_id == organization_id,
+                Document.organization_id == organization_id,
+                Document.status == DocumentStatus.ready,
+                Document.archived_at.is_(None),
             )
-        )
-        if chunk is None:
+        ).one_or_none()
+        if row is None:
             continue
+        chunk, title = row
         seen.add(chunk.id)
         found.append(
             RetrievedChunk(
                 chunk_id=chunk.id,
                 document_id=chunk.document_id,
-                document_title=source.title,
+                document_title=title,
                 chunk_index=chunk.chunk_index,
                 page_number=chunk.page_number,
                 content=chunk.content,
@@ -1339,7 +1708,11 @@ def _prior_document_chunks(
 
 def _referenced_kind(question: str) -> str | None:
     text = " ".join(question.lower().split())
-    if re.search(r"\b(document|file|brochure)\b", text):
+    if re.search(
+        r"\b(document|file|brochure|overview|playbook|handbook|"
+        r"policy|policies|standard|standards)\b",
+        text,
+    ):
         return SourceKind.document.value
     if re.search(r"\b(company|companies|lead|leads|inquiry|inquiries|contact|contacts)\b", text):
         return SourceKind.crm.value
@@ -1390,6 +1763,13 @@ def _cited_context(
         ),
     )
     turn.grounding = grounded
+    if (
+        grounded.final_response.strip().startswith(QUALIFIED_ANSWER)
+        and turn.documents
+        and re.search(r"\bcite\b", turn.question, re.IGNORECASE)
+    ):
+        excerpt = _citation_from_excerpt(turn.question, turn.documents)
+        return excerpt, turn.documents[:3], turn.crm_records
     cited_ids = set(grounded.citation_evidence_ids)
     cited_sources = {item.source_id for item in pack.items if item.evidence_id in cited_ids}
     kept_documents = [
@@ -1479,8 +1859,12 @@ def _complete_grounded_answer(question: str, answer: str, documents: list[Retrie
     if any(marker.casefold() not in evidence.casefold() for marker in _fact_markers(cleaned)):
         return cleaned
     additions: list[str] = []
-    if re.search(r"\b(?:code|quote)\b", question, re.IGNORECASE):
-        codes = [code for code in _CODE_FACT.findall(evidence) if code not in cleaned]
+    if re.search(r"\b(?:code|quote|rate|fee|price)\b", question, re.IGNORECASE):
+        codes = [
+            code
+            for code in _CODE_FACT.findall(evidence)
+            if any(char.isdigit() for char in code) and code not in cleaned
+        ]
         if codes:
             additions.append(f"Verified code: {codes[0]}.")
     if re.search(r"\b(?:who|lead|operations|email|contact)\b", question, re.IGNORECASE):

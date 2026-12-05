@@ -318,6 +318,17 @@ export async function restoreCrm(section: CrmSection, id: string): Promise<void>
   await apiFetch(orgPath(path), { method: "POST" });
 }
 
+export type ConvertLeadResult = {
+  id: string;
+  title: string;
+  stage: string;
+  created: boolean;
+};
+
+export function convertLead(id: string) {
+  return apiFetch<ConvertLeadResult>(orgPath(`/leads/${id}/convert`), { method: "POST" });
+}
+
 export type InboxItem = {
   id: string;
   customer: string;
@@ -629,8 +640,45 @@ export function searchKnowledge(q: string) {
 
 export type ApprovalRow = { id: string; status: string; action_type: string; payload: Record<string, unknown>; created_at: string; decision_note: string | null; execution_error: string | null; requested_by: string };
 
-export function listApprovalRows() {
-  return apiFetch<{ items: ApprovalRow[] }>(orgPath("/approvals?page=1")).then((pageResult) => pageResult.items);
+export type ApprovalListSnapshot = { items: ApprovalRow[]; pendingTotal: number };
+
+export async function listApprovalRows(): Promise<ApprovalListSnapshot> {
+  const pending = await apiFetch<Page<ApprovalRow>>(orgPath("/approvals?page=1&status=pending&page_size=100"));
+  let recentItems: ApprovalRow[] = [];
+  try {
+    const recent = await apiFetch<Page<ApprovalRow>>(orgPath("/approvals?page=1&page_size=20"));
+    recentItems = recent.items || [];
+  } catch {
+    recentItems = [];
+  }
+  const byId = new Map<string, ApprovalRow>();
+  for (const row of [...(pending.items || []), ...recentItems]) byId.set(row.id, row);
+  return { items: [...byId.values()], pendingTotal: pending.total || 0 };
+}
+
+export async function getLeadRecord(id: string) {
+  const lead = await apiFetch<{ id: string; title: string; company_id?: string | null; contact_id?: string | null; status: string; owner_user_id?: string | null; notes?: string | null }>(orgPath(`/leads/${id}`));
+  let companyName: string | null = null;
+  let contactName: string | null = null;
+  if (lead.company_id) {
+    try {
+      companyName = (await apiFetch<{ name: string }>(orgPath(`/companies/${lead.company_id}`))).name;
+    } catch {
+      companyName = null;
+    }
+  }
+  if (lead.contact_id) {
+    try {
+      contactName = (await apiFetch<{ full_name: string }>(orgPath(`/contacts/${lead.contact_id}`))).full_name;
+    } catch {
+      contactName = null;
+    }
+  }
+  return {
+    ...lead,
+    company_name: companyName,
+    contact_name: contactName,
+  };
 }
 
 export function decideApprovalRow(id: string, decision: "approve" | "reject", note: string) {
@@ -854,7 +902,28 @@ export type IntegrationRow = {
   verification_detail: string | null;
   has_credentials: boolean;
   credential_version: number;
+  last_inbound_at?: string | null;
   config?: Record<string, unknown>;
+};
+
+export type ProviderStatusSnapshot = {
+  llm_provider: string;
+  llm_model: string;
+  llm_ready: boolean;
+  llm_detail: string;
+  embedding_provider: string;
+  embedding_model: string;
+  embedding_dimensions: number;
+  embedding_ready: boolean;
+  embedding_detail: string;
+  incompatible_documents: number;
+};
+
+export type CalendarConnection = {
+  available: boolean;
+  connected: boolean;
+  calendar_name: string | null;
+  connection_error: string | null;
 };
 
 export function listIntegrationRows() {
@@ -862,16 +931,26 @@ export function listIntegrationRows() {
 }
 
 export function verifyIntegrationRow(type: string) {
-  return apiFetch<{ verified: boolean; detail: string }>(orgPath(`/integration-configs/${type}/verify`), { method: "POST" });
+  return apiFetch<{ verified: boolean; detail: string; integration?: IntegrationRow | null }>(
+    orgPath(`/integration-configs/${type}/verify`),
+    { method: "POST" },
+  );
 }
 
 export function saveIntegrationRow(
   type: string,
-  body: { provider: string; config: Record<string, unknown>; credentials?: string; expected_version?: number },
+  body: {
+    provider: string;
+    config: Record<string, unknown>;
+    credentials?: string;
+    expected_version?: number;
+    merge_email_credentials?: boolean;
+  },
 ) {
   const payload: Record<string, unknown> = { provider: body.provider, config: body.config };
   if (body.credentials) payload.credentials = body.credentials;
   if (body.expected_version) payload.expected_version = body.expected_version;
+  if (body.merge_email_credentials) payload.merge_email_credentials = true;
   return apiFetch<IntegrationRow>(orgPath(`/integration-configs/${type}`), { method: "PUT", body: JSON.stringify(payload) });
 }
 
@@ -882,7 +961,35 @@ export function setIntegrationEnabled(type: string, enabled: boolean, version: n
   });
 }
 
-export type WebhookKeyStatus = { id: string; created_at: string; rotated_at: string | null; revoked_at: string | null; last_accepted_at: string | null } | null;
+export function revokeIntegrationCredentials(type: string, version: number) {
+  return apiFetch<IntegrationRow>(orgPath(`/integration-configs/${type}/revoke`), {
+    method: "POST",
+    body: JSON.stringify({ expected_version: version }),
+  });
+}
+
+export function loadCalendarConnection() {
+  return apiFetch<CalendarConnection>(orgPath("/calendar/google"));
+}
+
+export function connectGoogleCalendar() {
+  return apiFetch<{ url: string }>(orgPath("/calendar/google/connect"), { method: "POST" });
+}
+
+export function disconnectGoogleCalendar() {
+  return apiFetch<{ grant_revoked: boolean }>(orgPath("/calendar/google/disconnect"), { method: "POST" });
+}
+
+export type WebhookKeyStatus = {
+  id: string;
+  created_at: string;
+  rotated_at: string | null;
+  revoked_at: string | null;
+  last_accepted_at: string | null;
+  n8n_configured?: boolean;
+  n8n_reachable?: boolean | null;
+  n8n_runtime_detail?: string | null;
+} | null;
 
 export function webhookKeyStatus() {
   return apiFetch<WebhookKeyStatus>(orgPath("/integrations/webhook-keys"));
@@ -1111,7 +1218,7 @@ export function loadOnboardingProgress() {
 }
 
 export function loadProviderStatus() {
-  return apiFetch<{ llm_ready: boolean; embedding_ready: boolean }>(orgPath("/provider-status"));
+  return apiFetch<ProviderStatusSnapshot>(orgPath("/provider-status"));
 }
 
 export function changePassword(currentPassword: string, newPassword: string) {

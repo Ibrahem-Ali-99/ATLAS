@@ -17,6 +17,9 @@ class WebhookKeyStatus(BaseModel):
     rotated_at: datetime | None
     revoked_at: datetime | None
     last_accepted_at: datetime | None
+    n8n_configured: bool = False
+    n8n_reachable: bool | None = None
+    n8n_runtime_detail: str | None = None
 
 
 class AttemptOut(BaseModel):

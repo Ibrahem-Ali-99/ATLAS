@@ -35,6 +35,11 @@ _QUANTITY_OBJECT = re.compile(
     r"\bhow\s+(?:many|much)\b.*?\bof\s+([a-z][a-z0-9-]*)",
     re.IGNORECASE,
 )
+_HOW_MANY_SUBJECT = re.compile(
+    r"^how\s+many\s+(?P<subject>[a-z][a-z0-9-]+(?:\s+[a-z][a-z0-9-]+){0,2})\s+"
+    r"(?:are\s+)?(?:stored|held|kept|in\s+the|in\s+a)\b",
+    re.IGNORECASE,
+)
 _PRIVATE = re.compile(
     r"\b(?:home (?:address|postcode|phone)|mobile(?: number)?|telephone|phone number|"
     r"salary|wages?)\b",
@@ -175,6 +180,17 @@ def _unsupported_quantity_object(clause: str, matches: list[PassageView]) -> boo
     return bool(object_name) and not any(_has_token(item, object_name) for item in matches)
 
 
+def _how_many_subject_tokens(clause: str) -> list[str]:
+    match = _HOW_MANY_SUBJECT.search(clause.strip())
+    if match is None:
+        return []
+    return [
+        token
+        for token in _tokens(match.group("subject"))
+        if token not in _STOP and token not in _VERBS and len(token) >= 4
+    ]
+
+
 def unanswered_parts(question: str, passages: list[PassageView]) -> list[str]:
     """Name clauses that have no supporting passage.
 
@@ -260,6 +276,9 @@ def _clause_matches(
             attested.append(token)
     locators = [token for token in attested if _document_frequency(token, frequency) <= 2]
     shaped = [item for item in pool if _answer_shape(clause, item.content)]
+    subject = _how_many_subject_tokens(clause)
+    if subject and not any(all(_has_token(item, token) for token in subject) for item in shaped):
+        return []
     in_answer = [token for token in locators if any(_has_token(item, token) for item in shaped)]
     if strict and any(token not in in_answer for token in locators):
         # A current/new quote request may contain wording that exists only in
@@ -404,7 +423,22 @@ def _answer_shape(clause: str, content: str) -> bool:
         word in text
         for word in ("temperature", "celsius", "frozen", "freezer", "chilled", "chiller", "degrees")
     ):
-        return bool(re.search(r"\d|minus|degrees", content, re.IGNORECASE))
+        # Magnitude only when the question asks for a reading or setpoint.
+        # Presence, procedure, and applicability questions stay qualitative.
+        wants_reading = (
+            re.search(
+                r"\b(?:what|which)\b.{0,48}\b(?:temperature|degrees)\b|"
+                r"\b(?:temperature|degrees)\b.{0,24}\b(?:is|at|of|are)\b|"
+                r"\b(?:kept|held|set|stored)\b.{0,24}\b(?:at|to)\b|"
+                r"\bhow (?:cold|warm|hot)\b|"
+                r"\bcelsius\b|\bfahrenheit\b|\bdegrees\b",
+                text,
+            )
+            is not None
+        )
+        if wants_reading:
+            return bool(re.search(r"\d|minus|degrees", content, re.IGNORECASE))
+        return True
     if any(
         word in text
         for word in (

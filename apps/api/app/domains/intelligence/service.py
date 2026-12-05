@@ -975,6 +975,11 @@ def run_detection(
             from app.domains.automation.runtime import dispatch_event
 
             for insight in trigger_insights:
+                entities = {
+                    str(item.get("type")): item.get("id")
+                    for item in (insight.affected_entities or [])
+                    if isinstance(item, dict) and item.get("id")
+                }
                 dispatch_event(
                     db,
                     organization_id,
@@ -982,11 +987,16 @@ def run_detection(
                     {
                         "event_id": f"insight:{insight.id}:{run.id}",
                         "insight_id": str(insight.id),
+                        "detector_id": insight.detector_id,
                         "category": insight.category.value,
                         "severity": insight.severity.value,
                         "origin": Origin.evaluation.value,
+                        "lead_id": str(entities["lead"]) if entities.get("lead") else None,
+                        "opportunity_id": str(entities["opportunity"])
+                        if entities.get("opportunity")
+                        else None,
                     },
-                    execute=False,
+                    execute=True,
                 )
         return run
     except Exception as exc:

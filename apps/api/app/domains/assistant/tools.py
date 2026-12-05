@@ -25,7 +25,7 @@ from app.domains.assistant.business_intelligence import (
     sales_priorities,
     workflow_investigation,
 )
-from app.domains.assistant.entity_resolution import resolve_entity
+from app.domains.assistant.entity_resolution import normalize, resolve_entity
 from app.domains.assistant.operations import ProposalDraft
 from app.domains.assistant.routing import Intent
 from app.domains.automation.models import WorkflowRun, WorkflowTask
@@ -66,6 +66,8 @@ class QueryArgs(BaseModel):
 class LeadArgs(BaseModel):
     query: str = Field(default="", max_length=200)
     needs_attention: bool = False
+    status: LeadStatus | None = None
+    unassigned_only: bool = False
     limit: int | None = Field(default=None, ge=1, le=8)
 
 
@@ -96,6 +98,10 @@ class AvailabilityArgs(BaseModel):
 
 class NamedArgs(BaseModel):
     lead_name: str = Field(default="", max_length=200)
+    query: str = Field(default="", max_length=200)
+
+    def resolved_name(self) -> str:
+        return (self.lead_name or self.query or "").strip()
 
 
 class EntityArgs(BaseModel):
@@ -172,6 +178,7 @@ def registry() -> dict[str, ToolSpec]:
 
     approval_tools = {
         "draft_customer_message",
+        "propose_follow_up",
         "propose_appointment",
         "propose_task",
         "prepare_follow_up_tasks",
@@ -288,10 +295,91 @@ def _list_contacts(ctx: ToolContext, args: QueryArgs) -> ToolOutcome:
     return _ok("list_contacts", payload, records)
 
 
+def _get_lead(ctx: ToolContext, args: NamedArgs) -> ToolOutcome:
+    """Return one lead by title/name query for CRM investigation turns."""
+
+    query = args.resolved_name()
+    if not query:
+        return _failed_outcome(
+            "get_lead",
+            {"lead_name": ""},
+            "Name the lead to look up.",
+            "Ask which lead title or customer to open.",
+        )
+    rows, _total = crm.list_leads(
+        ctx.db,
+        ctx.organization_id,
+        q=query,
+        status=None,
+        company_id=None,
+        owner_user_id=None,
+        origin=None,
+        page=1,
+        page_size=_LIMIT,
+    )
+    exact = [row for row in rows if normalize(row.title) == normalize(query)]
+    if len(exact) == 1 and len(rows) < _LIMIT:
+        lead = exact[0]
+    else:
+        match = resolve_entity(ctx.db, ctx.organization_id, "lead", query)
+        if match.id is not None:
+            lead = crm.get_lead(ctx.db, ctx.organization_id, match.id)
+        elif len(rows) == 1 and not match.ambiguous:
+            lead = rows[0]
+        else:
+            summary = (
+                f"More than one lead matches {query!r}. Which lead title should I use?"
+                if rows or match.ambiguous
+                else f"No lead matches {query!r}."
+            )
+            return _ok("get_lead", {"lead": None, "summary": summary}, [])
+    contact_name = None
+    if lead.contact_id is not None:
+        contact = ctx.db.scalar(
+            select(Contact).where(
+                Contact.organization_id == ctx.organization_id,
+                Contact.id == lead.contact_id,
+            )
+        )
+        contact_name = contact.full_name if contact is not None else None
+    owner_name = None
+    if lead.owner_user_id is not None:
+        from app.domains.identity.models import User
+
+        owner = ctx.db.scalar(select(User).where(User.id == lead.owner_user_id))
+        owner_name = owner.full_name if owner is not None else None
+    payload = {
+        "lead": {
+            "title": lead.title,
+            "status": _enum(lead.status),
+            "notes": _clip(lead.notes),
+            "contact": contact_name,
+            "owner": owner_name,
+        },
+        "summary": (
+            f"{lead.title}: status {_enum(lead.status)}. "
+            f"Contact {contact_name or 'unassigned'}. "
+            f"Owner {owner_name or 'unassigned'}. "
+            f"{_clip(lead.notes)}"
+        ).strip(),
+    }
+    records = [
+        _crm(
+            "lead",
+            lead.id,
+            lead.title,
+            f"{_enum(lead.status)}. {_clip(lead.notes) or lead.title}",
+        )
+    ]
+    if contact_name and lead.contact_id is not None:
+        records.append(_crm("contact", lead.contact_id, contact_name, contact_name))
+    return _ok("get_lead", payload, records)
+
+
 def _list_leads(ctx: ToolContext, args: LeadArgs) -> ToolOutcome:
     size = _cap(args.limit)
     term = args.query.strip() or None
-    if args.needs_attention:
+    if args.needs_attention and args.status is None:
         rows: list[Lead] = []
         total = 0
         for status in _ATTENTION:
@@ -305,6 +393,7 @@ def _list_leads(ctx: ToolContext, args: LeadArgs) -> ToolOutcome:
                 origin=None,
                 page=1,
                 page_size=size,
+                unassigned_only=args.unassigned_only,
             )
             total += count
             for row in found:
@@ -315,12 +404,13 @@ def _list_leads(ctx: ToolContext, args: LeadArgs) -> ToolOutcome:
             ctx.db,
             ctx.organization_id,
             q=term,
-            status=None,
+            status=args.status.value if args.status is not None else None,
             company_id=None,
             owner_user_id=None,
             origin=None,
             page=1,
             page_size=size,
+            unassigned_only=args.unassigned_only,
         )
     contact_ids = [row.contact_id for row in rows[:size] if row.contact_id]
     contact_names = {}
@@ -510,6 +600,20 @@ def _knowledge(ctx: ToolContext, args: KnowledgeArgs) -> ToolOutcome:
         )
         if item.confidence >= 0.5
     ]
+    if not documents:
+        fallback_pipeline: Literal["hybrid_full"] = "hybrid_full"
+        documents = [
+            item
+            for item in searcher(
+                ctx.db,
+                ctx.organization_id,
+                args.query,
+                ctx.embedder,
+                limit=5,
+                pipeline=fallback_pipeline,
+            )
+            if item.confidence >= 0.35
+        ]
     payload = {
         "passages": [
             {"title": item.document_title, "excerpt": _safe_excerpt(item.content, 400)}
@@ -620,15 +724,21 @@ def _provider_health(ctx: ToolContext, _args: QueryArgs) -> ToolOutcome:
 
 
 def _draft(ctx: ToolContext, args: NamedArgs) -> ToolOutcome:
-    return _proposal(ctx, Intent.follow_up, args.lead_name, "draft_customer_message")
+    return _proposal(ctx, Intent.follow_up, args.resolved_name(), "draft_customer_message")
+
+
+def _propose_follow_up(ctx: ToolContext, args: NamedArgs) -> ToolOutcome:
+    """Approval-gated follow-up draft named to match the product/eval contract."""
+
+    return _proposal(ctx, Intent.follow_up, args.resolved_name(), "propose_follow_up")
 
 
 def _appointment(ctx: ToolContext, args: NamedArgs) -> ToolOutcome:
-    return _proposal(ctx, Intent.appointment, args.lead_name, "propose_appointment")
+    return _proposal(ctx, Intent.appointment, args.resolved_name(), "propose_appointment")
 
 
 def _task(ctx: ToolContext, args: NamedArgs) -> ToolOutcome:
-    return _proposal(ctx, Intent.task, args.lead_name, "propose_task")
+    return _proposal(ctx, Intent.task, args.resolved_name(), "propose_task")
 
 
 def _resolve_entity(ctx: ToolContext, args: EntityArgs) -> ToolOutcome:
@@ -743,6 +853,15 @@ _TOOLS: list[tuple[str, str, type[BaseModel], Any]] = [
     ),
     ("list_contacts", "List or search contacts in this workspace.", QueryArgs, _list_contacts),
     (
+        "get_lead",
+        (
+            "Open one lead by title or customer name and return status, notes, "
+            "contact, and owner. Prefer this over list_leads for a named lead."
+        ),
+        NamedArgs,
+        _get_lead,
+    ),
+    (
         "list_leads",
         "List leads. Set needs_attention for new, contacted, or qualified leads.",
         LeadArgs,
@@ -805,6 +924,12 @@ _TOOLS: list[tuple[str, str, type[BaseModel], Any]] = [
         _workflow_investigation,
     ),
     ("draft_customer_message", "Draft a follow-up. It is not sent.", NamedArgs, _draft),
+    (
+        "propose_follow_up",
+        "Propose a customer follow-up message. It is not sent until confirmed.",
+        NamedArgs,
+        _propose_follow_up,
+    ),
     ("propose_appointment", "Propose an appointment. It is not booked.", NamedArgs, _appointment),
     (
         "propose_task",

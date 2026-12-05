@@ -53,7 +53,7 @@ function useInboxModel(onToast: (message: string) => void) {
   const [greeting, setGreeting] = useState("");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [contextOpen, setContextOpen] = useState(false);
-  const selected = conversations.find((item) => item.id === selectedId) || conversations[0] || emptyConversation;
+  const selected = conversations.find((item) => item.id === selectedId) || emptyConversation;
   const filtered = useMemo(
     () =>
       conversations.filter(
@@ -67,7 +67,7 @@ function useInboxModel(onToast: (message: string) => void) {
   );
   useEffect(() => {
     let cancelled = false;
-    loadInbox().then((rows) => { if (!cancelled) { setConversations(rows); setSelectedId(rows[0]?.id || ""); } }).catch((error: unknown) => onToast(failureMessage(error)));
+    loadInbox().then((rows) => { if (!cancelled) { setConversations(rows); setSelectedId(rows[0]?.id ?? ""); } }).catch((error: unknown) => onToast(failureMessage(error)));
     inboxAssignees().then((rows) => { if (!cancelled) setAssignees(rows); }).catch(() => undefined);
     getWidget().then((widget) => { if (!cancelled && widget) { setGreeting(widget.welcome_message); setHumanOnly(widget.operating_mode === "human_review"); } }).catch(() => undefined);
     return () => { cancelled = true; };
@@ -143,7 +143,7 @@ export function InboxWorkspace({ onToast, onOpenCrm, focusQuery = "" }: { onToas
         <div><div className="eyebrow"><span className="live-dot" /> Customer communications</div><h1>Inbox</h1><p>Manage customer conversations across connected channels.</p></div>
         <Button onClick={() => model.setSettingsOpen(true)}><Settings2 size={15} /> Website chat</Button>
       </div>
-      <div className={`inbox-layout ${model.selectedId ? "has-selection" : ""}`}>
+      <div className={`inbox-layout ${model.selectedId && model.selected.id ? "has-selection" : "inbox-empty"}`}>
         <section className="inbox-list-panel" aria-label="Conversations">
           <div className="inbox-list-header">
             <div><h2>Conversations</h2><Badge tone="blue">{openCount} open</Badge></div>
@@ -163,7 +163,7 @@ export function InboxWorkspace({ onToast, onOpenCrm, focusQuery = "" }: { onToas
           </div>
         </section>
 
-        <section className="thread-panel" aria-label={`${model.selected.customer} conversation`}>
+        {model.selected.id ? <section className="thread-panel" aria-label={`${model.selected.customer} conversation`}>
           <header className="thread-header">
             <Button className="thread-back" size="icon" variant="ghost" aria-label="Back to conversations" onClick={() => model.setSelectedId("")}><ArrowLeft size={17} /></Button>
             <Avatar initials={model.selected.initials} tone="blue" />
@@ -190,9 +190,15 @@ export function InboxWorkspace({ onToast, onOpenCrm, focusQuery = "" }: { onToas
             {model.selected.id && model.selected.replyRecipient === null ? <div className="state-banner warning"><span><strong>No reply address</strong><small>This channel has no stored email or phone for the linked contact.</small></span></div> : null}
             <div><span>{model.draft.length}/1,000</span><Button variant="primary" disabled={!model.draft.trim() || !model.selected.replyRecipient} onClick={model.send}><Send size={14} /> Submit for approval</Button></div>
           </div>
-        </section>
+        </section> : (
+          <section className="thread-panel thread-panel-empty" aria-label="Conversation details">
+            <div className="module-empty"><InboxIcon size={28} /><strong>{model.conversations.length ? "Select a conversation" : "No conversations yet"}</strong><p>{model.conversations.length ? "Choose a thread from the list to read messages, customer context, and reply actions." : "When customers reach out through email, website chat, or WhatsApp, their threads will appear here."}</p></div>
+          </section>
+        )}
 
-        <CustomerContext conversation={model.selected} assignees={model.assignees} patch={model.patch} onToast={onToast} onArchive={model.archive} onOpenCrm={onOpenCrm} mobileOpen={model.contextOpen} onClose={() => model.setContextOpen(false)} />
+        {model.selected.id ? (
+          <CustomerContext conversation={model.selected} assignees={model.assignees} patch={model.patch} onToast={onToast} onArchive={model.archive} onOpenCrm={onOpenCrm} mobileOpen={model.contextOpen} onClose={() => model.setContextOpen(false)} />
+        ) : null}
       </div>
 
       <Modal open={model.settingsOpen} title="Website chat" description="Configure how ATLAS handles new website conversations." onClose={() => model.setSettingsOpen(false)}>

@@ -249,6 +249,11 @@ def test_operations_lead_is_not_misrouted_to_crm_leads() -> None:
     assert named.tools[0][1]["query"] == "brine and barrel"
     industries = plan_request("List our companies and their industries", [])
     assert industries.tools == [("list_companies", {"query": ""})]
+    inventory_companies = plan_request(
+        "What company information can you access in CRM?",
+        [],
+    )
+    assert inventory_companies.tools == [("list_companies", {"query": ""})]
     assert one.general is False
     hello = plan_request("Hello", [])
     assert hello.general is True

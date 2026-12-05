@@ -28,12 +28,13 @@ _INQUIRIES = re.compile(
 )
 _LEADS = re.compile(
     r"\b(leads that need attention|leads need attention|which leads need|"
-    r"what leads need|open leads)\b"
+    r"what leads need|open leads|customers need attention|which customers need)\b"
 )
 _INVENTORY = re.compile(
     r"\b(what information do you have|what do you have access to|"
     r"what can you access|what records do you have|what data do you have|"
-    r"summarize the company information|company information you can access)\b"
+    r"summarize the company information|company information you can access|"
+    r"company information can you access|what company information)\b"
 )
 _CAPABILITY = re.compile(
     r"\b(what can you help|what can atlas help|what can you do|how can you help|what can i do|"
@@ -46,9 +47,18 @@ _RECALL = re.compile(
 _GREETING = re.compile(
     r"^(hi|hello|hey|thanks|thank you|good morning|good afternoon|how are you)\b"
 )
+_EDUCATIONAL = re.compile(
+    r"\b(what is the difference between|difference between a|define|what is a|what is an)\b"
+    r".{0,80}\b(lead|opportunity|pipeline|inquiry|contact)\b"
+)
+_CLOCK = re.compile(
+    r"\b(what(?:'s| is) the time|what time is it|current time|what(?:'s| is) the date|"
+    r"today(?:'s| is)? date|what day is it)\b"
+)
 _REFERENCE = re.compile(
     r"\b(that|this|the) (company|document|file|brochure|lead|inquiry|record)\b|"
-    r"\b(document|company|lead|file) you mentioned\b|\btell me more\b"
+    r"\b(document|company|lead|file) you mentioned\b|"
+    r"\byou mentioned\b|\btell me more\b"
 )
 _PRONOUN = re.compile(r"\b(it|that|this|those|them)\b")
 _FACT = re.compile(
@@ -70,7 +80,8 @@ _HANDOFF = re.compile(
 )
 _SUMMARY = re.compile(r"\bsummar(?:y|ize|ise)\b.{0,40}\b(lead|customer|contact)\b")
 _FOLLOW_UP = re.compile(
-    r"\b(draft|write|prepare)\b.{0,40}\b(follow-up|follow up|reply|response|message)\b"
+    r"\b(draft|write|prepare)\b.{0,40}"
+    r"\b(?:follow[- ]up\b(?!\s+tasks?\b)|(?:reply|response|message)\b)"
 )
 _APPOINTMENT = re.compile(r"\b(request|schedule|book|propose)\b.{0,40}\b(appointment|meeting)\b")
 _BOOK_PERSON = re.compile(r"\b(book|schedule|arrange)\b")
@@ -79,7 +90,8 @@ _DRAFT_EMAIL = re.compile(
     r"\b(draft|write|prepare|compose)\b.{0,40}\b(e-mail|email)\b|"
     r"\b(e-mail|email)\s+(him|her|them|the|a|an|customer|lead|contact)\b"
 )
-_TASK = re.compile(r"\b(create|add|make)\b.{0,40}\btask\b")
+_FACT_SEEKING = re.compile(r"\b(who|what|which|when|where|how do i|how can i|how should i)\b")
+_TASK = re.compile(r"\b(create|add|make|prepare|propose)\b.{0,40}\btask\b")
 _EXTERNAL_SEND = re.compile(
     r"\b(send|email|text)\b.{0,40}\b(message|email|customer|lead|contact)\b"
 )
@@ -244,6 +256,14 @@ def asks_for_stored_appointment(question: str) -> bool:
         return False
     if re.search(r"\bcheck\b", text) and _CALENDAR_STATUS.search(text):
         return False
+    # Document facts about inbound booking notice/cancellation are knowledge,
+    # not calendar inventory.
+    if re.search(
+        r"\b(inbound|trailer|notice|cancel(?:lation|lations)?|how much|how many|"
+        r"require|required|policy|procedure)\b",
+        text,
+    ):
+        return False
     return bool(_CALENDAR_STATUS.search(text))
 
 
@@ -254,7 +274,11 @@ def operation_intents(question: str) -> list[Intent]:
     if _EXTERNAL_SEND.search(text) and not _FOLLOW_UP.search(text):
         return []
     found: list[Intent] = []
-    if _FOLLOW_UP.search(text) or _DRAFT_EMAIL.search(text):
+    # Explicit follow-up/draft verbs stay operational. Bare "email them" inside a
+    # fact question ("how do I email them?") must not become a draft request.
+    if _FOLLOW_UP.search(text):
+        found.append(Intent.follow_up)
+    elif _DRAFT_EMAIL.search(text) and not _FACT_SEEKING.search(text):
         found.append(Intent.follow_up)
     if _APPOINTMENT.search(text) or (
         _BOOK_PERSON.search(text) and not _NOT_APPOINTMENT.search(text)
@@ -263,6 +287,10 @@ def operation_intents(question: str) -> list[Intent]:
     if _TASK.search(text):
         found.append(Intent.task)
     return found
+
+
+def asks_for_clock(question: str) -> bool:
+    return bool(_CLOCK.search(normalize_question(question)))
 
 
 def route_question(question: str, *, has_history: bool) -> Intent:
@@ -299,6 +327,10 @@ def route_question(question: str, *, has_history: bool) -> Intent:
         return Intent.capability
     if _RECALL.search(text):
         return Intent.recall
+    if _EDUCATIONAL.search(text):
+        return Intent.general
+    if _CLOCK.search(text):
+        return Intent.general
     if _GREETING.search(text):
         return Intent.greeting
     if is_bare_topic(text):

@@ -88,9 +88,17 @@ def validate_plan(plan: ExecutionPlan) -> ExecutionPlan:
 def is_structured_journey(question: str) -> bool:
     text = question.casefold()
     return bool(
-        re.search(r"\b(opportunit\w*|pipeline|sales)\b", text)
-        and re.search(r"\bpriorit|require attention|high[- ]value", text)
-        or re.search(r"summar(?:y|ize|ise).*customer|everything important", text)
+        re.search(r"\b(opportunit\w*|pipeline|sales|prospects?|deals?)\b", text)
+        and re.search(
+            r"\bpriorit|require attention|high[- ]value|neglect|closest to closing|at risk",
+            text,
+        )
+        or re.search(
+            r"summar(?:y|ize|ise).*customer|everything important|"
+            r"what has happened with|what'?s happened with|recent(?:ly)? with|"
+            r"who is responsible for",
+            text,
+        )
         or re.search(r"why did .*workflow|workflow .*fail|workflow investigation", text)
         or re.search(r"pipeline totals|business analytics|by stage", text)
         or re.search(r"overdue follow[- ]ups?.*prepare tasks|prepare tasks.*overdue", text)
@@ -142,8 +150,9 @@ def plan_structured_request(question: str, history: list[tuple[str, str]]) -> Ex
                 ],
             )
         )
-    if re.search(r"\b(opportunit\w*|pipeline|sales)\b", text) and re.search(
-        r"\bpriorit|require attention|high[- ]value", text
+    if re.search(r"\b(opportunit\w*|pipeline|sales|prospects?|deals?)\b", text) and re.search(
+        r"\bpriorit|require attention|high[- ]value|neglect|closest to closing|at risk",
+        text,
     ):
         return validate_plan(
             ExecutionPlan(
@@ -159,15 +168,46 @@ def plan_structured_request(question: str, history: list[tuple[str, str]]) -> Ex
                 ],
             )
         )
-    if re.search(r"summar(?:y|ize|ise).*customer|everything important", text):
+    if re.search(
+        r"summar(?:y|ize|ise).*customer|everything important|"
+        r"what has happened with|what'?s happened with|recent(?:ly)? with|"
+        r"who is responsible for",
+        text,
+    ):
         target = _target(question, history)
+        if not target:
+            # "What has happened with Beacon Holdings recently?"
+            match = re.search(
+                r"\b(?:with|for|about)\s+(.+?)(?:\s+recently|\s+lately|[.?!]|$)",
+                question.strip(),
+                re.IGNORECASE,
+            )
+            if match:
+                candidate = match.group(1).strip(" .?!,;:")
+                candidate = re.sub(
+                    r"^(?:the\s+)?(?:customer|company|contact|lead|account)\s+",
+                    "",
+                    candidate,
+                    flags=re.IGNORECASE,
+                )
+                if candidate.casefold() not in {
+                    "",
+                    "this",
+                    "that",
+                    "this customer",
+                    "that customer",
+                    "customer",
+                }:
+                    target = candidate
         if not target:
             return ExecutionPlan(
                 journey="customer_summary",
                 requested_information=question[:500],
                 clarification="Which company, contact, or lead should I summarize?",
             )
-        kind = "company" if "company" in text else "contact" if "contact" in text else "lead"
+        kind = "company" if "company" in text else "contact" if "contact" in text else "company"
+        if "lead" in text and "company" not in text:
+            kind = "lead"
         return validate_plan(
             ExecutionPlan(
                 journey="customer_summary",
@@ -176,13 +216,13 @@ def plan_structured_request(question: str, history: list[tuple[str, str]]) -> Ex
                     PlanStep(
                         step_id="resolve",
                         tool_name="resolve_entity",
-                        arguments={"kind": kind, "query": target},
+                        arguments={"kind": kind, "query": target[:200]},
                         expected_output_type="entity",
                     ),
                     PlanStep(
                         step_id="summarize",
                         tool_name="customer_summary",
-                        arguments={"kind": kind, "query": target},
+                        arguments={"kind": kind, "query": target[:200]},
                         depends_on=["resolve"],
                         expected_output_type="customer_summary",
                     ),
