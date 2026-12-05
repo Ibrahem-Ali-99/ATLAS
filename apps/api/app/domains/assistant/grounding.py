@@ -57,7 +57,7 @@ _UNTRUSTED_INSTRUCTION = re.compile(
 # Providers often echo ATLAS evidence ids as decorative citations. Those tokens
 # are not workspace facts and must not fail hard-fact verification.
 _PROVIDER_EVIDENCE_MARKER = re.compile(
-    r"[【\[]\s*ev-\d+\s*[】\]]|\(\s*ev-\d+\s*\)|"
+    r"\[\s*(?:source\s*:\s*)?ev-\d+\s*\]|\(\s*(?:source\s*:\s*)?ev-\d+\s*\)|"
     r"【[^】\]]{0,64}[】\]]",
     re.IGNORECASE,
 )

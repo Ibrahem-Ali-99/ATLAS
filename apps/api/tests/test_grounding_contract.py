@@ -185,3 +185,18 @@ def test_grounder_verifies_each_answer_line_with_its_own_source() -> None:
     assert result.status == "complete"
     assert result.citation_evidence_ids == ("ev-001", "ev-002")
     assert "25 pounds" not in result.final_response
+
+
+def test_grounder_uses_verified_citations_instead_of_model_source_labels() -> None:
+    pack = build_evidence_pack(uuid.uuid4(), [_chunk("The account bond is 500 pounds.")])
+
+    result = ground_response(
+        "What is the account bond?",
+        "The account bond is 500 pounds (source: ev-999). [Source: ev-002]",
+        pack,
+    )
+
+    assert result.status == "complete"
+    assert "500 pounds" in result.final_response
+    assert "source:" not in result.final_response.lower()
+    assert result.citation_evidence_ids == ("ev-001",)
