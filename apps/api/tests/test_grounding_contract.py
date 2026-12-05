@@ -234,3 +234,23 @@ def test_labelled_code_is_checked_separately_from_the_supported_rate() -> None:
     bad = ground_response(question, "26 pounds per pallet (Code ELM-99).", pack)
     assert "26 pounds" in good.final_response and "ELM-26" in good.final_response
     assert "26 pounds" in bad.final_response and "ELM-99" not in bad.final_response
+
+
+def test_booking_deadline_does_not_cover_claims_window() -> None:
+    question = "Booking requirements and claims window for a new inbound load."
+    draft = "Inbound trailers require a booking ID and seal photo."
+    booking = _chunk(
+        "Inbound trailers require a booking ID and seal photo. Cancellations need 36 hours notice."
+    )
+    claims = _chunk("File cargo claims within 10 calendar days of delivery.")
+    org = uuid.uuid4()
+
+    partial = ground_response(question, draft, build_evidence_pack(org, [booking]))
+    assert partial.status == "partial"
+    assert partial.citation_evidence_ids == ("ev-001",)
+    assert any("claims window" in requirement for requirement in partial.missing_requirements)
+
+    complete = ground_response(question, draft, build_evidence_pack(org, [booking, claims]))
+    assert complete.status == "complete"
+    assert "10 calendar days" in complete.final_response
+    assert complete.citation_evidence_ids == ("ev-001", "ev-002")

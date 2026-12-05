@@ -75,7 +75,7 @@ _FIELD_HINT = re.compile(
     r"\b(?:rate|fee|price|cost|amount|charge|code|identifier|reference|date|deadline|"
     r"address|location|capacity|quantity|number|hours?|schedule|status|policy|condition|"
     r"exception|insurance|email|website|temperature|salary|telephone|phone|"
-    r"notice|cancellation|booking)\b",
+    r"notice|cancellation|booking|window)\b",
     re.IGNORECASE,
 )
 _UNSPLIT_CONJUNCTION = re.compile(
@@ -447,7 +447,15 @@ def map_requirements(
     links: list[EvidenceLink] = []
     views = [PassageView(item.evidence_id, item.title, item.excerpt) for item in pack.items]
     for requirement in requirements:
-        chosen = select_answerable(requirement.question, views, limit=len(views) or 1)
+        candidates = [
+            view
+            for view in views
+            if any(
+                _matches_window_topic(requirement.question, line)
+                for line in _sentences(view.content)
+            )
+        ]
+        chosen = select_answerable(requirement.question, candidates, limit=len(candidates) or 1)
         chosen_ids = {item.key for item in chosen}
         relevant = [item for item in pack.items if _overlap(requirement.question, item) > 0]
         selected_items = [item for item in pack.items if item.evidence_id in chosen_ids]
@@ -834,9 +842,14 @@ def _requirements_for_claim(
     links: Sequence[EvidenceLink],
     pack: EvidencePack,
 ) -> tuple[str, ...]:
+    eligible = [
+        requirement
+        for requirement in requirements
+        if _matches_window_topic(requirement.question, sentence)
+    ]
     direct = tuple(
         requirement.requirement_id
-        for requirement in requirements
+        for requirement in eligible
         if _overlap_text(requirement.question, sentence)
     )
     if direct:
@@ -853,10 +866,28 @@ def _requirements_for_claim(
     }
     return tuple(
         requirement.requirement_id
-        for requirement in requirements
+        for requirement in eligible
         if any(
             link.requirement_id == requirement.requirement_id and link.evidence_id in supported_ids
             for link in links
+        )
+    )
+
+
+def _matches_window_topic(question: str, sentence: str) -> bool:
+    """A named time window needs a time value for that topic in the same passage."""
+    match = re.search(r"\b([a-z]{4,})s?\s+window\b", question, re.I)
+    if match is None:
+        return True
+    topic = match.group(1).casefold().removesuffix("s")
+    if not re.search(rf"\b{re.escape(topic)}s?\b", sentence, re.I):
+        return False
+    return bool(
+        _TIME.search(sentence)
+        or re.search(
+            r"\b\d+\s+(?:(?:business|calendar)\s+)?(?:minutes?|hours?|days?|weeks?|months?)\b",
+            sentence,
+            re.I,
         )
     )
 
