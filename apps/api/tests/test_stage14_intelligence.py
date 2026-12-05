@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+from unittest.mock import Mock
+
 import pytest
 
+from app.domains.assistant import orchestrator
 from app.domains.assistant.calculations import pipeline_totals
 from app.domains.assistant.execution_plan import ExecutionPlan, PlanStep, plan_structured_request
 from app.domains.assistant.stage14_evaluation import evaluate_frozen_cases
-from app.domains.assistant.tools import ToolContext, execute_tool, registry
+from app.domains.assistant.tools import ToolContext, ToolOutcome, execute_tool, registry
 from app.domains.automation.models import WorkflowTask
 from app.domains.crm.models import Company, Contact, Lead, LeadStatus, Opportunity
 from app.domains.identity.models import MembershipRole
@@ -167,3 +170,44 @@ def test_database_journeys_are_tenant_scoped_and_proposals_do_not_mutate(
     assert priorities.payload["priorities"][0]["title"] == "Acme renewal"
     assert proposals.proposals
     assert before_tasks == after_tasks
+
+
+@pytest.mark.parametrize("resolved", [True, False])
+def test_plan_uses_resolved_id_and_preserves_independent_steps(
+    monkeypatch: pytest.MonkeyPatch, resolved: bool
+) -> None:
+    lookup = {"kind": "company", "query": "Acme"}
+    record_id = "79df1b32-0884-4991-b69c-fbd788af63c5"
+    plan = ExecutionPlan(
+        journey="test",
+        steps=[
+            PlanStep(step_id="resolve", tool_name="resolve_entity", arguments=lookup),
+            PlanStep(
+                step_id="summary",
+                tool_name="customer_summary",
+                arguments=lookup,
+                depends_on=["resolve"],
+            ),
+            PlanStep(step_id="independent", tool_name="list_companies"),
+        ],
+    )
+    called = []
+
+    def run(_db, _execution, _context, tool, arguments):
+        called.append((tool, arguments))
+        outcome = ToolOutcome(tool, arguments, "succeeded", 0)
+        if tool == "resolve_entity":
+            outcome.payload = {"resolved": resolved}
+            outcome.records = [{"record_id": record_id}] if resolved else []
+        return outcome
+
+    monkeypatch.setattr(orchestrator, "_run_one", run)
+    monkeypatch.setattr(orchestrator.executions, "add_step", Mock())
+    outcomes = orchestrator._run_execution_plan(Mock(), Mock(), Mock(), plan)
+
+    assert called[:2] == [("resolve_entity", lookup), ("list_companies", {})]
+    if resolved:
+        assert called[2] == ("customer_summary", {"kind": "company", "query": record_id})
+    else:
+        assert len(called) == 2
+        assert outcomes[-1].status == "recovered"

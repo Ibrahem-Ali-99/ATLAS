@@ -227,15 +227,42 @@ def _run_execution_plan(
     """Run a validated DAG in dependency order with a strict step bound."""
 
     outcomes: list[ToolOutcome] = []
-    completed: set[str] = set()
+    completed: dict[str, ToolOutcome] = {}
     pending = list(plan.steps)
     while pending:
         ready = [step for step in pending if all(parent in completed for parent in step.depends_on)]
         if not ready:
             raise AppError(500, "plan_dependency_error", "The execution plan could not be ordered")
         for step in ready:
-            outcomes.append(_run_one(db, execution, context, step.tool_name, step.arguments))
-            completed.add(step.step_id)
+            parents = [completed[parent] for parent in step.depends_on]
+            arguments = step.arguments.copy()
+            blocked = any(parent.status != "succeeded" for parent in parents)
+            if step.tool_name == "customer_summary" and len(parents) == 1:
+                parent = parents[0]
+                if parent.name == "resolve_entity" and (
+                    parent.arguments.get("kind") == arguments.get("kind")
+                    and parent.arguments.get("query") == arguments.get("query")
+                ):
+                    if parent.payload.get("resolved") is True and len(parent.records) == 1:
+                        arguments["query"] = parent.records[0]["record_id"]
+                    else:
+                        blocked = True
+            if blocked:
+                outcome = ToolOutcome(step.tool_name, arguments, "recovered", 0)
+                executions.add_step(
+                    db,
+                    execution,
+                    tool_name=step.tool_name,
+                    arguments=arguments,
+                    status="recovered",
+                    duration_ms=0,
+                    records=[],
+                    recovery="A prerequisite did not establish the information this step requires.",
+                )
+            else:
+                outcome = _run_one(db, execution, context, step.tool_name, arguments)
+            outcomes.append(outcome)
+            completed[step.step_id] = outcome
             pending.remove(step)
     return outcomes
 

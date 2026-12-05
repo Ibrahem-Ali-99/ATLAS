@@ -1,4 +1,5 @@
 import uuid
+from dataclasses import replace
 
 from app.domains.assistant.grounding import (
     EvidenceType,
@@ -200,3 +201,36 @@ def test_grounder_uses_verified_citations_instead_of_model_source_labels() -> No
     assert "500 pounds" in result.final_response
     assert "source:" not in result.final_response.lower()
     assert result.citation_evidence_ids == ("ev-001",)
+
+
+def test_effective_date_must_match_the_document_subject_and_field() -> None:
+    pack = build_evidence_pack(
+        uuid.uuid4(),
+        [
+            replace(
+                _chunk("Elm storage is 26 pounds per pallet. Effective 1 June 2026."),
+                document_title="Elm storage rate card",
+            )
+        ],
+    )
+    question = "When did the Elm storage rate take effect?"
+    good = ground_response(question, "The Elm storage rate took effect on 1 June 2026.", pack)
+    assert good.citation_evidence_ids == ("ev-001",)
+    for claim in (
+        "The Elm storage rate took effect on 9 June 2026.",
+        "The Ash storage rate took effect on 1 June 2026.",
+        "The Elm storage rate expired on 1 June 2026.",
+    ):
+        result = ground_response(question, claim, pack)
+        assert claim not in result.final_response
+
+
+def test_labelled_code_is_checked_separately_from_the_supported_rate() -> None:
+    pack = build_evidence_pack(
+        uuid.uuid4(), [_chunk("The storage rate is 26 pounds per pallet. Code ELM-26.")]
+    )
+    question = "What are the storage rate and the code?"
+    good = ground_response(question, "26 pounds per pallet (Code ELM-26).", pack)
+    bad = ground_response(question, "26 pounds per pallet (Code ELM-99).", pack)
+    assert "26 pounds" in good.final_response and "ELM-26" in good.final_response
+    assert "26 pounds" in bad.final_response and "ELM-99" not in bad.final_response

@@ -31,6 +31,9 @@ _DATE = re.compile(
     r"september|october|november|december)\s+\d{4}\b",
     re.IGNORECASE,
 )
+_EFFECTIVE_EVENT = re.compile(r"\b(?:effective|t(?:ake|akes|ook) effect)\b", re.IGNORECASE)
+_EFFECTIVE_FIELD = re.compile(r"^\s*effective\s*[:\-]?\s+(?=\d)", re.IGNORECASE)
+_LABELLED_CODE = re.compile(r"\s*\(\s*(code\s*[: ]\s*[a-z0-9]+(?:-[a-z0-9]+)+)\s*\)", re.I)
 _NUMBER = re.compile(r"\b\d+(?:\.\d+)?\b")
 _TIME = re.compile(r"\b\d{1,2}:\d{2}\b")
 _QUANTITY = re.compile(
@@ -800,7 +803,8 @@ def _claim_segments(answer: str) -> list[str]:
     """Split sentences and clear fact-bearing coordinated claims."""
 
     segments: list[str] = []
-    for sentence in _sentences(answer):
+    # An explicitly labelled code may have its own field in the source.
+    for sentence in _sentences(_LABELLED_CODE.sub(r"\n\1", answer)):
         sentence = re.sub(
             r"^(?:according to|based on) the (?:provided )?excerpts?\s*[:,]\s*",
             "",
@@ -874,7 +878,19 @@ def _verify_claim(
             continue
         if not fact_keys and not _semantic_support(sentence, item.excerpt):
             continue
-        if not _claim_context_matches(sentence, item.excerpt):
+        effective_date = any(requirement.kind == "date" for requirement in requirements) and any(
+            _EFFECTIVE_FIELD.match(context) and _DATE.search(context)
+            for context in _sentences(item.excerpt)
+            if any(
+                _fact_in_excerpt(fact, context) for fact in fact_keys if fact.startswith("date:")
+            )
+        )
+        matches = (
+            _supports_effective_date(sentence, item)
+            if effective_date
+            else _claim_context_matches(sentence, item.excerpt)
+        )
+        if not matches:
             continue
         candidates.append((item, supported_facts))
     if not candidates:
@@ -949,6 +965,42 @@ def _claim_context_matches(sentence: str, excerpt: str) -> bool:
         return False
     overlap = len(claim_tokens & context_tokens)
     return overlap >= min(2, max(1, len(claim_tokens)))
+
+
+def _supports_effective_date(sentence: str, item: EvidenceItem) -> bool:
+    """Bind an explicit effective-date field to the subject of its own document."""
+    event = _EFFECTIVE_EVENT.search(sentence)
+    date = _DATE.search(sentence)
+    if event is None or date is None or date.start() < event.end() or _NEGATION.search(sentence):
+        return False
+    if sentence[event.end() : date.start()].strip().casefold() not in {"", "on"}:
+        return False
+    if sentence[date.end() :].strip(" ."):
+        return False
+    subject = (
+        set(_TOKEN.findall(sentence[: event.start()].casefold()))
+        - _STOP
+        - {"a", "an", "the", "is", "was", "current", "present", "latest", "active"}
+    )
+    contexts = _sentences(item.excerpt)
+    document_subject = " ".join((item.title, *contexts[:1]))
+    if not subject.issubset(_TOKEN.findall(document_subject.casefold())):
+        return False
+    if not subject and event.start() != 0:
+        return False
+    if item.version_status == "superseded" and (
+        _CURRENT_STATUS.search(sentence) or re.search(r"\bpresent\b", sentence, re.I)
+    ):
+        return False
+    for context in contexts:
+        field_date = _DATE.search(context)
+        if (
+            _EFFECTIVE_FIELD.match(context)
+            and field_date is not None
+            and field_date.group().casefold() == date.group().casefold()
+        ):
+            return True
+    return False
 
 
 def _semantic_support(sentence: str, excerpt: str) -> bool:
