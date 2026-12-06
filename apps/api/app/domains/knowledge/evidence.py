@@ -376,7 +376,7 @@ def _rank(question: str, passages: list[PassageView]) -> list[PassageView]:
 def _duration(content: str) -> bool:
     return (
         re.search(
-            r"\b\d+\s+(?:business\s+)?(?:days|day|weeks|week|hours|hour)\b",
+            r"\b\d+\s+(?:(?:business|calendar)\s+)?(?:days?|weeks?|hours?)\b",
             content,
             re.IGNORECASE,
         )
