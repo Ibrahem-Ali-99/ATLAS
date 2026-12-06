@@ -64,3 +64,10 @@ def test_retrieval_decomposition_avoids_bare_conjunction_splits() -> None:
     ]
     fragments = decompose_query("What is the rate and what is the active code?")
     assert fragments == ["What is the rate", "what is the active code"]
+
+
+def test_distinct_named_window_keeps_its_qualifier() -> None:
+    assert decompose_query("Booking requirements and claims window for a new inbound load") == [
+        "Booking requirements",
+        "claims window for a new inbound load",
+    ]

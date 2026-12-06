@@ -140,11 +140,23 @@ def _summary_text(profile: dict[str, Any]) -> str:
     subject = profile.get("subject") or {}
     title = subject.get("title") if isinstance(subject, dict) else "Customer"
     counts = {key: len(value) for key, value in profile.items() if isinstance(value, list)}
-    return (
+    summary = (
         f"Customer summary for {title}. Stored related records: "
         f"{counts.get('leads', 0)} leads, {counts.get('opportunities', 0)} opportunities, "
         f"{counts.get('tasks', 0)} tasks, and {counts.get('activity', 0)} activity items."
     )
+    lines = []
+    for field, label in (
+        ("inquiries", "Inquiry"),
+        ("opportunities", "Opportunity"),
+        ("tasks", "Task"),
+    ):
+        for item in profile.get(field, [])[:3]:
+            name = item.get("title")
+            if name:
+                state = item.get("status") or item.get("stage")
+                lines.append(f"- {label}: {name}" + (f" ({state})" if state else ""))
+    return "\n".join([summary, *lines])
 
 
 def sales_priorities(
@@ -333,8 +345,14 @@ def follow_up_proposals(
     for row in rows:
         if row.lead_id is None:
             continue
-        lead = db.get(Lead, row.lead_id)
-        if lead is None or lead.organization_id != organization_id:
+        lead = db.scalar(
+            select(Lead).where(
+                Lead.id == row.lead_id,
+                Lead.organization_id == organization_id,
+                Lead.archived_at.is_(None),
+            )
+        )
+        if lead is None:
             continue
         _read, draft = prepare_operation(
             db, organization_id, Intent.task, f"Create a follow-up task for {lead.title}", lead=lead

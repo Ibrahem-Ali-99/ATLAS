@@ -89,6 +89,8 @@ def orchestrate_turn(
     chat: ChatClient | None,
     history: list[tuple[str, str]],
     summary: str | None,
+    *,
+    selected_plan: ExecutionPlan | None = None,
 ) -> TurnPlan:
     execution = executions.begin_execution(
         db,
@@ -96,11 +98,11 @@ def orchestrate_turn(
         conversation_id=conversation.id,
         user_id=conversation.user_id,
         user_message_id=user_message.id,
-        request=question.strip(),
+        request=user_message.content.strip() if selected_plan else question.strip(),
     )
     context = _context(db, conversation, embedder)
     decision = plan_request(question, history)
-    structured_request = plan_structured_request(question, history)
+    structured_request = selected_plan or plan_structured_request(question, history)
     isolated = isolated_knowledge_query(question)
     try:
         needs_model_plan = False
@@ -167,7 +169,11 @@ def _run_local(
     decision: LocalDecision,
     structured: ExecutionPlan | None,
 ) -> TurnPlan:
-    linked = _linked_contact(db, execution, context, question, [])
+    linked = (
+        None
+        if structured and structured.journey.startswith("business_")
+        else _linked_contact(db, execution, context, question, [])
+    )
     if linked is not None:
         return linked
     if structured is not None:
@@ -653,7 +659,9 @@ def _assemble(
             summary=summary,
         )
     if knowledge and not records:
-        if explains_without_a_figure(question):
+        if not (execution_plan and execution_plan.journey.startswith("business_")) and (
+            explains_without_a_figure(question)
+        ):
             return TurnPlan(mode="general", phases=phases, summary=summary)
         from app.domains.assistant.service import NO_RECORDS
 

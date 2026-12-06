@@ -296,6 +296,23 @@ def prepare_turn(
     intent = route_question(content, has_history=bool(history))
     if intent is Intent.injection:
         return _stored_reply(db, conversation, INJECTION_ANSWER, _phases())
+    from app.domains.assistant.capabilities import selected_capability
+
+    selection = selected_capability(db, organization_id, content)
+    if selection is not None:
+        question, selected_plan = selection
+        turn = orchestrate_turn(
+            db,
+            conversation,
+            user_message,
+            question,
+            embedder,
+            chat,
+            history,
+            None,
+            selected_plan=selected_plan,
+        )
+        return _from_plan(db, conversation, turn, question, history)
     clock = _clock_answer(content)
     if clock is not None:
         return _stored_reply(db, conversation, clock, _phases())
@@ -346,7 +363,12 @@ def prepare_turn(
             db, conversation, "I marked this conversation for human review.", _phases()
         )
     if intent is Intent.capability:
-        return _stored_reply(db, conversation, CAPABILITY_ANSWER, _phases())
+        return _stored_reply(
+            db,
+            conversation,
+            CAPABILITY_ANSWER + "\n\nType `/business` to choose a capability.",
+            _phases(),
+        )
     if intent is Intent.recall:
         opening = _opening_user_text(db, organization_id, conversation.id, user_message.id)
         return _stored_reply(db, conversation, recall_answer(history, opening), _phases())

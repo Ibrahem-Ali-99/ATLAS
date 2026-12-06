@@ -71,6 +71,10 @@ class LeadArgs(BaseModel):
     limit: int | None = Field(default=None, ge=1, le=8)
 
 
+class OpportunityArgs(QueryArgs):
+    opportunity_id: uuid.UUID | None = None
+
+
 class InboxArgs(BaseModel):
     query: str = Field(default="", max_length=200)
     limit: int | None = Field(default=None, ge=1, le=8)
@@ -465,13 +469,15 @@ def _list_members(ctx: ToolContext, args: QueryArgs) -> ToolOutcome:
     return _ok("list_members", payload, records[:size])
 
 
-def _list_opportunities(ctx: ToolContext, args: QueryArgs) -> ToolOutcome:
+def _list_opportunities(ctx: ToolContext, args: OpportunityArgs) -> ToolOutcome:
     size = _cap(args.limit)
     query = select(Opportunity).where(
         Opportunity.organization_id == ctx.organization_id,
         Opportunity.archived_at.is_(None),
     )
-    if args.query:
+    if args.opportunity_id is not None:
+        query = query.where(Opportunity.id == args.opportunity_id)
+    elif args.query:
         query = query.where(Opportunity.title.ilike(f"%{args.query}%"))
     rows = list(ctx.db.scalars(query.order_by(Opportunity.updated_at.desc()).limit(size)).all())
     payload_rows = [
@@ -802,6 +808,21 @@ def _proposal(ctx: ToolContext, intent: Intent, lead_name: str, tool_name: str) 
     from app.domains.assistant.operations import prepare_operation, question_for_stored_lead
 
     name = lead_name.strip() or "the lead"
+    try:
+        lead_id = uuid.UUID(name)
+    except ValueError:
+        lead_id = None
+    lead = None
+    if lead_id is not None:
+        lead = ctx.db.scalar(
+            select(Lead).where(
+                Lead.id == lead_id,
+                Lead.organization_id == ctx.organization_id,
+                Lead.archived_at.is_(None),
+            )
+        )
+        if lead is None:
+            return _ok(tool_name, {"summary": "No matching stored lead.", "proposed": False}, [])
     question = question_for_stored_lead(
         ctx.db,
         ctx.organization_id,
@@ -812,7 +833,7 @@ def _proposal(ctx: ToolContext, intent: Intent, lead_name: str, tool_name: str) 
         }[intent],
         ctx.conversation_id,
     )
-    read, draft = prepare_operation(ctx.db, ctx.organization_id, intent, question)
+    read, draft = prepare_operation(ctx.db, ctx.organization_id, intent, question, lead=lead)
     records = list(read.crm_records)
     payload = {"summary": read.content, "proposed": draft is not None}
     outcome = _ok(tool_name, payload, records)
@@ -871,7 +892,7 @@ _TOOLS: list[tuple[str, str, type[BaseModel], Any]] = [
     (
         "list_opportunities",
         "List sales opportunities and pipeline stages.",
-        QueryArgs,
+        OpportunityArgs,
         _list_opportunities,
     ),
     (

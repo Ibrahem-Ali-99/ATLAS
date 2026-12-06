@@ -249,7 +249,7 @@ def decompose_query(query_text: str) -> list[str]:
     ):
         return [query]
     fragments = re.split(
-        r"\s*,\s*|\s+(?:and|also|as well as)\s+(?=(?:what|which|where|when|how|who|"
+        r"\s*[,;]\s*|\s+(?:and|also|as well as)\s+(?=(?:what|which|where|when|how|who|"
         r"whether|does|is|are|can|will|the|its|their|this|that)\b)",
         query,
         flags=re.IGNORECASE,
@@ -260,7 +260,7 @@ def decompose_query(query_text: str) -> list[str]:
             r"\b(?:rate|fee|price|cost|amount|charge|code|identifier|reference|date|"
             r"deadline|address|location|capacity|quantity|number|hours?|schedule|status|"
             r"policy|condition|exception|insurance|email|website|temperature|salary|"
-            r"telephone|phone|notice|cancellation|booking)\b",
+            r"telephone|phone|notice|cancellation|booking|window)\b",
             re.IGNORECASE,
         )
         if len(parts) == 2 and field_hint.search(parts[0]) and field_hint.search(parts[1]):
@@ -298,6 +298,7 @@ def decompose_query(query_text: str) -> list[str]:
         cleaned = [
             fragment
             if anchor.casefold() in fragment.casefold()
+            or re.match(r"[a-z]{4,}\s+window\b", fragment, re.I)
             or re.match(
                 r"(?:what|which|where|when|how|who|whether|does|is|are|can|will)\b", fragment, re.I
             )
