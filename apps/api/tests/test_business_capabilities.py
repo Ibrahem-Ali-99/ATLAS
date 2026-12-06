@@ -199,7 +199,7 @@ def test_natural_opportunity_comparison_clarifies_missing_record(business):
     ask, _, _, _ = business
     message = ask("Compare the Maple expansion opportunity to Alder freight.")
     assert "No stored opportunity matches 'Alder freight'" in message["content"]
-    assert not message["steps"]
+    assert [step["tool_name"] for step in message["steps"]] == ["clarify"]
 
 
 def test_natural_opportunity_comparison_clarifies_similar_names(business, db: Session):
