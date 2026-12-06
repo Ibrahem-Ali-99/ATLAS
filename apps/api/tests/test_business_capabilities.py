@@ -208,6 +208,7 @@ def test_natural_opportunity_comparison_clarifies_similar_names(business, db: Se
     db.add(
         Opportunity(
             organization_id=original.organization_id,
+            owner_user_id=original.owner_user_id,
             title="Maple extension",
             currency="USD",
             stage="new",
