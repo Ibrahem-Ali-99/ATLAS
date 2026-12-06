@@ -296,9 +296,14 @@ def prepare_turn(
     intent = route_question(content, has_history=bool(history))
     if intent is Intent.injection:
         return _stored_reply(db, conversation, INJECTION_ANSWER, _phases())
-    from app.domains.assistant.capabilities import selected_capability
+    from app.domains.assistant.capabilities import (
+        natural_opportunity_comparison,
+        selected_capability,
+    )
 
     selection = selected_capability(db, organization_id, content)
+    if selection is None:
+        selection = natural_opportunity_comparison(db, organization_id, content)
     if selection is not None:
         question, selected_plan = selection
         turn = orchestrate_turn(

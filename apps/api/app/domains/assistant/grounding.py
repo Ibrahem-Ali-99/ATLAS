@@ -685,14 +685,19 @@ def _supplement_missing_requirements(
         }
         for requirement_id in claim.requirement_ids
     }
-    rejected_requirements = {
-        requirement_id
-        for claim in claims
-        if claim.verification in {VerificationStatus.unsupported, VerificationStatus.unverified}
-        for requirement_id in claim.requirement_ids
-    }
+    if len(requirements) == 1:
+        already_supported.update(
+            requirement_id
+            for claim in claims
+            if claim.verification in {VerificationStatus.unsupported, VerificationStatus.unverified}
+            for requirement_id in claim.requirement_ids
+        )
     for requirement in requirements:
-        if requirement.requirement_id in already_supported | rejected_requirements:
+        if requirement.requirement_id in already_supported or any(
+            link.requirement_id == requirement.requirement_id
+            and link.status is SupportStatus.conflicting
+            for link in links
+        ):
             continue
         links_for_requirement = [
             link

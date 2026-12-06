@@ -176,3 +176,48 @@ def test_business_missing_data_and_cross_tenant_ids(business):
     assert not ask("/business appointment Ash storage")["proposals"]
     assert not ask("/business response Ash storage")["proposals"]
     assert "/business customer" in ask("/business")["content"]
+
+
+@pytest.mark.parametrize(
+    "prompt",
+    [
+        "Compare the Maple expansion opportunity to Pine pilot.",
+        "Compare Pine pilot against Maple expansion.",
+        "Please compare opportunities Maple expansion and Pine pilot.",
+        "Compare Maple expansion with Pine pilot.",
+    ],
+)
+def test_natural_opportunity_comparison(business, prompt):
+    ask, _, _, _ = business
+    message = ask(prompt)
+    assert all(
+        value in message["content"] for value in ("Maple expansion", "Pine pilot", "GBP", "EUR")
+    )
+
+
+def test_natural_opportunity_comparison_clarifies_missing_record(business):
+    ask, _, _, _ = business
+    message = ask("Compare the Maple expansion opportunity to Alder freight.")
+    assert "No stored opportunity matches 'Alder freight'" in message["content"]
+    assert not message["steps"]
+
+
+def test_natural_opportunity_comparison_clarifies_similar_names(business, db: Session):
+    ask, _, _, _ = business
+    original = db.query(Opportunity).filter_by(title="Maple expansion").one()
+    db.add(
+        Opportunity(
+            organization_id=original.organization_id,
+            title="Maple extension",
+            currency="USD",
+            stage="new",
+        )
+    )
+    db.commit()
+    ambiguous = ask("Compare the Maple opportunity to Pine pilot.")
+    assert "Choose a specific opportunity" in ambiguous["content"]
+    assert "Maple expansion" in ambiguous["content"]
+    assert "Maple extension" in ambiguous["content"]
+    specific = ask("Compare Maple expansion against Pine pilot.")
+    assert "GBP" in specific["content"] and "EUR" in specific["content"]
+    assert "USD" not in specific["content"]

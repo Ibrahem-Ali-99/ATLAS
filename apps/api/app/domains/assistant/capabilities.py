@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 from uuid import UUID
 
 from sqlalchemy.orm import Session
 
-from app.domains.assistant.entity_resolution import resolve_entity
+from app.domains.assistant.entity_resolution import EntityMatch, resolve_entity
 from app.domains.assistant.execution_plan import ExecutionPlan, PlanStep, validate_plan
 
 USAGE = {
@@ -23,6 +24,70 @@ USAGE = {
     "appointment": "<lead title>",
     "response": "<lead title>",
 }
+
+_COMPARISON = re.compile(
+    r"^(?:please\s+)?compare\s+(?:the\s+)?(?:opportunities\s+|between\s+)?"
+    r"(?P<left>.+?)\s+(?:to|with|against|and|vs\.?)\s+(?P<right>.+?)[?.]?$",
+    re.IGNORECASE,
+)
+
+
+def natural_opportunity_comparison(
+    db: Session, organization_id: UUID, content: str
+) -> tuple[str, ExecutionPlan] | None:
+    comparison = _COMPARISON.fullmatch(content.strip())
+    if comparison is None:
+        return None
+    titles = [comparison["left"], comparison["right"]]
+    if any(len(title) > 200 or "|" in title for title in titles):
+        return None
+    matches = []
+    # Try the complete name first because “opportunity” can occur in a stored title.
+    for title in titles:
+        match = resolve_entity(db, organization_id, "opportunity", title)
+        if match.id is None and not match.ambiguous:
+            cleaned = re.sub(
+                r"(?:^the\s+|\s+opportunit(?:y|ies)$)", "", title, flags=re.IGNORECASE
+            ).strip()
+            if cleaned and cleaned != title:
+                match = resolve_entity(db, organization_id, "opportunity", cleaned)
+        matches.append(match)
+    explicit_domain = re.search(r"\bopportunit(?:y|ies)\b", content, re.IGNORECASE)
+    if not explicit_domain and not all(
+        match.id is not None or match.ambiguous for match in matches
+    ):
+        return None
+    return content, _comparison_plan(content, matches)
+
+
+def _comparison_plan(question: str, matches: list[EntityMatch]) -> ExecutionPlan:
+    for match in matches:
+        if match.id is None:
+            if match.ambiguous:
+                labels = ", ".join(item["label"] for item in match.candidates)
+                message = f"Choose a specific opportunity from these matches. {labels}"
+            else:
+                message = f"No stored opportunity matches {match.label!r}."
+            return ExecutionPlan(journey="business_compare", clarification=message[:500])
+    if matches[0].id == matches[1].id:
+        return ExecutionPlan(
+            journey="business_compare",
+            clarification="Choose two distinct opportunities to compare.",
+        )
+    return validate_plan(
+        ExecutionPlan(
+            journey="business_compare",
+            requested_information=question,
+            steps=[
+                PlanStep(
+                    step_id=f"step-{index}",
+                    tool_name="list_opportunities",
+                    arguments={"opportunity_id": match.id},
+                )
+                for index, match in enumerate(matches, start=1)
+            ],
+        )
+    )
 
 
 def capability_help() -> str:
@@ -57,15 +122,7 @@ def selected_capability(
         if len(titles) != 2 or not all(titles) or max(map(len, titles)) > 200:
             return clarify(f"Use `/business compare {usage}`.")
         matches = [resolve_entity(db, organization_id, "opportunity", title) for title in titles]
-        for match in matches:
-            if match.id is None:
-                if match.ambiguous:
-                    labels = ", ".join(item["label"] for item in match.candidates)
-                    return clarify(f"Choose a specific opportunity from these matches. {labels}")
-                return clarify(f"No stored opportunity matches {match.label!r}.")
-        if matches[0].id == matches[1].id:
-            return clarify("Choose two distinct opportunities to compare.")
-        calls = [("list_opportunities", {"opportunity_id": match.id}) for match in matches]
+        return value, _comparison_plan(value, matches)
     elif name in {"customer", "lead", "appointment", "response"}:
         if len(value) > 200:
             return clarify("Use a record name of at most 200 characters.")

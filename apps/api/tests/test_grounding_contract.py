@@ -254,3 +254,20 @@ def test_booking_deadline_does_not_cover_claims_window() -> None:
     assert complete.status == "complete"
     assert "10 calendar days" in complete.final_response
     assert complete.citation_evidence_ids == ("ev-001", "ev-002")
+
+
+def test_compound_answer_recovers_verified_deadline_from_a_second_source() -> None:
+    question = "When is the cargo claims window and what are the inbound booking requirements?"
+    booking = _chunk("Inbound trailers require a booking ID and a seal photo.")
+    claims = _chunk("File cargo claims within 10 calendar days of delivery.")
+    pack = build_evidence_pack(uuid.uuid4(), [booking, claims])
+
+    for draft in (
+        "Inbound trailers require a booking ID and a seal photo.",
+        "Inbound trailers require a booking ID and a seal photo. Cargo claims are due in 15 days.",
+    ):
+        grounded = ground_response(question, draft, pack)
+        assert grounded.status == "complete"
+        assert "10 calendar days" in grounded.final_response
+        assert "15 days" not in grounded.final_response
+        assert grounded.citation_evidence_ids == ("ev-001", "ev-002")

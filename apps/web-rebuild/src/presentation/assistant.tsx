@@ -548,6 +548,29 @@ export function AssistantWorkspace({ onToast, initialPrompt = "" }: { onToast: (
             {failure ? <FailureNotice error={failure} canRetry={retryContent.trim().length > 0 && !pending} onRetry={() => void send(retryContent)} /> : null}
           </div>
           <div className="assistant-composer-slot">
+            <select
+              className="assistant-capability-picker"
+              aria-label="Business operations"
+              value=""
+              onChange={(event) => {
+                if (!event.target.value) return;
+                setDraft(event.target.value);
+                composerRef.current?.focus();
+              }}
+            >
+              <option value="">Business operations</option>
+              <option value="/business customer ">Investigate a customer</option>
+              <option value="/business lead ">Check lead qualification and ownership</option>
+              <option value="/business unassigned">Find unassigned qualified leads</option>
+              <option value="/business priorities">Prioritize sales opportunities</option>
+              <option value="/business compare ">Compare opportunities (two titles separated by |)</option>
+              <option value="/business research ">Research workspace knowledge</option>
+              <option value="/business failures">Investigate workflow failures</option>
+              <option value="/business analytics">Show business analytics</option>
+              <option value="/business follow-ups">Prepare follow-up tasks</option>
+              <option value="/business appointment ">Propose an appointment</option>
+              <option value="/business response ">Draft a customer response</option>
+            </select>
             <form className="assistant-composer" onSubmit={(event) => { event.preventDefault(); void send(); }}>
               <textarea
                 ref={composerRef}
