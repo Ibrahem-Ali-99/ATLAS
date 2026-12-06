@@ -21,6 +21,10 @@ _stdlib_logger = logging.getLogger(__name__)
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
     configure_logging(settings.log_level, settings.environment)
+    if settings.qualification_api:
+        logger.info("qualification_api_started", background_processing=False)
+        yield
+        return
     from app.integrations.mcp_runtime import require_mcp_interpreter
 
     require_mcp_interpreter()

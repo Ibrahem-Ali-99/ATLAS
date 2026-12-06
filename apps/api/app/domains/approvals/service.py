@@ -126,6 +126,17 @@ def decide(
     _reject_if_stale(db, approval)
     if approval.status != ApprovalStatus.pending:
         raise AppError(409, "already_decided", "This action has already been decided")
+    if approval.automation_run_id is not None:
+        from app.domains.automation.models import StudioRunStatus
+        from app.domains.automation.runtime import lock_approval_run
+
+        run = lock_approval_run(db, approval)
+        if run.cancellation_requested_at is not None or run.state == StudioRunStatus.cancelled:
+            raise AppError(409, "automation_cancelled", "This automation run was cancelled")
+        if run.state != StudioRunStatus.awaiting_approval or run.approval_id != approval.id:
+            raise AppError(
+                409, "approval_not_current", "This approval is not the current run boundary"
+            )
     approval.status = ApprovalStatus.approved if approved else ApprovalStatus.rejected
     approval.decided_by = actor_user_id
     approval.decided_at = datetime.now(UTC)

@@ -250,13 +250,12 @@ def analytics(
         "title": "Business analytics",
         "excerpt": f"{len(opportunities)} opportunities; {days}-day window",
     }
-    return {
-        "analytics": data,
-        "summary": (
-            f"Business analytics for the last {days} days. Pipeline totals are separated "
-            "by stage and currency."
-        ),
-    }, [record]
+    summary = f"Business analytics for the last {days} days."
+    if opportunities:
+        summary += " Pipeline totals are separated by stage and currency."
+    else:
+        summary += " No eligible pipeline opportunities were found."
+    return {"analytics": data, "summary": summary}, [record]
 
 
 def workflow_investigation(

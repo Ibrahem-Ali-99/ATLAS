@@ -359,41 +359,37 @@ def validate_executable_graph(graph: GraphDefinition) -> list[GraphIssue]:
             )
     for node in graph.nodes:
         definition = REGISTRY_BY_TYPE.get(node.type)
-        if definition is None or not definition.approval_required:
-            continue
-        approval = _all_paths_have_approval(triggers[0].id, node.id, outgoing, nodes)
-        if not approval:
+        if node.type == "human_approval":
+            targets = [nodes.get(edge.target) for edge in outgoing[node.id]]
+            if (
+                len(targets) != 1
+                or targets[0] is None
+                or targets[0].type not in {"create_task", "update_lead", "assign_owner"}
+            ):
+                issues.append(
+                    _issue(
+                        "approval_binding_invalid",
+                        "Approval must bind directly to one supported operation.",
+                        node_id=node.id,
+                    )
+                )
+        if (
+            definition is not None
+            and definition.approval_required
+            and not (
+                len(incoming[node.id]) == 1
+                and (predecessor := nodes.get(incoming[node.id][0].source)) is not None
+                and predecessor.type == "human_approval"
+            )
+        ):
             issues.append(
                 _issue(
                     "approval_bypass",
-                    "Every path to a consequential node must pass its approval boundary.",
+                    "The operation must be reached directly through its approval boundary.",
                     node_id=node.id,
                 )
             )
     return _dedupe_issues(issues)
-
-
-def _all_paths_have_approval(
-    entry: str, target: str, outgoing: dict[str, list[Any]], nodes: dict[str, GraphNode]
-) -> bool:
-    stack = [(entry, False, {entry})]
-    while stack:
-        current, approved, seen = stack.pop()
-        if current == target:
-            if not approved:
-                return False
-            continue
-        for edge in outgoing[current]:
-            if edge.target in seen:
-                continue
-            stack.append(
-                (
-                    edge.target,
-                    approved or nodes[current].type == "human_approval",
-                    seen | {edge.target},
-                )
-            )
-    return True
 
 
 def _dedupe_issues(issues: list[GraphIssue]) -> list[GraphIssue]:
@@ -843,12 +839,10 @@ def _execute_node(
         }
     if node.type == "human_approval":
         next_nodes = compiled.successors.get(node.id, ())
-        if not next_nodes:
-            return {"approved": True, "note": str(config.get("note", ""))}
+        if len(next_nodes) != 1:
+            raise AppError(422, "approval_binding_invalid", "Approval has no unique operation")
         target_id = next_nodes[0][1]
         target = next(item for item in compiled.graph.nodes if item.id == target_id)
-        if not REGISTRY_BY_TYPE[target.type].approval_required:
-            return {"approved": True, "note": str(config.get("note", ""))}
         payload = _approval_payload(db, run, step, target, outputs)
         actor = _approval_actor(db, run)
         approval = Approval(
@@ -856,7 +850,9 @@ def _execute_node(
             run_id=None,
             automation_run_id=run.id,
             requested_by=actor,
-            action_type=ActionType.update_lead,
+            action_type=ActionType.create_task
+            if target.type == "create_task"
+            else ActionType.update_lead,
             position=step.ordinal,
             payload=payload,
             payload_hash=payload_hash(payload),
@@ -875,38 +871,15 @@ def _execute_node(
     if node.type in {"end", "stop", "failure_handler"}:
         return {"status": "stopped" if node.type == "stop" else "completed"}
     if node.type == "create_task":
-        lead_id = _resolve_record_id(
-            db, run, config.get("lead_id"), outputs, required=False, verify_lead=True
-        )
-        marker = f"automation_studio:{step.idempotency_key}"
-        existing = db.scalar(
-            select(WorkflowTask).where(
-                WorkflowTask.organization_id == run.organization_id,
-                WorkflowTask.description == marker,
-            )
-        )
-        if existing is not None:
-            return {"task_id": str(existing.id), "idempotent": True}
-        assignee = _resolve_record_id(
-            db, run, config.get("assignee_user_id"), outputs, required=False
-        )
-        if assignee is not None:
-            _ensure_member(db, run.organization_id, assignee)
-        task = WorkflowTask(
-            organization_id=run.organization_id,
-            workflow_run_id=None,
-            lead_id=lead_id,
-            title=str(config["title"])[:200],
-            description=marker,
-            assignee_user_id=assignee,
-            priority=str(config.get("priority", "normal")),
-            source="automation_studio",
-        )
-        db.add(task)
-        db.flush()
-        return {"task_id": str(task.id), "lead_id": str(lead_id) if lead_id else None}
+        predecessors = compiled.predecessors.get(node.id, ())
+        if any(
+            item.id in predecessors and item.type == "human_approval"
+            for item in compiled.graph.nodes
+        ):
+            raise AppError(409, "approval_required", "This task must execute through its approval")
+        return _create_studio_task(db, run, step, _task_arguments(db, run, config, outputs))
     if node.type in {"update_lead", "assign_owner"}:
-        return _execute_lead_operation(db, run, node, outputs)
+        raise AppError(409, "approval_required", "This operation must execute through its approval")
     if node.type == "classify_inquiry":
         inquiry = _resolve_inquiry(db, run)
         text = f"{inquiry.subject} {inquiry.body}".lower()
@@ -954,6 +927,14 @@ def _approval_payload(
     node: GraphNode,
     outputs: dict[str, dict[str, Any]],
 ) -> dict[str, Any]:
+    binding = {
+        "automation_run_id": str(run.id),
+        "step_id": str(step.id),
+        "node_id": node.id,
+        "operation": node.type,
+    }
+    if node.type == "create_task":
+        return {**binding, "arguments": _task_arguments(db, run, node.config, outputs)}
     if node.type not in {"update_lead", "assign_owner"}:
         raise AppError(
             422,
@@ -979,13 +960,73 @@ def _approval_payload(
             value = str(uuid.UUID(value))
             _ensure_member(db, run.organization_id, uuid.UUID(value))
         arguments = {"lead_id": str(lead_id), "field": field, "value": _bounded(value)}
+    return {**binding, "arguments": arguments}
+
+
+def _task_arguments(
+    db: Session,
+    run: AutomationStudioRun,
+    config: dict[str, Any],
+    outputs: dict[str, dict[str, Any]],
+) -> dict[str, str | None]:
+    lead_id = _resolve_record_id(
+        db, run, config.get("lead_id"), outputs, required=False, verify_lead=True
+    )
+    assignee = _resolve_record_id(db, run, config.get("assignee_user_id"), outputs, required=False)
+    if assignee is not None:
+        _ensure_member(db, run.organization_id, assignee)
     return {
-        "automation_run_id": str(run.id),
-        "step_id": str(step.id),
-        "node_id": node.id,
-        "operation": node.type,
-        "arguments": arguments,
+        "lead_id": str(lead_id) if lead_id else None,
+        "assignee_user_id": str(assignee) if assignee else None,
+        "title": str(config["title"])[:200],
+        "priority": str(config.get("priority", "normal")),
     }
+
+
+def _create_studio_task(
+    db: Session, run: AutomationStudioRun, step: AutomationStudioStep, arguments: dict[str, Any]
+) -> dict[str, Any]:
+    marker = f"automation_studio:{step.idempotency_key}"
+    existing = db.scalar(
+        select(WorkflowTask).where(
+            WorkflowTask.organization_id == run.organization_id, WorkflowTask.description == marker
+        )
+    )
+    if existing is not None:
+        return {"task_id": str(existing.id), "idempotent": True}
+    lead_id = _resolve_record_id(
+        db, run, arguments["lead_id"], {}, required=False, verify_lead=True
+    )
+    assignee = _resolve_record_id(db, run, arguments["assignee_user_id"], {}, required=False)
+    if assignee is not None:
+        _ensure_member(db, run.organization_id, assignee)
+    task = WorkflowTask(
+        organization_id=run.organization_id,
+        lead_id=lead_id,
+        title=arguments["title"],
+        description=marker,
+        assignee_user_id=assignee,
+        priority=arguments["priority"],
+        source="automation_studio",
+    )
+    db.add(task)
+    db.flush()
+    return {"task_id": str(task.id), "lead_id": str(lead_id) if lead_id else None}
+
+
+def lock_approval_run(db: Session, approval: Approval) -> AutomationStudioRun:
+    run = db.scalar(
+        select(AutomationStudioRun)
+        .where(
+            AutomationStudioRun.id == approval.automation_run_id,
+            AutomationStudioRun.organization_id == approval.organization_id,
+        )
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if run is None:
+        raise AppError(404, "not_found", "Automation run not found")
+    return run
 
 
 def resume_approval(
@@ -1002,9 +1043,13 @@ def resume_approval(
     )
     if approval is None or approval.automation_run_id is None:
         raise AppError(404, "not_found", "Automation approval not found")
-    run = db.get(AutomationStudioRun, approval.automation_run_id)
-    if run is None:
-        raise AppError(404, "not_found", "Automation run not found")
+    run = lock_approval_run(db, approval)
+    if run.cancellation_requested_at is not None or run.state == StudioRunStatus.cancelled:
+        raise AppError(409, "automation_cancelled", "This automation run was cancelled")
+    if approval.status == ApprovalStatus.executed:
+        return run
+    if run.state != StudioRunStatus.awaiting_approval or run.approval_id != approval.id:
+        raise AppError(409, "approval_not_current", "This approval is not the current run boundary")
     if payload_hash(approval.payload) != approval.payload_hash:
         approval.status = ApprovalStatus.failed
         run.state = StudioRunStatus.failed
@@ -1025,10 +1070,17 @@ def resume_approval(
         return run
     if approval.status not in {ApprovalStatus.approved, ApprovalStatus.executed}:
         return run
-    if approval.status == ApprovalStatus.executed:
-        return execute_run(db, run.id, worker_id="approval-resume")
+    target_step = db.scalar(
+        select(AutomationStudioStep).where(
+            AutomationStudioStep.run_id == run.id,
+            AutomationStudioStep.organization_id == run.organization_id,
+            AutomationStudioStep.node_id == str(approval.payload.get("node_id", "")),
+        )
+    )
     try:
-        result = _execute_approved_operation(db, run, approval)
+        if target_step is None or target_step.state != StudioStepStatus.pending:
+            raise AppError(409, "approval_binding_invalid", "The approved operation is not pending")
+        result = _execute_approved_operation(db, run, approval, target_step)
     except AppError as exc:
         approval.status = ApprovalStatus.failed
         approval.execution_error = exc.message[:500]
@@ -1040,6 +1092,7 @@ def resume_approval(
         raise
     approval.status = ApprovalStatus.executed
     approval.executed_at = datetime.now(UTC)
+    approval.execution_result = result
     step = _approval_step(db, run.id, approval.id)
     if step is not None:
         step.state = StudioStepStatus.succeeded
@@ -1050,18 +1103,10 @@ def resume_approval(
             "operation": approval.payload.get("operation"),
             **result,
         }
-    target_id = str(approval.payload.get("node_id", ""))
-    target_step = db.scalar(
-        select(AutomationStudioStep).where(
-            AutomationStudioStep.run_id == run.id,
-            AutomationStudioStep.node_id == target_id,
-        )
-    )
-    if target_step is not None and target_step.state == StudioStepStatus.pending:
-        target_step.state = StudioStepStatus.succeeded
-        target_step.output = result
-        target_step.started_at = target_step.started_at or datetime.now(UTC)
-        target_step.finished_at = datetime.now(UTC)
+    target_step.state = StudioStepStatus.succeeded
+    target_step.output = result
+    target_step.started_at = target_step.started_at or datetime.now(UTC)
+    target_step.finished_at = datetime.now(UTC)
     run.approval_id = None
     run.state = StudioRunStatus.running
     db.commit()
@@ -1069,14 +1114,20 @@ def resume_approval(
 
 
 def _execute_approved_operation(
-    db: Session, run: AutomationStudioRun, approval: Approval
+    db: Session, run: AutomationStudioRun, approval: Approval, target: AutomationStudioStep
 ) -> dict[str, Any]:
     args = approval.payload.get("arguments")
     operation = approval.payload.get("operation")
-    if not isinstance(args, dict) or operation not in {"update_lead", "assign_owner"}:
+    if (
+        not isinstance(args, dict)
+        or operation != target.node_type
+        or operation not in {"create_task", "update_lead", "assign_owner"}
+    ):
         raise AppError(
             422, "approval_binding_invalid", "The approval is not bound to a supported operation"
         )
+    if operation == "create_task":
+        return _create_studio_task(db, run, target, args)
     lead_id = uuid.UUID(str(args["lead_id"]))
     lead = crm.get_lead(db, run.organization_id, lead_id, lock=True)
     if operation == "assign_owner":
@@ -1115,7 +1166,17 @@ def _approval_step(
 def cancel_run(
     db: Session, organization_id: uuid.UUID, run_id: uuid.UUID, actor_user_id: uuid.UUID
 ) -> AutomationStudioRun:
-    run = _owned_run(db, organization_id, run_id)
+    snapshot = _owned_run(db, organization_id, run_id)
+    approval = None
+    if snapshot.approval_id is not None:
+        # Decisions take the approval lock before the run lock.
+        approval = db.scalar(
+            select(Approval)
+            .where(Approval.organization_id == organization_id, Approval.id == snapshot.approval_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    run = _owned_run(db, organization_id, run_id, lock=True)
     if run.state in {
         StudioRunStatus.succeeded,
         StudioRunStatus.failed,
@@ -1131,6 +1192,13 @@ def cancel_run(
         StudioRunStatus.retry_scheduled,
         StudioRunStatus.awaiting_approval,
     }:
+        if (
+            approval is not None
+            and approval.id == run.approval_id
+            and approval.status in {ApprovalStatus.pending, ApprovalStatus.approved}
+        ):
+            approval.status = ApprovalStatus.expired
+            approval.execution_error = "The automation run was cancelled."
         _cancel_run(db, run)
     else:
         db.commit()
@@ -1271,13 +1339,16 @@ def step_rows(
     )
 
 
-def _owned_run(db: Session, organization_id: uuid.UUID, run_id: uuid.UUID) -> AutomationStudioRun:
-    run = db.scalar(
-        select(AutomationStudioRun).where(
-            AutomationStudioRun.id == run_id,
-            AutomationStudioRun.organization_id == organization_id,
-        )
+def _owned_run(
+    db: Session, organization_id: uuid.UUID, run_id: uuid.UUID, *, lock: bool = False
+) -> AutomationStudioRun:
+    query = select(AutomationStudioRun).where(
+        AutomationStudioRun.id == run_id,
+        AutomationStudioRun.organization_id == organization_id,
     )
+    if lock:
+        query = query.with_for_update().execution_options(populate_existing=True)
+    run = db.scalar(query)
     if run is None:
         raise AppError(404, "not_found", "Automation run not found")
     return run
@@ -1497,29 +1568,6 @@ def _inquiry_context(db: Session, run: AutomationStudioRun) -> dict[str, Any]:
         "subject": inquiry.subject,
         "body": inquiry.body,
         "lead_id": str(inquiry.lead_id) if inquiry.lead_id else None,
-    }
-
-
-def _execute_lead_operation(
-    db: Session, run: AutomationStudioRun, node: GraphNode, outputs: dict[str, dict[str, Any]]
-) -> dict[str, Any]:
-    lead = _resolve_lead(db, run)
-    if node.type == "assign_owner":
-        owner_id = _resolve_record_id(db, run, node.config.get("owner_id"), outputs, required=True)
-        _ensure_member(db, run.organization_id, owner_id)
-        crm.update_lead(db, run.organization_id, lead.id, {"owner_user_id": owner_id}, commit=False)
-        return {"lead_id": str(lead.id), "owner_user_id": str(owner_id)}
-    field = str(node.config.get("field"))
-    value = _resolve_value(db, run, node.config.get("value"), outputs)
-    if field == "status":
-        value = LeadStatus(str(value))
-    elif field == "owner_user_id":
-        value = uuid.UUID(str(value))
-        _ensure_member(db, run.organization_id, value)
-    crm.update_lead(db, run.organization_id, lead.id, {field: value}, commit=False)
-    return {
-        "lead_id": str(lead.id),
-        field: str(value.value if isinstance(value, LeadStatus) else value),
     }
 
 

@@ -1,5 +1,7 @@
 """Qualification through the normal Assistant message endpoint."""
 
+from datetime import UTC, datetime
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
@@ -167,6 +169,27 @@ def test_business_research_cites_workspace_evidence(business, client: TestClient
     message = ask("/business research According to the Maple rate card, what is the storage rate?")
     assert "26 pounds" in message["content"]
     assert any(source["kind"] == "document" for source in message["sources"])
+
+
+@pytest.mark.parametrize("pipeline", ["empty", "archived", "zero"])
+def test_analytics_distinguishes_empty_and_zero_pipelines(business, db: Session, pipeline):
+    ask, _, _, _ = business
+    opportunities = list(db.query(Opportunity).all())
+    for opportunity in opportunities:
+        if pipeline == "empty":
+            db.delete(opportunity)
+        elif pipeline == "archived":
+            opportunity.archived_at = datetime.now(UTC)
+        else:
+            opportunity.value = 0
+    db.commit()
+
+    answer = ask("/business analytics")["content"]
+    if pipeline == "zero":
+        assert "No eligible" not in answer and "GBP 0.00" in answer and "EUR 0.00" in answer
+    else:
+        assert "No eligible pipeline opportunities were found." in answer
+        assert "0.00" not in answer
 
 
 def test_business_missing_data_and_cross_tenant_ids(business):

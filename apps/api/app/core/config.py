@@ -50,6 +50,7 @@ class Settings(BaseSettings):
     )
 
     environment: Literal["development", "test", "production"] = "development"
+    qualification_api: bool = False
     public_demo: bool = False
     # Empty defaults keep the type checker aligned with BaseSettings while the
     # validators still fail closed when required environment values are absent.
