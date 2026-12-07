@@ -1,11 +1,12 @@
 import uuid
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import select
 
 from app.core.errors import AppError
 from app.domains.approvals import service as approval_service
-from app.domains.approvals.models import ActionType, ApprovalStatus
+from app.domains.approvals.models import ActionType, Approval, ApprovalStatus
 from app.domains.automation.models import (
     AutomationStudioRun,
     AutomationStudioStep,
@@ -741,6 +742,74 @@ def test_onboarding_approval_cannot_be_skipped_or_replayed(db, decision) -> None
     assert duplicate.value.code == "already_decided"
     db.rollback()
     assert len(list(db.scalars(select(WorkflowTask)))) == (1 if decision == "approve" else 0)
+
+
+def _pending_onboarding(db, slug: str):
+    org = make_organization(db, "Onboarding integrity workspace", slug)
+    actor = make_user(db, f"admin@{slug}.example")
+    make_membership(db, actor, org, MembershipRole.admin)
+    workflow = _active_workflow(db, org, actor, instantiate_template("client-onboarding-checklist"))
+    run = create_run(
+        db,
+        org.id,
+        workflow.id,
+        actor_user_id=actor.id,
+        trigger_type="manual_trigger",
+        trigger_input={},
+        idempotency_key=f"{slug}-run",
+        authorization_principal="manual_user",
+        execute=True,
+    )
+    assert run.state == StudioRunStatus.awaiting_approval and run.approval_id is not None
+    return org, actor, run
+
+
+def test_onboarding_task_payload_changed_after_request_is_not_executed(db) -> None:
+    org, actor, run = _pending_onboarding(db, "onboarding-integrity")
+    approval = db.get(Approval, run.approval_id)
+    approval.payload = {**approval.payload, "title": "Substituted task"}
+    db.commit()
+
+    with pytest.raises(AppError) as refused:
+        approval_service.decide(db, org.id, run.approval_id, actor.id, approved=True, note=None)
+    assert refused.value.code == "approval_invalid"
+    db.rollback()
+    db.refresh(run)
+    assert run.state == StudioRunStatus.failed
+    assert db.scalar(select(WorkflowTask)) is None
+
+
+def test_expired_onboarding_approval_ends_the_run_without_a_task(db) -> None:
+    org, actor, run = _pending_onboarding(db, "onboarding-expired")
+    approval = db.get(Approval, run.approval_id)
+    approval.expires_at = datetime.now(UTC) - timedelta(minutes=1)
+    db.commit()
+
+    with pytest.raises(AppError) as expired:
+        approval_service.decide(db, org.id, run.approval_id, actor.id, approved=True, note=None)
+    assert expired.value.code == "approval_expired"
+    db.rollback()
+    db.refresh(run)
+    assert run.state == StudioRunStatus.failed and run.error_code == "approval_expired"
+    assert db.scalar(select(WorkflowTask)) is None
+
+
+def test_onboarding_approval_cannot_be_decided_from_another_workspace(db) -> None:
+    org, actor, run = _pending_onboarding(db, "onboarding-tenant")
+    other = make_organization(db, "Other onboarding workspace", "onboarding-other")
+    make_membership(db, actor, other, MembershipRole.admin)
+
+    with pytest.raises(AppError) as hidden:
+        approval_service.decide(db, other.id, run.approval_id, actor.id, approved=True, note=None)
+    assert hidden.value.status_code == 404
+    db.rollback()
+    with pytest.raises(AppError):
+        approval_service.execute_approved(db, other.id, run.approval_id)
+    db.rollback()
+    db.refresh(run)
+    assert run.state == StudioRunStatus.awaiting_approval
+    assert db.get(Approval, run.approval_id).status == ApprovalStatus.pending
+    assert db.scalar(select(WorkflowTask)) is None
 
 
 def test_approval_node_cannot_authorize_an_unbound_target() -> None:

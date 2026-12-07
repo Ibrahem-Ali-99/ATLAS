@@ -1029,6 +1029,28 @@ def lock_approval_run(db: Session, approval: Approval) -> AutomationStudioRun:
     return run
 
 
+def close_run_for_unusable_approval(
+    db: Session, approval: Approval, code: str, message: str
+) -> None:
+    """End a run whose current approval can no longer authorize its operation.
+
+    The caller commits. The bound operation stays unexecuted, and the run leaves
+    ``awaiting_approval`` so it does not wait on a decision that cannot be made.
+    """
+    run = lock_approval_run(db, approval)
+    if run.state != StudioRunStatus.awaiting_approval or run.approval_id != approval.id:
+        return
+    now = datetime.now(UTC)
+    run.state = StudioRunStatus.failed
+    run.error_code = code
+    run.error_message = message[:500]
+    run.finished_at = now
+    step = _approval_step(db, run.id, approval.id)
+    if step is not None:
+        step.state = StudioStepStatus.failed
+        step.finished_at = now
+
+
 def resume_approval(
     db: Session, organization_id: uuid.UUID, approval_id: uuid.UUID
 ) -> AutomationStudioRun:

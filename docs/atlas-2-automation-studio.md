@@ -88,6 +88,11 @@ approval bypasses, unavailable nodes, and unsafe credential-shaped input.
 Consequential CRM mutations are approval-bound to the exact operation payload;
 approval resume verifies the stored payload hash before applying it. Rejection,
 cancellation, retry, and duplicate delivery are explicit persisted states.
+An internal task does not require approval by itself. When a graph places a
+human approval node directly before `create_task`, as the client onboarding
+checklist does, the task arguments are bound to that approval and recorded with
+the `create_task` action. An approval whose payload changed or that expired
+ends its run as `failed` without executing the bound operation.
 
 Supported Stage 2.2 nodes are bounded triggers, conditions/branches, task
 creation, lead updates/assignment behind approval, deterministic inquiry

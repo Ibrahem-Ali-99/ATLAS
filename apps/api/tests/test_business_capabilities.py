@@ -187,9 +187,72 @@ def test_analytics_distinguishes_empty_and_zero_pipelines(business, db: Session,
     answer = ask("/business analytics")["content"]
     if pipeline == "zero":
         assert "No eligible" not in answer and "GBP 0.00" in answer and "EUR 0.00" in answer
+        assert "recorded at zero" in answer
     else:
         assert "No eligible pipeline opportunities were found." in answer
         assert "0.00" not in answer
+    if pipeline == "empty":
+        assert "no stored opportunities" in answer
+    if pipeline == "archived":
+        assert "2 stored opportunities are archived" in answer
+
+
+def test_analytics_reports_opportunities_without_values(business, db: Session):
+    ask, _, _, _ = business
+    for opportunity in db.query(Opportunity).all():
+        opportunity.value = None
+    db.commit()
+
+    answer = ask("/business analytics")["content"]
+    assert "2 eligible opportunities have no recorded value" in answer
+    assert "No eligible" not in answer and "0.00" not in answer
+    assert "proposal: 1 opportunities" in answer and "new: 1 opportunities" in answer
+
+
+def test_analytics_separates_valued_unvalued_and_archived_rows(business, db: Session):
+    ask, _, _, _ = business
+    anchor = db.query(Opportunity).filter(Opportunity.title == "Maple expansion").one()
+    organization_id, owner_id = anchor.organization_id, anchor.owner_user_id
+    db.add_all(
+        [
+            Opportunity(
+                organization_id=organization_id,
+                owner_user_id=owner_id,
+                title="Unpriced survey",
+                stage="new",
+                currency="EUR",
+            ),
+            Opportunity(
+                organization_id=organization_id,
+                owner_user_id=owner_id,
+                title="Closed archive",
+                value=999,
+                currency="USD",
+                stage="won",
+                archived_at=datetime.now(UTC),
+            ),
+        ]
+    )
+    db.commit()
+
+    answer = ask("/business analytics")["content"]
+    assert "GBP 120000.00" in answer and "EUR 40000.00" in answer
+    assert "USD" not in answer and "999" not in answer
+    assert "no value is recorded: 1 eligible opportunity" in answer
+    assert "Excluded from pipeline totals: 1 archived opportunity" in answer
+
+
+def test_analytics_retrieval_failure_reports_no_totals(business, monkeypatch):
+    ask, _, _, _ = business
+
+    def unavailable(*_args, **_kwargs):
+        raise RuntimeError("database unavailable")
+
+    monkeypatch.setattr("app.domains.assistant.tools.intelligence_analytics", unavailable)
+    message = ask("/business analytics")
+    assert "No eligible" not in message["content"]
+    assert "120000" not in message["content"] and "0.00" not in message["content"]
+    assert any(step.get("status") == "failed" for step in message["steps"]), message
 
 
 def test_business_missing_data_and_cross_tenant_ids(business):

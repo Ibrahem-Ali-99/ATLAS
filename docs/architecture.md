@@ -239,6 +239,13 @@ Suspended workspaces reject mutating member requests except leave and billing
 cancel/resume. Background workers and Intelligence Center detection skip
 suspended organizations. Permanent customer-data deletion is not implemented.
 
+Periodic Intelligence detection is scheduled from persisted runs. Each worker
+checks every 30 seconds, and a workspace runs only when its last periodic run
+is at least five minutes old, under the workspace's detection lock. Additional
+API processes sharing a database therefore add no periodic runs. A secondary
+loopback API for verification starts through `app.scripts.qualification_api`,
+which skips startup recovery and background workers entirely.
+
 Platform operators are a separate persisted identity (`platform_operators`).
 They are provisioned by an existing-account grant or by listing emails in
 `ATLAS_PLATFORM_OPERATOR_EMAILS`. Organization administrators never inherit

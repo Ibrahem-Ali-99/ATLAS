@@ -6,7 +6,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.domains.analytics.service import snapshot
@@ -244,18 +244,92 @@ def analytics(
         "inputs": "stored CRM and automation records",
         "days": days,
     }
+    stored = int(
+        db.scalar(
+            select(func.count(Opportunity.id)).where(Opportunity.organization_id == organization_id)
+        )
+        or 0
+    )
+    coverage = _pipeline_coverage(stored, opp_rows)
+    data["pipeline_coverage"] = coverage
     record = {
         "record_type": "calculation",
         "record_id": str(organization_id),
         "title": "Business analytics",
         "excerpt": f"{len(opportunities)} opportunities; {days}-day window",
     }
-    summary = f"Business analytics for the last {days} days."
-    if opportunities:
-        summary += " Pipeline totals are separated by stage and currency."
-    else:
-        summary += " No eligible pipeline opportunities were found."
+    summary = f"Business analytics for the last {days} days. {_pipeline_sentence(coverage)}"
     return {"analytics": data, "summary": summary}, [record]
+
+
+def _pipeline_coverage(stored: int, eligible_rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """Describe which stored opportunities the pipeline totals could use."""
+    eligible = len(eligible_rows)
+    without_value = sum(1 for row in eligible_rows if row["value"] is None)
+    zero_value = sum(1 for row in eligible_rows if row["value"] is not None and row["value"] == 0)
+    if stored == 0:
+        state = "empty"
+    elif eligible == 0:
+        state = "no_eligible"
+    elif without_value == eligible:
+        state = "no_values"
+    elif zero_value == eligible - without_value:
+        state = "zero_value"
+    else:
+        state = "valued"
+    return {
+        "state": state,
+        "stored": stored,
+        "eligible": eligible,
+        "excluded_archived": stored - eligible,
+        "without_value": without_value,
+        "zero_value": zero_value,
+    }
+
+
+def _pipeline_sentence(coverage: dict[str, Any]) -> str:
+    state = coverage["state"]
+    if state == "empty":
+        return (
+            "No eligible pipeline opportunities were found. This workspace has no stored "
+            "opportunities, so there are no pipeline totals to report."
+        )
+    if state == "no_eligible":
+        return (
+            "No eligible pipeline opportunities were found. "
+            f"{_count(coverage['stored'], 'stored opportunity')} "
+            f"{'is' if coverage['stored'] == 1 else 'are'} archived and excluded from "
+            "pipeline totals."
+        )
+    eligible = _count(coverage["eligible"], "eligible opportunity")
+    if state == "no_values":
+        return (
+            f"{eligible} {'has' if coverage['eligible'] == 1 else 'have'} no recorded value, "
+            "so stage counts are shown without pipeline amounts."
+        )
+    parts = ["Pipeline totals are separated by stage and currency."]
+    if state == "zero_value":
+        parts.append(
+            "Every valued eligible opportunity is recorded at zero, so the amounts are zero."
+        )
+    if coverage["without_value"]:
+        parts.append(
+            "Counted by stage but excluded from the amounts because no value is recorded: "
+            f"{_count(coverage['without_value'], 'eligible opportunity')}."
+        )
+    if coverage["excluded_archived"]:
+        parts.append(
+            "Excluded from pipeline totals: "
+            f"{_count(coverage['excluded_archived'], 'archived opportunity')}."
+        )
+    return " ".join(parts)
+
+
+def _count(value: int, noun: str) -> str:
+    if value == 1:
+        return f"1 {noun}"
+    plural = noun[:-1] + "ies" if noun.endswith("y") else noun + "s"
+    return f"{value} {plural}"
 
 
 def workflow_investigation(

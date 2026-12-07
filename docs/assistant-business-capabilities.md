@@ -11,7 +11,7 @@ Type `/business` in Assistant to see the available commands. These commands sele
 | `/business compare <title or ID> \| <title or ID>` | Two distinct stored opportunities | Returns each stage and amount in its stored currency. It does not convert amounts across currencies. |
 | `/business research <question>` | A question about workspace documents | Uses scoped retrieval, verifies the answer and cites supporting sources. Separate independent questions with a semicolon. Missing or conflicting evidence can produce a partial answer or abstention. |
 | `/business failures [workflow name]` | Optional stored workflow type/name filter | Investigates recent stored failures and distinguishes a recorded cause from an unknown cause. |
-| `/business analytics` | None | Returns the default 30-day analytics and deterministic pipeline totals grouped by currency and stage. |
+| `/business analytics` | None | Returns the default 30-day analytics and deterministic pipeline totals grouped by currency and stage. It states when the workspace has no opportunities, when every stored opportunity is archived, when eligible opportunities are valued at zero, and when some have no recorded value. A failed lookup reports no totals. |
 | `/business follow-ups` | Eligible opportunities linked to stored leads | Prepares bounded follow-up task drafts using the existing opportunity criteria. It does not create tasks. |
 | `/business appointment <lead title or ID>` | A stored lead with an inquiry | Prepares an appointment draft. A time and approval are required before booking. |
 | `/business response <lead title or ID>` | A stored lead with an inquiry and a usable contact/channel | Prepares a customer response draft. Missing recipients or channels prevent drafting. |

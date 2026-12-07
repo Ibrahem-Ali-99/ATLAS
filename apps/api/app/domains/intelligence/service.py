@@ -11,9 +11,10 @@ import enum
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any, cast
 
+import structlog
 from sqlalchemy import case, func, select, text
 from sqlalchemy.orm import Session
 
@@ -37,6 +38,8 @@ from app.domains.intelligence.models import (
     InsightState,
 )
 from app.domains.provenance.origin import Origin
+
+logger = structlog.get_logger(__name__)
 
 DEFAULT_SETTINGS: dict[str, Any] = {
     "follow_up_inactivity_days": 1,
@@ -1312,7 +1315,31 @@ def prepare_proposal(
     }
 
 
-def run_all_organizations(db: Session) -> int:
+PERIODIC_DETECTION_INTERVAL = timedelta(minutes=5)
+
+
+def _periodic_run_is_due(db: Session, organization_id: uuid.UUID, interval: timedelta) -> bool:
+    """Claim the periodic slot for a workspace under its detection lock.
+
+    Every API process that starts background workers runs this loop on its own clock.
+    The cadence is decided from persisted runs, so an additional process sharing the
+    database cannot add periodic refreshes for any workspace.
+    """
+    lock_name = f"atlas:intelligence:{organization_id}"
+    db.execute(text("SELECT pg_advisory_xact_lock(hashtext(:lock_name))"), {"lock_name": lock_name})
+    latest = db.scalar(
+        select(func.max(InsightDetectionRun.started_at)).where(
+            InsightDetectionRun.organization_id == organization_id,
+            InsightDetectionRun.trigger == "periodic",
+        )
+    )
+    if latest is None:
+        return True
+    now = db.scalar(select(func.now()))
+    return now is None or latest <= now - interval
+
+
+def run_all_organizations(db: Session, *, interval: timedelta = PERIODIC_DETECTION_INTERVAL) -> int:
     from app.domains.identity.lifecycle import workspace_is_active
     from app.domains.identity.models import Organization
 
@@ -1320,6 +1347,16 @@ def run_all_organizations(db: Session) -> int:
     for organization_id in db.scalars(select(Organization.id)).all():
         if not workspace_is_active(db, organization_id):
             continue
-        run_detection(db, organization_id, trigger="periodic")
+        if not _periodic_run_is_due(db, organization_id, interval):
+            # End the read-only check so its transaction-scoped lock is released.
+            db.commit()
+            continue
+        try:
+            run_detection(db, organization_id, trigger="periodic")
+        except Exception:
+            # One workspace's failure must not stop detection for the others.
+            db.rollback()
+            logger.exception("periodic_detection_failed", organization_id=str(organization_id))
+            continue
         count += 1
     return count
