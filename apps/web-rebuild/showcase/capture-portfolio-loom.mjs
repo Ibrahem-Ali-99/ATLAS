@@ -12,19 +12,22 @@ const repoRoot = path.resolve(appDir, "../..");
 const pagesRoot = path.join(appDir, ".showcase", "pages-root");
 const outDir = path.join(repoRoot, "docs", "evidence", "portfolio-loom");
 const port = process.env.ATLAS_SHOWCASE_LOOM_PORT ?? "4181";
-const base = `http://127.0.0.1:${port}/ATLAS/`;
+const remoteBase = process.env.ATLAS_SHOWCASE_REMOTE_BASE?.replace(/\/+$/, "");
+const base = remoteBase ? `${remoteBase}/` : `http://127.0.0.1:${port}/ATLAS/`;
 
-if (!fs.existsSync(pagesRoot)) {
-  console.error("Missing pages-root. Run npm run build:showcase first.");
-  process.exit(1);
+let server = null;
+if (!remoteBase) {
+  if (!fs.existsSync(pagesRoot)) {
+    console.error("Missing pages-root. Run npm run build:showcase first.");
+    process.exit(1);
+  }
+  server = spawn(`npx --yes serve "${pagesRoot.replace(/\\/g, "/")}" -l ${port}`, {
+    shell: true,
+    stdio: "ignore",
+    detached: true,
+  });
+  server.unref();
 }
-
-const server = spawn(`npx --yes serve "${pagesRoot.replace(/\\/g, "/")}" -l ${port}`, {
-  shell: true,
-  stdio: "ignore",
-  detached: true,
-});
-server.unref();
 
 const captures = [
   ["01-overview.png", "overview"],
@@ -129,7 +132,7 @@ try {
   );
   console.log(`portfolio loom screenshots: ${outDir}`);
 } finally {
-  if (server.pid) {
+  if (server?.pid) {
     try {
       process.kill(-server.pid);
     } catch {

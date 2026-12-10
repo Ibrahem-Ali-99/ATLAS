@@ -1,14 +1,18 @@
-# Publishes the static engineering showcase to GitHub Pages (manual only).
+# Validates and publishes the static engineering showcase to GitHub Pages.
+# - push to main: validate, build, scan, upload artifact, deploy to production
+# - workflow_dispatch on any ref: validate, build, scan, upload artifact only (no deploy off main)
 name: showcase-pages
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: showcase-pages
+  group: showcase-pages-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -56,6 +60,7 @@ jobs:
 
   deploy:
     needs: validate-and-build
+    if: github.ref == 'refs/heads/main' # production Pages: main push or manual dispatch on main
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
