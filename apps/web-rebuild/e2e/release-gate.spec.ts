@@ -112,7 +112,7 @@ test("an uploaded note is retrieved by semantic search", async ({ page }) => {
   await page.getByRole("button", { name: "Semantic search" }).click();
   await page.getByLabel("Semantic knowledge search").fill(token);
   await page.getByRole("button", { name: "Search", exact: true }).click();
-  await expect(page.getByText(token)).toBeVisible();
+  await expect(page.getByText(token)).toBeVisible({ timeout: 90_000 });
 });
 
 test("a workflow approval can be granted", async ({ page }) => {

@@ -54,6 +54,7 @@ test("product website, industry walkthroughs, and case study stay coherent", asy
   await page.getByRole("button", { name: /Inquiry review/ }).click();
   await expect(page.getByText(/Configure Inquiry review/)).toBeVisible();
   await page.getByRole("button", { name: "Create workflow" }).click();
+  await page.getByRole("button", { name: "Nodes" }).click();
   await expect(page.getByRole("heading", { name: "Node registry" })).toBeVisible();
   await expect(page.getByText("Create task", { exact: true }).first()).toBeVisible();
   await captureApprovedEvidence(page, "docs/evidence/stage-5/automation-studio-editor.png");
