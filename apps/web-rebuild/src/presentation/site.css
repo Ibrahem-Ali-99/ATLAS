@@ -60,6 +60,13 @@
   line-height: 1.5;
 }
 
+.showcase-banner-detail ul {
+  margin: 0;
+  padding-left: 1.1rem;
+  display: grid;
+  gap: 6px;
+}
+
 .showcase-scenarios {
   margin: 48px 0;
   padding: 28px;

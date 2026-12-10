@@ -37,7 +37,7 @@ export async function showcaseApiFetch<T>(path: string, init: RequestInit = {}):
   if (!entry) {
     const key = requestKey(method, path);
     recordShowcaseMiss(key);
-    throw new ApiError(404, "showcase_miss", `No showcase fixture for ${key}.`);
+    throw new ApiError(404, "showcase_miss", "That request is not part of this demonstration.");
   }
   if (entry.status >= 400) {
     const envelope = entry.body as { error?: { code?: string; message?: string } };
@@ -79,7 +79,7 @@ export async function showcaseApiStream<T>(
         content: unsupported.response,
         sources: [],
         proposals: [],
-        steps: [{ label: "Showcase", status: "completed", detail: "Recorded refusal path" }],
+        steps: [{ label: "Assistant", status: "completed", detail: "Demonstration response" }],
       },
     } as T;
     return simulated;
@@ -90,7 +90,7 @@ export async function showcaseApiStream<T>(
     onToken(text.slice(0, Math.min(40, text.length)));
     return replay;
   }
-  state.note(`Unsupported showcase prompt for ${path.split("?")[0]}.`);
+  state.note(`Question outside the guided demo examples.`);
   recordShowcaseMiss(key);
   onPhase?.("checking");
   const examples = catalog
@@ -105,9 +105,9 @@ export async function showcaseApiStream<T>(
       id: "showcase-unsupported",
       role: "assistant",
       content:
-        `This GitHub Pages showcase only replays recorded Summit Lane scenarios. ` +
-        `Try one of the example questions on this page${examples ? `: ${examples}.` : "."} ` +
-        `Clone the repository to run live assistant inference.`,
+        `This demo workspace includes a guided set of assistant examples. ` +
+        `Try one of the suggestions on this page${examples ? `: ${examples}.` : "."} ` +
+        `Self-host ATLAS or run it locally for free-form assistant questions.`,
       sources: [],
       proposals: [],
       steps: [],

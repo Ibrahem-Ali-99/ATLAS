@@ -30,7 +30,7 @@ export default function CaseStudyPage() {
     <SiteFrame>
       <article className="site-prose site-case-study">
         <p className="site-kicker">Engineering evidence</p>
-        <h1>Summit Lane Logistics — governed operations on synthetic business records.</h1>
+        <h1>Summit Lane Logistics — governed operations on a fictional demo tenant.</h1>
         <p>
           Summit Lane is the fictional warehouse and logistics tenant in the public showcase. The business problem is familiar: inquiries arrive in multiple channels, facts live in documents and CRM rows, and consequential actions must wait for a person. ATLAS keeps one organization&apos;s data away from another, retrieves with citations, and stops before email, booking, or CRM writes without approval.
         </p>
@@ -44,8 +44,8 @@ export default function CaseStudyPage() {
         <ul>
           <li>Identity with Argon2, HttpOnly sessions, CSRF, roles, and tenant-scoped API routes.</li>
           <li>CRM, inbox, knowledge ingestion, assistant with citations or stored refusal, inquiry agent runs, visual workflows, campaigns, billing, and industry packs.</li>
-          <li>Public portfolio client in apps/web-rebuild served as static export; screenshots are viewport captures of that client reading fixture-backed rows—not a separate mock UI.</li>
-          <li>Curated assistant replays in the showcase align citation text to fixture passages where the original recording was incomplete; they are labeled in the conversation UI.</li>
+          <li>Public portfolio client in apps/web-rebuild; screenshots are viewport captures of the same UI reading demonstration data—not a separate mock front end.</li>
+          <li>Hosted assistant examples use pre-recorded responses; demonstration answers that were aligned to citations are labeled in the conversation UI.</li>
         </ul>
 
         <h2>Architecture</h2>
@@ -108,7 +108,7 @@ export default function CaseStudyPage() {
 
         <h2>Human approvals</h2>
         <p>
-          Administrators approve or reject proposed actions. Execute applies the stored payload or does nothing if it changed. Visitor showcase organizations cannot approve external actions. Simulated approve/reject in the static showcase updates pending counts and recent rows without persisting CRM writes on GitHub Pages.
+          Administrators approve or reject proposed actions. Execute applies the stored payload or does nothing if it changed. On the hosted demo workspace, approve and reject update the in-browser session without persisting CRM writes to a live backend.
         </p>
 
         <h2>Tenant isolation</h2>

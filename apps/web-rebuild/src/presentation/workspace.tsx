@@ -65,7 +65,14 @@ import { PlatformWorkspace } from "@/presentation/platform";
 import { SettingsWorkspace } from "@/presentation/settings";
 import { SelfServiceOnboarding } from "@/presentation/self-service-onboarding";
 import { WorkflowsWorkspace } from "@/presentation/workflows";
-import { applyTheme, readStoredPreference, resolveTheme, type ResolvedTheme, type ThemePreference } from "@/lib/theme";
+import {
+  applyTheme,
+  DEFAULT_THEME_PREFERENCE,
+  readStoredPreference,
+  resolveTheme,
+  type ResolvedTheme,
+  type ThemePreference,
+} from "@/lib/theme";
 import { showcaseEnabled } from "@/showcase/config.ts";
 import { loadShowcaseSnapshot } from "@/showcase/loader.ts";
 import { resetShowcaseState } from "@/showcase/state.ts";
@@ -127,15 +134,15 @@ function defaultMembership(
 export function Workspace() {
   const [session, setSession] = useState<Session | null>(null);
   const [ready, setReady] = useState(false);
-  const [themePreference, setThemePreference] = useState<ThemePreference>("system");
-  const [resolvedTheme, setResolvedTheme] = useState<ResolvedTheme>("light");
+  const [themePreference, setThemePreference] = useState<ThemePreference>(() =>
+    typeof window === "undefined" ? DEFAULT_THEME_PREFERENCE : readStoredPreference(),
+  );
+  const [resolvedTheme, setResolvedTheme] = useState<ResolvedTheme>(() =>
+    typeof window === "undefined" ? "light" : resolveTheme(readStoredPreference()),
+  );
   const [organizationId, setOrganizationId] = useState<string | null>(null);
 
   useEffect(() => {
-    const preference = readStoredPreference();
-    setThemePreference(preference);
-    setResolvedTheme(resolveTheme(preference));
-    applyTheme(preference);
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     const onSystemThemeChange = () => {
       if (readStoredPreference() === "system") {
@@ -692,7 +699,7 @@ function Overview({
         {showcaseEnabled() ? (
           <section className="showcase-command-rail" aria-label="Explore the showcase">
             {[
-              ["Assistant", "Recorded answers with citations and tool traces"],
+              ["Assistant", "Grounded answers with citations and tool traces"],
               ["Agent Runs", "Objective, stages, and approval checkpoints"],
               ["Workflows", "Automation Studio — successful run and rejection"],
               ["Approvals", "Human control over consequential actions"],

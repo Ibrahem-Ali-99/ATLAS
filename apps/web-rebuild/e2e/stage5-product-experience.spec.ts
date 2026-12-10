@@ -18,7 +18,7 @@ test("product website, industry walkthroughs, and case study stay coherent", asy
   const demoStarted = Date.now();
   await page.goto("/demo");
   const demoMs = Date.now() - demoStarted;
-  await expect(page.getByRole("heading", { name: /Interactive showcase and documented industry journeys/ })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: /Explore ATLAS on Summit Lane/ })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Real Estate" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Digital Agency" })).toBeVisible();
   await expect(page.getByText(/viewing-coordination task is not a confirmed calendar booking/i)).toBeVisible();

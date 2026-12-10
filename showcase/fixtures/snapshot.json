@@ -12928,14 +12928,14 @@
           "kind": "unsupported",
           "module": "assistant",
           "prompt": "What is our Glacier-class satellite uplink policy?",
-          "response": "That topic is not part of the recorded Summit Lane showcase. Use the listed example questions or open Knowledge to browse stored documents.",
+          "response": "That topic is not covered in the Summit Lane demo library. Try a suggested example question or browse Knowledge for stored documents.",
           "title": "Unavailable topic (refusal)"
         },
         {
           "id": "agent-checkpoint",
           "kind": "navigation",
           "module": "agent-runs",
-          "prompt": "Open Agent Runs to inspect the recorded inquiry workflow.",
+          "prompt": "Open Agent Runs to review an inquiry with an approval checkpoint.",
           "title": "Agent execution timeline"
         },
         {

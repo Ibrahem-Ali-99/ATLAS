@@ -93,11 +93,14 @@ test.describe("visual layout guards", () => {
   test("theme preference persists across reload", async ({ page }) => {
     await signIn(page);
     const themeButton = page.getByRole("button", { name: /Theme:/i });
+    // Default preference is dark; cycle to an explicit light theme (dark → system → light).
     await themeButton.click();
-    await page.waitForTimeout(200);
+    await themeButton.click();
+    await expect(themeButton).toHaveAttribute("aria-label", /Theme: light/i);
     const before = await page.evaluate(
       () => document.documentElement.dataset.theme || document.documentElement.getAttribute("data-theme") || "",
     );
+    expect(before).toBe("light");
     await page.reload();
     await expect(page.getByRole("heading", { level: 1, name: /Good morning|Settings|Companies/ })).toBeVisible();
     const after = await page.evaluate(

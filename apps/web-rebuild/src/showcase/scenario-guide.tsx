@@ -41,27 +41,26 @@ export function ShowcaseScenarioGuide({
   if (!catalog.length) return null;
   return (
     <section className="showcase-scenarios" aria-labelledby="showcase-scenarios-title">
-      <p className="site-kicker">Recorded scenarios</p>
-      <h2 id="showcase-scenarios-title">Start with a guided capability tour</h2>
+      <p className="site-kicker">Guided tour</p>
+      <h2 id="showcase-scenarios-title">Start with a capability walkthrough</h2>
       <p className="site-copy">
-        These examples replay deterministic Summit Lane responses from the fixture. They are not
-        generated on GitHub Pages. Open the workspace to explore assistant, agent, studio, and CRM
-        views.
+        These prompts open the strongest Summit Lane views—assistant answers with citations, agent execution,
+        automation studio, and CRM intelligence. Use <strong>About this demo</strong> in the banner for hosted-site
+        limitations.
       </p>
       <ul className="showcase-scenario-list">
         {catalog.map((item) => (
           <li key={item.id}>
             <strong>{item.title}</strong>
             <span>{item.prompt}</span>
-            <small>{item.kind === "navigation" ? `Workspace · ${item.module}` : `Assistant · ${item.kind}`}</small>
+            <small>{item.kind === "navigation" ? `Workspace · ${item.module}` : `Assistant · example`}</small>
           </li>
         ))}
       </ul>
       {tools.length ? (
         <p className="site-copy">
-          <strong>{tools.length}</strong> typed assistant business tools are registered in{" "}
-          <code>app/domains/assistant/tools.py</code>. The recorded threads above exercise entity
-          lookup, knowledge retrieval, comparisons, and proposal paths.
+          The assistant exposes <strong>{tools.length}</strong> typed business tools—entity lookup, knowledge
+          retrieval, comparisons, follow-ups, and governed proposals.
         </p>
       ) : null}
       {onLaunchWorkspace ? (
