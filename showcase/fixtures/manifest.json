@@ -12,7 +12,7 @@
   "organization_name": "Summit Lane Group",
   "fixture_sha256": {
     "snapshot.json": "b0783c46920316a5432c8517543d46372b3fc898b70b8c7083318fb65277e227",
-    "api-inventory.json": "ee2481d494afb4d3d0665dbbc2af58a8289e499126e748bc53ce09cb075c6caa"
+    "api-inventory.json": "d2e0b4ed6e82cd07173b3ae62378c2fa68da8c902ebaf16955670b9589517f43"
   },
   "recording_database": "atlas_e2e_499e83dbbb7f45ceb1e2d1a1bb44053c",
   "scenario_traces": [
