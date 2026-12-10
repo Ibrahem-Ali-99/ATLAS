@@ -13,6 +13,7 @@ paths = [
   '''\.pytest_cache/''',
   '''\.ruff_cache/''',
   '''\.mypy_cache/''',
+  '''docs/evidence/gitleaks-.*\.json''',
 ]
 regexTarget = "line"
 regexes = [
@@ -33,4 +34,5 @@ regexes = [
   '''"idempotency_key": "[0-9a-f]{64}"''',
   '''"snapshot\.json": "[0-9a-f]{64}"''',
   '''"api-inventory\.json": "[0-9a-f]{64}"''',
+  '''`file_key=[a-zA-Z0-9]+`''',
 ]

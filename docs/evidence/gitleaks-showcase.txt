@@ -4,8 +4,8 @@ Command (repo root):
   gitleaks detect --no-git --source showcase/fixtures --redact --config .gitleaks.toml
   gitleaks detect --no-git --source apps/web-rebuild/.showcase/out --redact --config .gitleaks.toml
 
-Without allowlist: 5 findings in fixture JSON, all `idempotency_key` fields inside recorded automation studio runs (workflow run UUIDs, not API secrets). See docs/evidence/gitleaks-fixtures.json.
+Without allowlist: 5 findings in fixture JSON, all `idempotency_key` fields inside recorded automation studio runs (workflow run UUIDs, not API secrets). Evidence JSON reports are not committed; see `gitleaks-showcase-final.txt`.
 
-`.gitleaks.toml` allowlists `showcase/fixtures/` and `web-rebuild/.showcase/out/` for publication scanning. Re-scan with allowlist: no leaks found.
+`.gitleaks.toml` allowlists idempotency hashes in fixtures and excludes archived gitleaks report JSON under `docs/evidence/`. Re-scan with allowlist: no leaks found.
 
 No live CSRF, session cookies, or private keys ship in fixtures (`csrf_token` is the placeholder `showcase-recorded-csrf-not-valid`).

@@ -46,10 +46,9 @@ def _sha256_file(path: Path) -> str:
 
 def _git_head() -> str:
     try:
-        return (
-            subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=_REPO_ROOT, text=True)
-            .strip()
-        )
+        return subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=_REPO_ROOT, text=True
+        ).strip()
     except (subprocess.CalledProcessError, FileNotFoundError):
         return "unknown"
 
@@ -179,8 +178,6 @@ def _discover_refs(org_id: str, store: dict[str, Any]) -> dict[str, str]:
     studio_body = store.get(studio_key, {}).get("body")
     if isinstance(studio_body, list) and studio_body:
         refs["workflow_id"] = studio_body[0]["id"]
-        runs_path = f"/api/v1/organizations/{org_id}/automation-studio/workflows/{studio_body[0]['id']}/runs"
-        # recorded later
     insights_key = _request_key(
         "GET", f"/api/v1/organizations/{org_id}/insights?page=1&page_size=50&status=open"
     )
@@ -292,10 +289,9 @@ def main() -> int:
             agent_checkpoint = scenario_evidence.get("agent_checkpoint") or {}
             agent_completed = scenario_evidence.get("agent_completed") or {}
             refs["agent_run_id"] = agent_checkpoint.get("run_id") or agent_completed.get("run_id")
-            refs["assistant_conversation_id"] = (
-                scenario_evidence.get("primary_conversation_id")
-                or refs.get("conversation_id")
-            )
+            refs["assistant_conversation_id"] = scenario_evidence.get(
+                "primary_conversation_id"
+            ) or refs.get("conversation_id")
             for item in scenario_detail_requests(org_id, refs):
                 _record_get(client, headers, item.path_template, responses, misses)
             success_wid = refs.get("studio_success_workflow_id")
@@ -367,7 +363,9 @@ def main() -> int:
         "stream_replays": stream_replays,
     }
     snapshot_path = _FIXTURE_DIR / "snapshot.json"
-    snapshot_path.write_text(json.dumps(snapshot, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    snapshot_path.write_text(
+        json.dumps(snapshot, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
 
     inventory = {
         "requests": [item.__dict__ for item in bootstrap_requests("{org_id}")],

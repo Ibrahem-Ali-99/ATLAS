@@ -30,4 +30,4 @@ Two coherent directions were evaluated for the public engineering portfolio. **D
 
 ## Figma
 
-High-fidelity file: [ATLAS Showcase — Direction B](https://www.figma.com/design/mc2Alne71h78IjqWigKjSO) (`file_key=mc2Alne71h78IjqWigKjSO`). Target frames: Landing hero, Workspace overview + command rail, Assistant thread, Automation Studio canvas.
+High-fidelity file: [ATLAS Showcase — Direction B](https://www.figma.com/design/mc2Alne71h78IjqWigKjSO). Target frames: Landing hero, Workspace overview + command rail, Assistant thread, Automation Studio canvas.

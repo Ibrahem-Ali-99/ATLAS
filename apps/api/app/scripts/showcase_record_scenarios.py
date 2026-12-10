@@ -292,9 +292,8 @@ def build_showcase_catalog(
             "prompt": "What is our Glacier-class satellite uplink policy?",
             "module": "assistant",
             "kind": "unsupported",
-            "response":
-                "That topic is not part of the recorded Summit Lane showcase. "
-                "Use the listed example questions or open Knowledge to browse stored documents.",
+            "response": "That topic is not part of the recorded Summit Lane showcase. "
+            "Use the listed example questions or open Knowledge to browse stored documents.",
         },
         {
             "id": "agent-checkpoint",
@@ -362,8 +361,12 @@ def run_showcase_scenarios(
             primary_conversation = conversation_id
         match = next((p for p in ASSISTANT_PROMPTS if p[0] == row.get("title")), None)
         if match:
-            record_stream_message(client, org_id, headers, conversation_id, match[1], stream_replays)
-            record_stream_message(client, org_id, headers, conversation_id, match[2], stream_replays)
+            record_stream_message(
+                client, org_id, headers, conversation_id, match[1], stream_replays
+            )
+            record_stream_message(
+                client, org_id, headers, conversation_id, match[2], stream_replays
+            )
 
     refusal_conversation = client.post(
         f"/api/v1/organizations/{org_id}/conversations",
@@ -382,12 +385,8 @@ def run_showcase_scenarios(
         )
         evidence["refusal_conversation_id"] = cid
 
-    evidence["agent_checkpoint"] = record_agent_run(
-        client, org_id, headers, approve=None
-    )
-    evidence["agent_completed"] = record_agent_run(
-        client, org_id, headers, approve=True
-    )
+    evidence["agent_checkpoint"] = record_agent_run(client, org_id, headers, approve=None)
+    evidence["agent_completed"] = record_agent_run(client, org_id, headers, approve=True)
 
     tool_names = sorted(tool_registry().keys())
     evidence["catalog"] = build_showcase_catalog(
