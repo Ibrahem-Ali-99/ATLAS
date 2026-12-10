@@ -53,7 +53,7 @@ test("capture the Stage 6 portfolio package from a populated fictional workspace
   await shot(page, "01-product-landing.png");
   pageLoads.demo = summarize(await timed(async () => {
     await page.goto("/demo");
-    await expect(page.getByRole("heading", { name: /One live visitor workspace/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /Interactive showcase and documented industry journeys/ })).toBeVisible();
   }));
   pageLoads.login = summarize(await timed(async () => {
     await page.goto("/login");

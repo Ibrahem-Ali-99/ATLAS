@@ -100,11 +100,14 @@ test("an uploaded note is retrieved by semantic search", async ({ page }) => {
     buffer: Buffer.from(`The quay gate token is ${token}.`),
   });
   await page.getByRole("button", { name: "Upload and index" }).click();
-  await expect(page.getByRole("row", { name: /gate-note/ })).toBeVisible();
+  const documents = page.getByLabel("Knowledge documents");
+  await expect(documents.getByText("gate-note")).toBeVisible();
   await expect(async () => {
     await page.reload();
     await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("button", { name: "Knowledge" }).click();
-    await expect(page.getByRole("row", { name: /gate-note/ })).toContainText("Indexed");
+    const library = page.getByLabel("Knowledge documents");
+    await expect(library.getByText("gate-note")).toBeVisible();
+    await expect(library.getByText("Indexed")).toBeVisible();
   }).toPass({ timeout: 90_000 });
   await page.getByRole("button", { name: "Semantic search" }).click();
   await page.getByLabel("Semantic knowledge search").fill(token);
