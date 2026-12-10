@@ -74,9 +74,10 @@ test("a company created in CRM stays in this organization", async ({ page }) => 
 test("Assistant answers a question in the workspace", async ({ page }) => {
   await signIn(page);
   await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("button", { name: "Assistant" }).click();
-  const operations = page.getByRole("combobox", { name: "Business operations" });
-  await expect(operations.locator("option")).toHaveCount(12);
-  await operations.selectOption("/business compare ");
+  await page.getByRole("button", { name: /Business operations prompts/ }).click();
+  const prompts = page.getByRole("listbox", { name: "Business operations prompts" });
+  await expect(prompts.getByRole("option")).toHaveCount(11);
+  await prompts.getByRole("option", { name: /Compare opportunities/ }).click();
   await expect(page.getByLabel("Ask ATLAS Assistant")).toHaveValue("/business compare ");
   await expect(page.getByLabel("Ask ATLAS Assistant")).toBeFocused();
   await page.getByLabel("Ask ATLAS Assistant").fill("What companies are in this workspace?");

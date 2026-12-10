@@ -5,7 +5,7 @@ test("product website, industry walkthroughs, and case study stay coherent", asy
   const started = Date.now();
   await page.goto("/site");
   const siteMs = Date.now() - started;
-  await expect(page.getByRole("heading", { name: /Intelligent operations/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /AI agents for business operations/ })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Industries" })).toBeVisible();
   await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Industries" }).click();
   await expect(page.getByRole("heading", { name: /One product, four packs/ })).toBeVisible();

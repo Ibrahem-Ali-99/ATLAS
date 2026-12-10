@@ -48,7 +48,7 @@ test("capture the Stage 6 portfolio package from a populated fictional workspace
   const pageLoads: Record<string, ReturnType<typeof summarize>> = {};
   pageLoads.landing = summarize(await timed(async () => {
     await page.goto("/site");
-    await expect(page.getByRole("heading", { name: /Intelligent operations/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /AI agents for business operations/ })).toBeVisible();
   }));
   await shot(page, "01-product-landing.png");
   pageLoads.demo = summarize(await timed(async () => {

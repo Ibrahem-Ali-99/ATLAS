@@ -59,6 +59,7 @@ test("real estate pack selection persists into CRM and dashboard", async ({ page
   await page.getByRole("button", { name: "New lead" }).click();
   await page.getByRole("dialog").getByLabel("Name").fill("Garden City buyer");
   await page.getByRole("dialog").getByRole("button", { name: "Create record" }).click();
+  await page.getByLabel("Search leads").fill("Garden City buyer");
   await expect(page.getByRole("table", { name: "Leads records" }).getByText("Garden City buyer")).toBeVisible();
   await page.getByRole("table", { name: "Leads records" }).getByText("Garden City buyer").click();
   await expect(page.getByRole("heading", { name: "Industry fields" })).toBeVisible();
@@ -105,6 +106,7 @@ test("digital agency pack selection persists into CRM and dashboard", async ({ p
   await page.getByRole("button", { name: "New company" }).click();
   await page.getByRole("dialog").getByLabel("Name").fill("Meadow and Co");
   await page.getByRole("dialog").getByRole("button", { name: "Create record" }).click();
+  await page.getByLabel("Search companies").fill("Meadow and Co");
   await expect(page.getByRole("table", { name: "Companies records" }).getByText("Meadow and Co")).toBeVisible();
   await page.getByRole("table", { name: "Companies records" }).getByText("Meadow and Co").click();
   await expect(page.getByRole("heading", { name: "Industry fields" })).toBeVisible();
