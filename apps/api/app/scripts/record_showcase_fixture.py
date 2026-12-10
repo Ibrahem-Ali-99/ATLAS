@@ -4,6 +4,8 @@ Writes showcase/fixtures/snapshot.json, manifest.json, and api-inventory.json.
 Requires PostgreSQL on POSTGRES_HOST (default 127.0.0.1).
 """
 
+# ruff: noqa: E501
+
 from __future__ import annotations
 
 import hashlib
@@ -84,9 +86,9 @@ def _prepare_database(db_name: str) -> None:
     command.upgrade(Config("alembic.ini"), "head")
     get_settings.cache_clear()
 
+    from app.core.database import SessionLocal
     from app.scripts.populate_review_flagship import main as populate_flagship
     from app.scripts.seed import SeedSettings, seed_identity
-    from app.core.database import SessionLocal
 
     db = SessionLocal()
     try:

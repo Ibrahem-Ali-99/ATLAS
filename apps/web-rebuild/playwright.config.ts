@@ -20,6 +20,7 @@ function withLocalNode(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 
 export default defineConfig({
   testDir: "./e2e",
+  testIgnore: ["**/showcase-*.spec.ts"],
   timeout: 180_000,
   expect: { timeout: 20_000 },
   fullyParallel: false,

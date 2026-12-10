@@ -1,9 +1,10 @@
 """Drive deterministic Summit Lane scenarios for showcase fixture recording."""
 
+# ruff: noqa: E501
+
 from __future__ import annotations
 
 import json
-import re
 import time
 from typing import Any
 
@@ -16,6 +17,8 @@ from app.scripts.finish_recording_corrections import (
     _seed_assistant,
     _studio_demo,
 )
+
+
 def request_key(method: str, path: str) -> str:
     if "?" in path:
         return f"{method.upper()} {path}"
