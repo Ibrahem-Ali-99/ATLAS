@@ -11,7 +11,7 @@
   "organization_slug": "atlas-demo",
   "organization_name": "Summit Lane Group",
   "fixture_sha256": {
-    "snapshot.json": "8eb952a17f1c8a5ccec93e66150a502836d7e19ad3b46375c634356d227cdc89",
+    "snapshot.json": "b0783c46920316a5432c8517543d46372b3fc898b70b8c7083318fb65277e227",
     "api-inventory.json": "ee2481d494afb4d3d0665dbbc2af58a8289e499126e748bc53ce09cb075c6caa"
   },
   "recording_database": "atlas_e2e_499e83dbbb7f45ceb1e2d1a1bb44053c",
