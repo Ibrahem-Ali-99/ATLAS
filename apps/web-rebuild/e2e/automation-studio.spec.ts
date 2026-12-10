@@ -54,9 +54,10 @@ test("filters governed templates and inspects a durable run", async ({ page }, t
   await page.getByRole("button", { name: "Run now" }).click();
   await expect(page.getByText("succeeded", { exact: true }).last()).toBeVisible();
   await expect(page.getByText(/Version 1/)).toBeVisible();
-  await page.getByRole("button", { name: /Create task/i }).click();
-  await expect(page.locator(".studio-step-inspector")).toBeVisible();
-  await page.locator(".studio-step-inspector details").click();
-  await expect(page.locator(".studio-step-inspector pre")).toContainText("task_id");
+  await page.getByRole("button", { name: /create task/i }).click();
+  const inspector = page.locator(".studio-step-inspector");
+  await expect(inspector).toBeVisible();
+  await inspector.locator("details").click();
+  await expect(inspector.locator("pre").last()).toContainText("task_id");
   await page.screenshot({ path: testInfo.outputPath("automation-studio-run-inspector.png"), fullPage: true });
 });
