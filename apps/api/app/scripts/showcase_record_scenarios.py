@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import json
 import time
-from typing import Any
+from typing import Any, cast
 
 import httpx
 
@@ -46,12 +46,12 @@ def parse_sse_done(payload: str) -> dict[str, Any] | None:
         for line in reversed(payload.splitlines()):
             if line.startswith("data:"):
                 try:
-                    return json.loads(line.split(":", 1)[1].strip())
+                    return cast(dict[str, Any], json.loads(line.split(":", 1)[1].strip()))
                 except json.JSONDecodeError:
                     return None
         return None
     try:
-        return json.loads("\n".join(data_lines))
+        return cast(dict[str, Any], json.loads("\n".join(data_lines)))
     except json.JSONDecodeError:
         return None
 

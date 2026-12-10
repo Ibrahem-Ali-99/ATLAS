@@ -269,13 +269,19 @@ def main() -> int:
             refs = _discover_refs(org_id, responses)
             studio_bundle = scenario_evidence.get("studio_approval_rejection") or {}
             studio_success = scenario_evidence.get("studio_success") or {}
-            if studio_success.get("workflow_id"):
-                refs["studio_success_workflow_id"] = studio_success["workflow_id"]
-                refs["studio_success_run_id"] = studio_success.get("run_id")
-                refs["studio_run_id"] = studio_success.get("run_id")
-            if studio_bundle.get("workflow_id"):
-                refs["workflow_id"] = studio_bundle["workflow_id"]
-                refs["studio_failure_run_id"] = studio_bundle.get("failure_run_id")
+            studio_success_wid = studio_success.get("workflow_id")
+            if isinstance(studio_success_wid, str):
+                refs["studio_success_workflow_id"] = studio_success_wid
+                success_run_id = studio_success.get("run_id")
+                if isinstance(success_run_id, str):
+                    refs["studio_success_run_id"] = success_run_id
+                    refs["studio_run_id"] = success_run_id
+            studio_bundle_wid = studio_bundle.get("workflow_id")
+            if isinstance(studio_bundle_wid, str):
+                refs["workflow_id"] = studio_bundle_wid
+                failure_run_id = studio_bundle.get("failure_run_id")
+                if isinstance(failure_run_id, str):
+                    refs["studio_failure_run_id"] = failure_run_id
             if refs.get("workflow_id"):
                 runs_path = (
                     f"/api/v1/organizations/{org_id}/automation-studio/workflows/"
@@ -288,10 +294,17 @@ def main() -> int:
                     refs["studio_failure_run_id"] = run_items[0]["id"]
             agent_checkpoint = scenario_evidence.get("agent_checkpoint") or {}
             agent_completed = scenario_evidence.get("agent_completed") or {}
-            refs["agent_run_id"] = agent_checkpoint.get("run_id") or agent_completed.get("run_id")
-            refs["assistant_conversation_id"] = scenario_evidence.get(
-                "primary_conversation_id"
-            ) or refs.get("conversation_id")
+            agent_run_id = agent_checkpoint.get("run_id") or agent_completed.get("run_id")
+            if isinstance(agent_run_id, str):
+                refs["agent_run_id"] = agent_run_id
+            primary_conversation_id = scenario_evidence.get("primary_conversation_id")
+            assistant_conversation_id = (
+                primary_conversation_id
+                if isinstance(primary_conversation_id, str)
+                else refs.get("conversation_id")
+            )
+            if isinstance(assistant_conversation_id, str):
+                refs["assistant_conversation_id"] = assistant_conversation_id
             for item in scenario_detail_requests(org_id, refs):
                 _record_get(client, headers, item.path_template, responses, misses)
             success_wid = refs.get("studio_success_workflow_id")
