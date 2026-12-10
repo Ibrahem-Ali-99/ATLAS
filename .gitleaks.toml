@@ -14,7 +14,7 @@ paths = [
   '''\.ruff_cache/''',
   '''\.mypy_cache/''',
 ]
-regexTarget = "match"
+regexTarget = "line"
 regexes = [
   '''replace-with-a-long-random-string''',
   '''change-me-(admin|staff|outsider)''',
@@ -30,4 +30,7 @@ regexes = [
   '''Correct-Horse-Pixelwright''',
   '''Correct-Horse-Stage42''',
   '''postgresql\+psycopg://atlas:atlas@''',
+  '''"idempotency_key": "[0-9a-f]{64}"''',
+  '''"snapshot\.json": "[0-9a-f]{64}"''',
+  '''"api-inventory\.json": "[0-9a-f]{64}"''',
 ]

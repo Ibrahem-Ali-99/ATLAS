@@ -3,6 +3,9 @@ import Image from "next/image";
 
 import "./site.css";
 
+import { publicAssetPath, showcaseEnabled } from "@/showcase/config.ts";
+import { ShowcaseBanner } from "@/showcase/banner.tsx";
+
 const links = [
   { href: "/site#product", label: "Product" },
   { href: "/site#industries", label: "Industries" },
@@ -14,23 +17,34 @@ export function SiteFrame({ children }: { children: ReactNode }) {
   return (
     <div className="site">
       <header className="site-header">
-        <a className="site-brand" href="/site">
+        <a className="site-brand" href={publicAssetPath("/site")}>
           <span>A</span>ATLAS
         </a>
         <nav className="site-nav" aria-label="Primary">
           {links.map((link) => (
-            <a key={link.href} href={link.href}>{link.label}</a>
+            <a key={link.href} href={publicAssetPath(link.href)}>{link.label}</a>
           ))}
-          <a className="site-signin" href="/login">Sign in</a>
+          <a className="site-signin" href={publicAssetPath(showcaseEnabled() ? "/workspace" : "/login")}>
+            {showcaseEnabled() ? "Showcase workspace" : "Sign in"}
+          </a>
         </nav>
       </header>
-      {children}
+      <main id="main-content">
+        {showcaseEnabled() ? (
+          <div className="site-wrap">
+            <ShowcaseBanner marketing />
+          </div>
+        ) : null}
+        {children}
+      </main>
       <footer className="site-footer">
         <p>ATLAS is an independently developed product. Showcase workspaces are fictional. Live customer messaging and paid billing stay disabled on this site.</p>
         <nav aria-label="Footer">
-          <a href="/demo">Demo</a>
-          <a href="/case-study">Case study</a>
-          <a href="/login">Sign in</a>
+          <a href={publicAssetPath("/demo")}>Demo</a>
+          <a href={publicAssetPath("/case-study")}>Case study</a>
+          <a href={publicAssetPath(showcaseEnabled() ? "/workspace" : "/login")}>
+            {showcaseEnabled() ? "Showcase workspace" : "Sign in"}
+          </a>
         </nav>
       </footer>
     </div>
@@ -53,11 +67,17 @@ export function ProductShot({
   return (
     <figure className="site-shot">
       <div className="site-frame">
-        <header>
+        <div className="site-frame-chrome" aria-hidden="true">
           <span>ATLAS</span>
           <span>{label}</span>
-        </header>
-        <Image src={src} alt={alt} width={1440} height={900} priority={priority} />
+        </div>
+        <Image
+          src={src.startsWith("/") ? publicAssetPath(src) : src}
+          alt={alt}
+          width={1440}
+          height={900}
+          priority={priority}
+        />
       </div>
       <figcaption className="site-caption">{caption}</figcaption>
     </figure>

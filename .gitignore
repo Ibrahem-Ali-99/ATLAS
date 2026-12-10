@@ -27,6 +27,7 @@ dist/
 /apps/web/test-results/
 /apps/web-rebuild/playwright-report/
 /apps/web-rebuild/test-results/
+/apps/web-rebuild/.showcase/
 /apps/web/review/
 /apps/web/ui-shots/
 /review/
@@ -43,6 +44,10 @@ Thumbs.db
 # Local editor, agent, and session tooling (not distributed with the product)
 .cursor/
 **/.cursor/
+.claude/
+/tools/gitleaks.exe
+/tools/gitleaks.zip
+/tools/gitleaks-extract/
 AGENTS.md
 CLAUDE.md
 **/AGENTS.md

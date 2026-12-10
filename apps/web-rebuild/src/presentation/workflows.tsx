@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 import { createWorkflowRow, failureMessage, listLeadChoices, listWorkflowRunRows, listWorkflows, relativeTime, reviewWorkflowRun, startWorkflow, updateWorkflowRow, workflowCommand, type WorkflowRunDetail } from "@/data/resources";
 import { Badge, Button, Modal, type Tone } from "./components";
+import { showcaseEnabled } from "@/showcase/config.ts";
 import { AutomationStudioWorkspace } from "./automationStudio";
 
 type WorkflowStatus = "Active" | "Paused" | "Draft" | "Error";
@@ -76,7 +77,7 @@ export function WorkflowsWorkspace({ onToast }: { onToast: (message: string) => 
   const [runLead, setRunLead] = useState("");
   const [runDetail, setRunDetail] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [studioOpen, setStudioOpen] = useState(false);
+  const [studioOpen, setStudioOpen] = useState(showcaseEnabled());
   const filtered = useMemo(() => workflows.filter((workflow) =>
     `${workflow.name} ${workflow.description} ${workflow.owner}`.toLowerCase().includes(search.toLowerCase()) &&
     (status === "All statuses" || workflow.status === status) &&
@@ -193,7 +194,12 @@ export function WorkflowsWorkspace({ onToast }: { onToast: (message: string) => 
       await new Promise((resolve) => window.setTimeout(resolve, 250));
     }
   };
-  if (studioOpen) return <AutomationStudioWorkspace onClose={() => setStudioOpen(false)} onToast={onToast} />;
+  if (showcaseEnabled()) {
+    return <AutomationStudioWorkspace onToast={onToast} />;
+  }
+  if (studioOpen) {
+    return <AutomationStudioWorkspace onClose={() => setStudioOpen(false)} onToast={onToast} />;
+  }
   return (
     <main className="module-main operations-main workflows-main">
       <div className="module-heading"><div><div className="eyebrow"><span className="live-dot" /> Governed automation</div><h1>Workflows</h1><p>Create and inspect controlled automations with explicit approval steps.</p></div><div className="page-actions"><Button onClick={() => setStudioOpen(true)}><Workflow size={15} /> Open Automation Studio</Button><Button variant="primary" onClick={() => openEditor()}><Plus size={15} /> New workflow</Button></div></div>

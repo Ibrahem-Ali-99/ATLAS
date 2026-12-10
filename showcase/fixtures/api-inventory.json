@@ -1,0 +1,210 @@
+{
+  "requests": [
+    {
+      "method": "GET",
+      "path_template": "/api/v1/auth/me",
+      "note": "",
+      "scenario": "bootstrap"
+    },
+    {
+      "method": "GET",
+      "path_template": "/api/v1/organizations/{org_id}/members",
+      "note": "",
+      "scenario": "bootstrap"
+    },
+    {
+      "method": "GET",
+      "path_template": "/api/v1/organizations/{org_id}/onboarding/progress",
+      "note": "",
+      "scenario": "bootstrap"
+    },
+    {
+      "method": "GET",
+      "path_template": "/api/v1/organizations/{org_id}/provider-status",
+      "note": "",
+      "scenario": "bootstrap"
+    },
+    {
+      "method": "GET",
+      "path_template": "/api/v1/organizations/{org_id}/billing",
+      "note": "",
+      "scenario": "bootstrap"
+    },
+    {
+      "method": "GET",
+      "path_template": "/api/v1/organizations/{org_id}/billing/plans",
+      "note": "",
+      "scenario": "bootstrap"
+    },
+    {
+      "method": "GET",
+      "path_template": "/api/v1/organizations/{org_id}/pipeline/stages",
+      "note": "",
+      "scenario": "bootstrap"
+    },
+    {
+      "method": "GET",
+      "path_template": "/api/v1/organizations/{org_id}/companies?page=1&page_size=100",
+      "note": "",
+      "scenario": "crm"
+    },
+    {
+      "method": "GET",
+      "path_template": "/api/v1/organizations/{org_id}/contacts?page=1&page_size=100",
+      "note": "",
+      "scenario": "crm"
+    },
+    {
+      "method": "GET",
+      "path_template": "/api/v1/organizations/{org_id}/leads?page=1&page_size=100",
+      "note": "",
+      "scenario": "crm"
+    },
+    {
+      "method": "GET",
+      "path_template": "/api/v1/organizations/{org_id}/inquiries?page=1&page_size=100",
+      "note": "",
+      "scenario": "crm"
+    },
+    {
+      "method": "GET",
+      "path_template": "/api/v1/organizations/{org_id}/opportunities?include_archived=true",
+      "note": "",
+      "scenario": "crm"
+    },
+    {
+      "method": "GET",
+      "path_template": "/api/v1/organizations/{org_id}/workflow-tasks",
+      "note": "",
+      "scenario": "crm"
+    },
+    {
+      "method": "GET",
+      "path_template": "/api/v1/organizations/{org_id}/inbox",
+      "note": "",
+      "scenario": "inbox"
+    },
+    {
+      "method": "GET",
+      "path_template": "/api/v1/organizations/{org_id}/inbox/assignees",
+      "note": "",
+      "scenario": "inbox"
+    },
+    {
+      "method": "GET",
+      "path_template": "/api/v1/organizations/{org_id}/documents?page=1&page_size=100",
+      "note": "",
+      "scenario": "knowledge"
+    },
+    {
+      "method": "GET",
+      "path_template": "/api/v1/organizations/{org_id}/conversations?scope=active",
+      "note": "",
+      "scenario": "assistant"
+    },
+    {
+      "method": "GET",
+      "path_template": "/api/v1/organizations/{org_id}/approvals?page=1&status=pending&page_size=100",
+      "note": "",
+      "scenario": "approvals"
+    },
+    {
+      "method": "GET",
+      "path_template": "/api/v1/organizations/{org_id}/approvals?page=1&page_size=20",
+      "note": "",
+      "scenario": "approvals"
+    },
+    {
+      "method": "GET",
+      "path_template": "/api/v1/organizations/{org_id}/workflow-definitions",
+      "note": "",
+      "scenario": "workflows"
+    },
+    {
+      "method": "GET",
+      "path_template": "/api/v1/organizations/{org_id}/agent-runs?page=1&scope=all",
+      "note": "",
+      "scenario": "agents"
+    },
+    {
+      "method": "GET",
+      "path_template": "/api/v1/organizations/{org_id}/analytics?scope=all&period=30d",
+      "note": "",
+      "scenario": "analytics"
+    },
+    {
+      "method": "GET",
+      "path_template": "/api/v1/organizations/{org_id}/analytics?scope=all&period=7d",
+      "note": "",
+      "scenario": "analytics"
+    },
+    {
+      "method": "GET",
+      "path_template": "/api/v1/organizations/{org_id}/campaigns",
+      "note": "",
+      "scenario": "campaigns"
+    },
+    {
+      "method": "GET",
+      "path_template": "/api/v1/organizations/{org_id}/segments",
+      "note": "",
+      "scenario": "campaigns"
+    },
+    {
+      "method": "GET",
+      "path_template": "/api/v1/organizations/{org_id}/campaign-transport",
+      "note": "",
+      "scenario": "campaigns"
+    },
+    {
+      "method": "GET",
+      "path_template": "/api/v1/organizations/{org_id}/integration-configs",
+      "note": "",
+      "scenario": "integrations"
+    },
+    {
+      "method": "GET",
+      "path_template": "/api/v1/organizations/{org_id}/calendar/google",
+      "note": "",
+      "scenario": "integrations"
+    },
+    {
+      "method": "GET",
+      "path_template": "/api/v1/organizations/{org_id}/automation-studio/registry",
+      "note": "",
+      "scenario": "studio"
+    },
+    {
+      "method": "GET",
+      "path_template": "/api/v1/organizations/{org_id}/automation-studio/workflows",
+      "note": "",
+      "scenario": "studio"
+    },
+    {
+      "method": "GET",
+      "path_template": "/api/v1/organizations/{org_id}/insights?page=1&page_size=50&status=open",
+      "note": "",
+      "scenario": "intelligence"
+    },
+    {
+      "method": "GET",
+      "path_template": "/api/v1/organizations/{org_id}/insights?page=1&page_size=50&status=all",
+      "note": "",
+      "scenario": "intelligence"
+    },
+    {
+      "method": "GET",
+      "path_template": "/api/v1/organizations/{org_id}/industry",
+      "note": "",
+      "scenario": "bootstrap"
+    },
+    {
+      "method": "GET",
+      "path_template": "/api/v1/organizations/{org_id}/diagnostics?scope=all",
+      "note": "",
+      "scenario": "monitoring"
+    }
+  ],
+  "detail_requests": [],
+  "misses": []
+}

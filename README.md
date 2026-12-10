@@ -8,7 +8,11 @@ The implementation is one FastAPI process and the canonical Next.js client in `a
 
 Release identifier: `atlas-2.0.0-rc.1` (Git tag `v2.0.0-rc.1` on `main` when published). This is a release candidate, not a public commercial deployment.
 
-[Release candidate](docs/atlas-2-release.md) · [Historical candidate record](docs/release-candidate.md) · [Release handoff](docs/release-handoff.md) · [Capability matrix](docs/capability-matrix.md) · [Architecture](docs/architecture.md) · [Deployment](docs/deployment.md) · [Provider activation](docs/provider-activation.md)
+[Release candidate](docs/atlas-2-release.md) · [Historical candidate record](docs/release-candidate.md) · [Release handoff](docs/release-handoff.md) · [Capability matrix](docs/capability-matrix.md) · [Architecture](docs/architecture.md) · [Deployment](docs/deployment.md) · [Provider activation](docs/provider-activation.md) · [Public showcase](docs/SHOWCASE.md)
+
+## Engineering showcase (GitHub Pages)
+
+The static interactive showcase uses the canonical client (`apps/web-rebuild`), recorded Summit Lane deterministic fixtures, and simulated mutations. It does not run the API or paid inference on Pages. Build with `npm run build:showcase --prefix apps/web-rebuild`. Record or refresh fixtures with `uv run --directory apps/api python -m app.scripts.record_showcase_fixture`. Publishing is manual via `.github/workflows/showcase-pages.yml`. The full stack remains available through local development and optional portfolio Compose.
 
 ## Product overview
 

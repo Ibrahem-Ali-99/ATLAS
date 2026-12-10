@@ -46,6 +46,9 @@ import {
 } from "@/data/resources";
 import { AssistantMarkdown } from "@/presentation/assistant-markdown";
 import { Badge, Button, type Tone } from "@/presentation/components";
+import { showcaseEnabled } from "@/showcase/config.ts";
+import { loadShowcaseSnapshot } from "@/showcase/loader.ts";
+import { useShowcaseCatalog } from "@/showcase/scenario-guide.tsx";
 
 type ConversationItem = { id: string; title: string; date: string };
 type Citation = { key: string; title: string; kind: "document" | "crm"; label: string; excerpts: string[] };
@@ -76,6 +79,7 @@ export function AssistantWorkspace({ onToast, initialPrompt = "" }: { onToast: (
   const [searchNote, setSearchNote] = useState<string | null>(null);
   const [retryContent, setRetryContent] = useState("");
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyCollapsed, setHistoryCollapsed] = useState(false);
   const [inspectorOpen, setInspectorOpen] = useState(false);
   const [inspection, setInspection] = useState<Citation | null>(null);
   const [copiedId, setCopiedId] = useState("");
@@ -89,6 +93,8 @@ export function AssistantWorkspace({ onToast, initialPrompt = "" }: { onToast: (
   const userScrolling = useRef(false);
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const listSeq = useRef(0);
+  const [capabilityOpen, setCapabilityOpen] = useState(false);
+  const [curatedIds, setCuratedIds] = useState<Set<string>>(() => new Set());
   const booted = useRef(false);
   const skipRename = useRef(false);
   const renameLock = useRef("");
@@ -98,6 +104,14 @@ export function AssistantWorkspace({ onToast, initialPrompt = "" }: { onToast: (
   useEffect(() => {
     if (initialPrompt.trim()) setDraft(initialPrompt);
   }, [initialPrompt]);
+
+  useEffect(() => {
+    if (!showcaseEnabled()) return;
+    void loadShowcaseSnapshot().then((snapshot) => {
+      const catalog = snapshot.scenarios?.catalog as { curated_replay_message_ids?: string[] } | undefined;
+      setCuratedIds(new Set(catalog?.curated_replay_message_ids ?? []));
+    });
+  }, []);
 
   const selected = history.find((item) => item.id === selectedId);
   const title = selected?.title || "New conversation";
@@ -130,11 +144,24 @@ export function AssistantWorkspace({ onToast, initialPrompt = "" }: { onToast: (
           setLoadingList(false);
           if (!booted.current) {
             booted.current = true;
-            const first = rows[0];
-            if (first) {
-              selectedIdRef.current = first.id;
-              setSelectedId(first.id);
-              void loadThread(first.id);
+            const pickFirst = (preferredId?: string) => {
+              const match = (preferredId ? rows.find((row) => row.id === preferredId) : undefined) ?? rows[0];
+              if (!match) return;
+              selectedIdRef.current = match.id;
+              setSelectedId(match.id);
+              void loadThread(match.id);
+            };
+            if (showcaseEnabled()) {
+              void loadShowcaseSnapshot()
+                .then((snapshot) => {
+                  const catalog = snapshot.scenarios?.catalog as
+                    | { primary_conversation_id?: string }
+                    | undefined;
+                  pickFirst(catalog?.primary_conversation_id);
+                })
+                .catch(() => pickFirst());
+            } else {
+              pickFirst();
             }
           }
         })
@@ -424,8 +451,14 @@ export function AssistantWorkspace({ onToast, initialPrompt = "" }: { onToast: (
 
   return (
     <main className="module-main assistant-main">
-      <div className={`assistant-layout${inspectorOpen ? " with-inspector" : ""}`}>
-        <aside className={`assistant-history ${historyOpen ? "mobile-open" : ""}`} aria-label="Assistant conversation history">
+      <div
+        className={`assistant-layout${inspectorOpen ? " with-inspector" : ""}${historyCollapsed ? " history-collapsed" : ""}`}
+      >
+        <aside
+          className={`assistant-history ${historyOpen ? "mobile-open" : ""}`}
+          aria-label="Assistant conversation history"
+          hidden={historyCollapsed && !historyOpen}
+        >
           <header>
             <div><h2>Assistant</h2><p>Workspace conversations</p></div>
             <Button className="history-close" size="icon" variant="ghost" aria-label="Close conversation history" onClick={() => setHistoryOpen(false)}><X size={16} /></Button>
@@ -435,10 +468,10 @@ export function AssistantWorkspace({ onToast, initialPrompt = "" }: { onToast: (
             <Search size={14} />
             <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search conversations" aria-label="Search assistant conversations" />
           </label>
-          <div className="assistant-history-list" role="list">
-            {loadingList ? <p className="history-status">Loading conversations…</p> : null}
+          <ul className="assistant-history-list">
+            {loadingList ? <li className="history-status-item"><p className="history-status">Loading conversations…</p></li> : null}
             {!loadingList && history.length ? history.map((conversation) => (
-              <div className={`history-row${selectedId === conversation.id ? " active" : ""}${renamingId === conversation.id ? " renaming" : ""}`} key={conversation.id} role="listitem">
+              <li className={`history-row${selectedId === conversation.id ? " active" : ""}${renamingId === conversation.id ? " renaming" : ""}`} key={conversation.id}>
                 {renamingId === conversation.id ? (
                   <form onSubmit={(event) => { event.preventDefault(); saveRename(conversation.id); }}>
                     <input
@@ -472,16 +505,18 @@ export function AssistantWorkspace({ onToast, initialPrompt = "" }: { onToast: (
                     </button>
                   </div>
                 )}
-              </div>
+              </li>
             )) : null}
             {!loadingList && !history.length ? (
-              <div className="module-empty compact">
-                <Search size={21} />
-                <strong>{search.trim() ? "No matching conversations" : retention === "archived" ? "No archived conversations" : "No conversations"}</strong>
-                <p>{search.trim() ? "Try a different title." : retention === "archived" ? "Archived conversations appear here." : "Start a conversation to see it here."}</p>
-              </div>
+              <li className="history-empty-item">
+                <div className="module-empty compact">
+                  <Search size={21} />
+                  <strong>{search.trim() ? "No matching conversations" : retention === "archived" ? "No archived conversations" : "No conversations"}</strong>
+                  <p>{search.trim() ? "Try a different title." : retention === "archived" ? "Archived conversations appear here." : "Start a conversation to see it here."}</p>
+                </div>
+              </li>
             ) : null}
-          </div>
+          </ul>
           <button className="history-retention" type="button" onClick={() => { setRenamingId(""); setRetention((current) => (current === "active" ? "archived" : "active")); }}>
             {retention === "active" ? "Archived" : "Active conversations"}
           </button>
@@ -489,9 +524,21 @@ export function AssistantWorkspace({ onToast, initialPrompt = "" }: { onToast: (
 
         <section className="assistant-chat" aria-label={title}>
           <header className="assistant-chat-header">
-            <Button className="history-toggle" size="icon" variant="ghost" aria-label="Open conversation history" onClick={() => setHistoryOpen(true)}><PanelLeft size={17} /></Button>
-            <div><h1>{title}</h1><p>ATLAS Assistant</p></div>
-            <Badge tone="green"><span className="live-dot" /> Available</Badge>
+            <Button
+              className="history-toggle"
+              size="icon"
+              variant="ghost"
+              aria-label={historyCollapsed ? "Show conversation history" : "Hide conversation history"}
+              aria-pressed={!historyCollapsed}
+              onClick={() => {
+                if (window.matchMedia("(max-width: 900px)").matches) setHistoryOpen(true);
+                else setHistoryCollapsed((value) => !value);
+              }}
+            >
+              <PanelLeft size={17} />
+            </Button>
+            <div><h1>{title}</h1><p>{showcaseEnabled() ? "Recorded Summit Lane responses" : "ATLAS Assistant"}</p></div>
+            {showcaseEnabled() ? <Badge tone="neutral">Showcase replay</Badge> : null}
             <Button className={`inspector-toggle${inspectorOpen ? " active" : ""}`} size="icon" variant="ghost" aria-label={inspectorOpen ? "Close context" : "Open context"} aria-pressed={inspectorOpen} onClick={() => setInspectorOpen((open) => !open)}>
               <PanelRight size={17} />
             </Button>
@@ -499,7 +546,7 @@ export function AssistantWorkspace({ onToast, initialPrompt = "" }: { onToast: (
           <div
             className="assistant-thread"
             ref={threadRef}
-            role="log"
+            aria-live={pending ? "polite" : "off"}
             aria-busy={pending || loadingThread}
             onWheel={() => { userScrolling.current = true; }}
             onTouchMove={() => { userScrolling.current = true; }}
@@ -519,6 +566,7 @@ export function AssistantWorkspace({ onToast, initialPrompt = "" }: { onToast: (
               <AssistantAnswer
                 key={message.id}
                 message={message}
+                curatedReplay={curatedIds.has(message.id)}
                 copied={copiedId === message.id}
                 canRetry={!pending && !failure && message.id === lastAssistantId}
                 proposalPending={proposalPending}
@@ -548,29 +596,14 @@ export function AssistantWorkspace({ onToast, initialPrompt = "" }: { onToast: (
             {failure ? <FailureNotice error={failure} canRetry={retryContent.trim().length > 0 && !pending} onRetry={() => void send(retryContent)} /> : null}
           </div>
           <div className="assistant-composer-slot">
-            <select
-              className="assistant-capability-picker"
-              aria-label="Business operations"
-              value=""
-              onChange={(event) => {
-                if (!event.target.value) return;
-                setDraft(event.target.value);
+            <CapabilityPromptMenu
+              open={capabilityOpen}
+              onOpenChange={setCapabilityOpen}
+              onPick={(value) => {
+                setDraft(value);
                 composerRef.current?.focus();
               }}
-            >
-              <option value="">Business operations</option>
-              <option value="/business customer ">Investigate a customer</option>
-              <option value="/business lead ">Check lead qualification and ownership</option>
-              <option value="/business unassigned">Find unassigned qualified leads</option>
-              <option value="/business priorities">Prioritize sales opportunities</option>
-              <option value="/business compare ">Compare opportunities (two titles separated by |)</option>
-              <option value="/business research ">Research workspace knowledge</option>
-              <option value="/business failures">Investigate workflow failures</option>
-              <option value="/business analytics">Show business analytics</option>
-              <option value="/business follow-ups">Prepare follow-up tasks</option>
-              <option value="/business appointment ">Propose an appointment</option>
-              <option value="/business response ">Draft a customer response</option>
-            </select>
+            />
             <form className="assistant-composer" onSubmit={(event) => { event.preventDefault(); void send(); }}>
               <textarea
                 ref={composerRef}
@@ -616,18 +649,98 @@ export function AssistantWorkspace({ onToast, initialPrompt = "" }: { onToast: (
 }
 
 function AssistantWelcome({ onSelect }: { onSelect: (value: string) => void }) {
+  const { catalog } = useShowcaseCatalog();
+  const recorded = showcaseEnabled()
+    ? catalog.filter((item) => item.kind === "recorded").map((item) => item.prompt)
+    : [];
+  const prompts = recorded.length ? recorded.slice(0, 5) : suggestions;
   return (
-    <div className="assistant-welcome">
+    <div className={`assistant-welcome${showcaseEnabled() ? " assistant-examples" : ""}`}>
       <span className="assistant-logo"><Sparkles size={22} /></span>
       <h2>How can I help?</h2>
-      <p>Ask about customer activity, open work, or trusted knowledge.</p>
-      <div>{suggestions.map((suggestion) => <button key={suggestion} type="button" onClick={() => onSelect(suggestion)}>{suggestion}<ArrowRight size={14} /></button>)}</div>
+      <p>
+        {showcaseEnabled()
+          ? "Recorded Summit Lane examples replay deterministic assistant responses and citations."
+          : "Ask about customer activity, open work, or trusted knowledge."}
+      </p>
+      <div>
+        {prompts.map((suggestion) => (
+          <button key={suggestion} type="button" onClick={() => onSelect(suggestion)}>
+            {suggestion}
+            <ArrowRight size={14} />
+          </button>
+        ))}
+      </div>
+      {showcaseEnabled() ? (
+        <p className="history-status">
+          Free-text questions outside this list show the supported showcase scenarios. No live model
+          runs here.
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+const CAPABILITY_PROMPTS = [
+  { label: "Investigate a customer", value: "/business customer " },
+  { label: "Check lead qualification and ownership", value: "/business lead " },
+  { label: "Find unassigned qualified leads", value: "/business unassigned" },
+  { label: "Prioritize sales opportunities", value: "/business priorities" },
+  { label: "Compare opportunities (two titles separated by |)", value: "/business compare " },
+  { label: "Research workspace knowledge", value: "/business research " },
+  { label: "Investigate workflow failures", value: "/business failures" },
+  { label: "Show business analytics", value: "/business analytics" },
+  { label: "Prepare follow-up tasks", value: "/business follow-ups" },
+  { label: "Propose an appointment", value: "/business appointment " },
+  { label: "Draft a customer response", value: "/business response " },
+] as const;
+
+function CapabilityPromptMenu({
+  open,
+  onOpenChange,
+  onPick,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onPick: (value: string) => void;
+}) {
+  return (
+    <div className={`assistant-capability-menu${open ? " open" : ""}`}>
+      <button
+        type="button"
+        className="assistant-capability-trigger"
+        aria-expanded={open}
+        aria-haspopup="listbox"
+        onClick={() => onOpenChange(!open)}
+      >
+        <span>Business operations prompts</span>
+        <ChevronDown size={15} className={open ? "rotate-180" : ""} />
+      </button>
+      {open ? (
+        <ul className="assistant-capability-list" role="listbox" aria-label="Business operations prompts">
+          {CAPABILITY_PROMPTS.map((item) => (
+            <li key={item.label}>
+              <button
+                type="button"
+                role="option"
+                onClick={() => {
+                  onPick(item.value);
+                  onOpenChange(false);
+                }}
+              >
+                {item.label}
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </div>
   );
 }
 
 function AssistantAnswer({
   message,
+  curatedReplay,
   copied,
   canRetry,
   proposalPending,
@@ -640,6 +753,7 @@ function AssistantAnswer({
   onDismiss,
 }: {
   message: AssistantMessage;
+  curatedReplay: boolean;
   copied: boolean;
   canRetry: boolean;
   proposalPending: string;
@@ -665,6 +779,7 @@ function AssistantAnswer({
       <span className="assistant-avatar" aria-hidden="true"><Bot size={16} /></span>
       <div className="turn-body">
         {steps.length ? <ToolProgress steps={steps} open={stepsOpen} onToggle={() => setStepsOpen((open) => !open)} /> : null}
+        {curatedReplay ? <p className="assistant-curated-note">Curated replay — assistant text aligned to cited fixture passages where the original recording was incomplete.</p> : null}
         <AssistantMarkdown id={message.id} text={message.body} />
         {cards.length ? (
           <div className="record-row">

@@ -8,9 +8,11 @@ import {
   CheckCircle2,
   ChevronRight,
   CircleAlert,
+  Clock3,
   Filter,
   History,
   LoaderCircle,
+  Pause,
   Play,
   RefreshCw,
   Search,
@@ -20,6 +22,8 @@ import {
   XCircle,
 } from "lucide-react";
 import { failureMessage, getRun, listRuns, relativeTime, resumeRun } from "@/data/resources";
+import { showcaseEnabled } from "@/showcase/config.ts";
+import { formatActionType } from "./actionLabels";
 import { Badge, Button, type Tone } from "./components";
 
 type RunStatus = "Running" | "Completed" | "Waiting approval" | "Failed" | "Cancelled";
@@ -43,14 +47,23 @@ function readableStep(step: string): string {
   return step.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
-type TimelineStep = { title: string; detail: string; state: "complete" | "failed" };
+type TimelineStep = { title: string; detail: string; state: "complete" | "failed" | "waiting" };
+
+function eventTimelineState(status: string): TimelineStep["state"] {
+  const normalized = status.toLowerCase();
+  if (normalized === "failed") return "failed";
+  if (normalized === "paused" || normalized === "awaiting_approval" || normalized === "running" || normalized === "pending" || normalized === "retry_scheduled") {
+    return "waiting";
+  }
+  return "complete";
+}
 
 function synthesizeTimeline(detail: Awaited<ReturnType<typeof getRun>> | null, selected: AgentRun): TimelineStep[] {
   if (detail?.events.length) {
     return detail.events.map((event) => ({
       title: readableStep(event.step),
       detail: event.error_message || readableStep(event.status),
-      state: event.status === "failed" ? "failed" : "complete",
+      state: eventTimelineState(event.status),
     }));
   }
   const steps: TimelineStep[] = [
@@ -60,16 +73,16 @@ function synthesizeTimeline(detail: Awaited<ReturnType<typeof getRun>> | null, s
   if (detail?.approvals.length) {
     for (const approval of detail.approvals) {
       steps.push({
-        title: `Proposed ${approval.action_type.replaceAll("_", " ")}`,
+        title: `Proposed ${formatActionType(approval.action_type)}`,
         detail: `Approval status: ${approval.status.replaceAll("_", " ")}.`,
-        state: approval.status === "rejected" || approval.status === "failed" ? "failed" : "complete",
+        state: approval.status === "rejected" || approval.status === "failed" ? "failed" : approval.status === "pending" || approval.status === "awaiting_approval" || approval.status === "executing" ? "waiting" : "complete",
       });
     }
   } else {
     steps.push({ title: "No consequential action proposed", detail: "This run did not create a pending approval.", state: "complete" });
   }
   if (selected.status === "Completed") steps.push({ title: "Run finished", detail: "The stored run completed.", state: "complete" });
-  if (selected.status === "Waiting approval") steps.push({ title: "Waiting for human approval", detail: "Execution pauses until a reviewer decides.", state: "complete" });
+  if (selected.status === "Waiting approval") steps.push({ title: "Waiting for human approval", detail: "Execution pauses until a reviewer decides.", state: "waiting" });
   if (selected.status === "Failed") steps.push({ title: "Run failed", detail: detail?.run.error_message || "The stored run did not finish.", state: "failed" });
   if (selected.status === "Cancelled") steps.push({ title: "Run cancelled", detail: "No further action was taken.", state: "failed" });
   return steps;
@@ -87,16 +100,22 @@ export function AgentRunsWorkspace({ onToast, onOpenApprovals, onOpenInbox }: { 
     (status === "All statuses" || run.status === status),
   ), [runs, search, status]);
   useEffect(() => {
-    listRuns().then((rows) => setRuns(rows.map((row) => ({
-      id: row.id,
-      name: row.inquiry_subject || "Customer inquiry follow-up",
-      agent: "Inquiry agent",
-      status: statusLabel(row.status),
-      started: relativeTime(row.started_at),
-      duration: row.finished_at ? "Finished" : "In progress",
-      linked: row.inquiry_subject || "Inquiry",
-      retryable: row.status === "failed",
-    })))).catch((error: unknown) => onToast(failureMessage(error)));
+    listRuns().then((rows) => {
+      const mapped = rows.map((row) => ({
+        id: row.id,
+        name: row.inquiry_subject || "Customer inquiry follow-up",
+        agent: "Inquiry agent",
+        status: statusLabel(row.status),
+        started: relativeTime(row.started_at),
+        duration: row.finished_at ? "Finished" : "In progress",
+        linked: row.inquiry_subject || "Inquiry",
+        retryable: row.status === "failed",
+      }));
+      setRuns(mapped);
+      if (showcaseEnabled() && mapped.length) {
+        setSelected((current) => current ?? mapped[0]);
+      }
+    }).catch((error: unknown) => onToast(failureMessage(error)));
   }, [onToast]);
   useEffect(() => {
     if (!selected) { setDetail(null); return; }
@@ -119,9 +138,9 @@ export function AgentRunsWorkspace({ onToast, onOpenApprovals, onOpenInbox }: { 
       <div className="module-heading"><div><div className="eyebrow"><span className="live-dot" /> Agent execution history</div><h1>Agent Runs</h1><p>Inspect agent activity, evidence, approvals, tool calls, and execution results.</p></div><Badge tone="blue">{runs.filter((run) => run.status === "Running").length} running</Badge></div>
       <section className="panel operations-panel">
         <div className="operations-toolbar"><label className="module-search"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search agent runs" aria-label="Search agent runs" />{search && <button onClick={() => setSearch("")} aria-label="Clear search"><X size={14} /></button>}</label><label className="toolbar-select"><Filter size={14} /><select value={status} onChange={(event) => setStatus(event.target.value)} aria-label="Filter run status"><option>All statuses</option><option>Running</option><option>Completed</option><option>Waiting approval</option><option>Failed</option><option>Cancelled</option></select></label></div>
-        <div className="operations-table runs-table" role="table" aria-label="Agent run history">
-          <div className="operations-row head" role="row"><span>Run</span><span>Agent</span><span>Status</span><span>Started</span><span>Duration</span><span>Linked records</span><span /></div>
-          {filtered.length ? filtered.map((run) => <button className="operations-row" role="row" key={run.id} onClick={() => setSelected(run)}>
+        <div className="operations-table runs-table" aria-label="Agent run history">
+          <div className="operations-row head"><span>Run</span><span>Agent</span><span>Status</span><span>Started</span><span>Duration</span><span>Linked records</span><span /></div>
+          {filtered.length ? filtered.map((run) => <button className="operations-row" type="button" key={run.id} onClick={() => setSelected(run)}>
             <span className="operation-primary"><span className="operation-icon"><Bot size={15} /></span><span><strong>{run.name}</strong><small>{run.agent}</small></span></span><span>{run.agent}</span><span><Badge tone={toneFor(run.status)}>{run.status}</Badge></span><span>{run.started}</span><span>{run.duration}</span><span>{run.linked}</span><ChevronRight size={15} />
           </button>) : <div className="module-empty"><History size={25} /><strong>No agent runs found</strong><p>Change the search or status filter to view other runs.</p><Button size="sm" onClick={() => { setSearch(""); setStatus("All statuses"); }}>Clear filters</Button></div>}
         </div>
@@ -132,8 +151,9 @@ export function AgentRunsWorkspace({ onToast, onOpenApprovals, onOpenInbox }: { 
         <div className="drawer-content">
           <div className="detail-status"><Badge tone={toneFor(selected.status)}>{selected.status}</Badge><span>{selected.duration}</span></div>
           <div className="sandbox-callout"><Terminal size={16} /><span><strong>What happened</strong><small>This view explains initiation, retrieved context, proposed actions, approvals, and the business outcome.</small></span></div>
-          <section className="run-section"><h3>Execution timeline</h3><div className="run-timeline">{timeline.map((event, index) => <RunStep key={`${event.title}-${index}`} icon={event.state === "failed" ? AlertTriangle : event.title.includes("approval") ? ShieldCheck : Play} title={event.title} detail={event.detail} state={event.state} />)}</div></section>
-          <section className="run-section"><h3>Approvals required</h3>{proposed.length ? <div className="evidence-list">{proposed.map((approval) => <div key={approval.id}><ShieldCheck size={14} /><span><strong>{approval.action_type.replaceAll("_", " ")}</strong><small>{approval.status.replaceAll("_", " ")}</small></span></div>)}</div> : <p className="detail-copy">No approval is linked to this run.</p>}</section>
+          <section className="run-section"><h3>Execution summary</h3><p className="detail-copy">{detail?.run.error_message ? detail.run.error_message : selected.status === "Completed" ? "The inquiry agent finished after proposing governed actions. External delivery and CRM writes stay behind approvals." : selected.status === "Waiting approval" ? "The run paused while a reviewer inspects the proposed action." : "Recorded steps below show how context was loaded and which actions were proposed."}</p></section>
+          <section className="run-section"><h3>Execution timeline</h3><div className="run-timeline" aria-label="Run step timeline">{timeline.map((event, index) => <RunStep key={`${event.title}-${index}`} icon={event.state === "failed" ? AlertTriangle : event.state === "waiting" ? (event.title.toLowerCase().includes("approval") ? ShieldCheck : Pause) : Play} title={event.title} detail={event.detail} state={event.state} />)}</div></section>
+          <section className="run-section"><h3>Approvals required</h3>{proposed.length ? <div className="evidence-list">{proposed.map((approval) => <div key={approval.id}><ShieldCheck size={14} /><span><strong>{formatActionType(approval.action_type)}</strong><small>{approval.status.replaceAll("_", " ")}</small></span></div>)}</div> : <p className="detail-copy">No approval is linked to this run.</p>}</section>
           <section className="run-section"><h3>Linked business record</h3><div className="evidence-list"><div><Building2 size={14} /><span><strong>{selected.linked}</strong><small>{detail?.run.error_message || selected.status}</small></span>{onOpenInbox && selected.linked !== "Inquiry" ? <Button size="sm" onClick={() => onOpenInbox(selected.linked)}>Open conversation</Button> : null}</div></div></section>
           {selected.status === "Failed" && <div className="state-banner error"><CircleAlert size={16} /><span><strong>Run failed</strong><small>{detail?.run.error_message || "The stored run did not finish."}</small></span></div>}
           {selected.status === "Completed" && <div className="execution-result"><CheckCircle2 size={17} /><span><strong>Run completed</strong><small>The stored run finished. External delivery stays behind an approval.</small></span></div>}
@@ -181,6 +201,8 @@ export function AgentRunsWorkspace({ onToast, onOpenApprovals, onOpenInbox }: { 
   );
 }
 
-function RunStep({ icon: Icon, title, detail, state }: { icon: typeof Play; title: string; detail: string; state: "complete" | "failed" }) {
-  return <div className={`run-step ${state}`}><span>{state === "failed" ? <XCircle size={14} /> : <Icon size={14} />}</span><div><strong>{title}</strong><small>{detail}</small></div>{state === "failed" ? <AlertTriangle size={14} /> : <Check size={14} />}</div>;
+function RunStep({ icon: Icon, title, detail, state }: { icon: typeof Play; title: string; detail: string; state: TimelineStep["state"] }) {
+  const trailing = state === "failed" ? <AlertTriangle size={14} /> : state === "waiting" ? <Clock3 size={14} /> : <Check size={14} />;
+  const leading = state === "failed" ? <XCircle size={14} /> : <Icon size={14} />;
+  return <div className={`run-step ${state}`}><span>{leading}</span><div><strong>{title}</strong><small>{detail}</small></div>{trailing}</div>;
 }

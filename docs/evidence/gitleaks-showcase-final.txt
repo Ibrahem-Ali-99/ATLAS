@@ -1,0 +1,12 @@
+gitleaks 8.x — ATLAS showcase hardening
+Config: .gitleaks.toml (no showcase directory path exclusions)
+
+Scan: showcase/fixtures
+Result: no leaks found
+
+Scan: apps/web-rebuild/.showcase/out
+Result: no leaks found
+
+Allowlist (regexTarget=line, narrow):
+- "idempotency_key": "<64-char hex>" (recorded workflow idempotency hashes)
+- "snapshot.json": "<64-char hex>" / "api-inventory.json": "<64-char hex>" (manifest fixture_sha256 checksums)

@@ -66,6 +66,10 @@ import { SettingsWorkspace } from "@/presentation/settings";
 import { SelfServiceOnboarding } from "@/presentation/self-service-onboarding";
 import { WorkflowsWorkspace } from "@/presentation/workflows";
 import { applyTheme, readStoredPreference, resolveTheme, type ResolvedTheme, type ThemePreference } from "@/lib/theme";
+import { showcaseEnabled } from "@/showcase/config.ts";
+import { loadShowcaseSnapshot } from "@/showcase/loader.ts";
+import { resetShowcaseState } from "@/showcase/state.ts";
+import { ShowcaseActivityLog, ShowcaseBanner } from "@/showcase/banner.tsx";
 
 const navigation = [
   { label: "Overview", icon: LayoutDashboard },
@@ -85,6 +89,11 @@ const navigation = [
   { label: "Settings", icon: Settings },
 ];
 
+function navDisplayLabel(label: string): string {
+  if (showcaseEnabled() && label === "Workflows") return "Automation Studio";
+  return label;
+}
+
 const ORG_KEY = "atlas.rebuild.organization";
 const RECORDING_SLUG = "atlas-demo";
 const PREFER_FLAGSHIP_KEY = "atlas.rebuild.preferFlagship";
@@ -100,6 +109,10 @@ function defaultMembership(
   memberships: Session["memberships"],
   saved: string | null,
 ): Session["memberships"][number] | undefined {
+  if (showcaseEnabled()) {
+    const flagship = memberships.find((item) => item.organization_slug === RECORDING_SLUG);
+    if (flagship) return flagship;
+  }
   if (saved) {
     const remembered = memberships.find((item) => item.organization_id === saved);
     if (remembered) return remembered;
@@ -131,6 +144,9 @@ export function Workspace() {
       }
     };
     media.addEventListener("change", onSystemThemeChange);
+    if (showcaseEnabled()) {
+      void loadShowcaseSnapshot().then((snapshot) => resetShowcaseState(snapshot));
+    }
     getSession()
       .then((next) => {
         setSession(next);
@@ -271,12 +287,19 @@ function Shell({
     };
   }, [organizationId]);
 
+  useEffect(() => {
+    document.body.classList.toggle("mobile-nav-open", sidebarOpen);
+    return () => document.body.classList.remove("mobile-nav-open");
+  }, [sidebarOpen]);
+
   function navigate(label: string) {
     setActiveNav(label);
     setSidebarOpen(false);
     setProfileOpen(false);
     setOrgOpen(false);
     setSearchOpen(false);
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    void loadNavCounts(organizationId).then(setCounts);
   }
 
   function openCrm(section: CRMSection, query: string) {
@@ -310,7 +333,7 @@ function Shell({
           <Button variant="ghost" size="icon" className="sidebar-close" aria-label="Close navigation" onClick={() => setSidebarOpen(false)}><X size={18} /></Button>
         </div>
         <div className="org-wrap">
-          <button className="org-switcher" onClick={() => setOrgOpen(!orgOpen)} aria-expanded={orgOpen} aria-label="Organization">
+          <button className="org-switcher" onClick={() => setOrgOpen(!orgOpen)} aria-expanded={orgOpen}>
             <span className="org-logo">{initials(organizationName)}</span>
             {!collapsed && (
               <>
@@ -340,9 +363,9 @@ function Shell({
             <div key={label}>
               {index === 0 && !collapsed && <p className="nav-section">Work</p>}
               {label === "Monitoring" && !collapsed && <p className="nav-section">Manage</p>}
-              <button className={`nav-item ${activeNav === label ? "nav-item-active" : ""}`} aria-current={activeNav === label ? "page" : undefined} title={collapsed ? label : undefined} onClick={() => navigate(label)}>
+              <button className={`nav-item ${activeNav === label ? "nav-item-active" : ""}`} aria-current={activeNav === label ? "page" : undefined} title={collapsed ? navDisplayLabel(label) : undefined} onClick={(event) => { event.currentTarget.blur(); navigate(label); }}>
                 <Icon size={17} strokeWidth={1.8} />
-                {!collapsed && <span>{label}</span>}
+                {!collapsed && <span>{navDisplayLabel(label)}</span>}
                 {!collapsed && count && counts[count] !== undefined && <span className="nav-count">{counts[count]}</span>}
               </button>
             </div>
@@ -356,6 +379,12 @@ function Shell({
         </div>
       </aside>
       <div className="main-column">
+        {showcaseEnabled() ? (
+          <div className="showcase-workspace-chrome" role="region" aria-label="Showcase notice">
+            <ShowcaseBanner />
+            <ShowcaseActivityLog />
+          </div>
+        ) : null}
         {membership?.organization_lifecycle_status === "suspended" ? (
           <div className="review-callout" role="status"><AlertCircle size={17} /><span><strong>This workspace is suspended</strong><p>Existing records remain visible. New work is blocked until an operator restores the workspace.</p></span></div>
         ) : null}
@@ -367,11 +396,11 @@ function Shell({
             <div className="breadcrumbs" aria-label="Breadcrumb">
               <span>{organizationName}</span>
               <ChevronRight size={13} />
-              <strong>{activeNav}</strong>
+              <strong>{navDisplayLabel(activeNav)}</strong>
             </div>
           </div>
           <div className="topbar-actions">
-            <button className="command-search" aria-label="Search workspace" aria-keyshortcuts="Control+K" onClick={() => setSearchOpen(true)}>
+            <button className="command-search" aria-keyshortcuts="Control+K" onClick={() => setSearchOpen(true)}>
               <Search size={15} />
               <span>Search workspace</span>
               <kbd><Command size={11} /> K</kbd>
@@ -406,13 +435,20 @@ function Shell({
             </div>
           </div>
         </header>
-        {activeNav === "Overview" ? <Overview organizationId={organizationId} organizationName={organizationName} firstName={firstName} onApproved={() => void loadNavCounts(organizationId).then(setCounts)} onOpenSetup={(section, crm) => { if (crm) openCrm(crm, ""); else navigate(section); }} onOpenIntelligence={() => navigate("Intelligence")} onOpenApprovals={() => navigate("Approvals")} /> : null}
+        <div className="workspace-viewport">
+        {activeNav === "Overview" ? <Overview organizationId={organizationId} organizationName={organizationName} firstName={firstName} onApproved={() => void loadNavCounts(organizationId).then(setCounts)} onOpenSetup={(section, crm) => { if (crm) openCrm(crm, ""); else navigate(section); }} onOpenIntelligence={() => navigate("Intelligence")} onOpenApprovals={() => navigate("Approvals")} onNavigate={navigate} /> : null}
         {activeNav === "Intelligence" ? <IntelligenceWorkspace onToast={setToast} onOpenAssistant={(prompt) => { setAssistantPrompt(prompt); navigate("Assistant"); }} /> : null}
         {activeNav === "CRM" ? <CRMWorkspace section={crmSection} onSectionChange={setCrmSection} onToast={setToast} focusQuery={crmFocus} onOpenInbox={() => navigate("Inbox")} /> : null}
         {activeNav === "Inbox" ? <InboxWorkspace onToast={setToast} onOpenCrm={openCrm} focusQuery={inboxFocus} /> : null}
         {activeNav === "Assistant" ? <AssistantWorkspace onToast={setToast} initialPrompt={assistantPrompt} /> : null}
         {activeNav === "Knowledge" ? <KnowledgeWorkspace onToast={setToast} /> : null}
-        {activeNav === "Approvals" ? <ApprovalsWorkspace onToast={setToast} onOpenCrm={(query) => openCrm("Companies", query)} /> : null}
+        {activeNav === "Approvals" ? (
+          <ApprovalsWorkspace
+            onToast={setToast}
+            onOpenCrm={(query) => openCrm("Companies", query)}
+            onCountsChange={() => void loadNavCounts(organizationId).then(setCounts)}
+          />
+        ) : null}
         {activeNav === "Workflows" ? <WorkflowsWorkspace onToast={setToast} /> : null}
         {activeNav === "Agent Runs" ? <AgentRunsWorkspace onToast={setToast} onOpenApprovals={() => navigate("Approvals")} onOpenInbox={(query) => { setInboxFocus(query); navigate("Inbox"); }} /> : null}
         {activeNav === "Analytics" ? <AnalyticsWorkspace onToast={setToast} onOpenCrm={() => navigate("CRM")} /> : null}
@@ -431,6 +467,7 @@ function Shell({
             onOpenBilling={() => navigate("Billing")}
           />
         ) : null}
+        </div>
         {toast ? <div className="toast" role="status"><CheckCircle2 size={16} />{toast}</div> : null}
         <WorkspaceSearch open={searchOpen} onClose={() => setSearchOpen(false)} onNavigate={navigate} onRecord={openCrm} />
       </div>
@@ -536,6 +573,7 @@ function Overview({
   onOpenSetup,
   onOpenIntelligence,
   onOpenApprovals,
+  onNavigate,
 }: {
   organizationId: string;
   organizationName: string;
@@ -544,6 +582,7 @@ function Overview({
   onOpenSetup: (section: string, crm?: CRMSection) => void;
   onOpenIntelligence: () => void;
   onOpenApprovals: () => void;
+  onNavigate: (section: string) => void;
 }) {
   const [period, setPeriod] = useState("30d");
   const [data, setData] = useState<OverviewSnapshot | null>(null);
@@ -650,6 +689,23 @@ function Overview({
   return (
     <>
       <main>
+        {showcaseEnabled() ? (
+          <section className="showcase-command-rail" aria-label="Explore the showcase">
+            {[
+              ["Assistant", "Recorded answers with citations and tool traces"],
+              ["Agent Runs", "Objective, stages, and approval checkpoints"],
+              ["Workflows", "Automation Studio — successful run and rejection"],
+              ["Approvals", "Human control over consequential actions"],
+              ["Knowledge", "Document inspection and retrieval evidence"],
+              ["CRM", "Summit Lane companies, leads, and opportunities"],
+            ].map(([section, hint]) => (
+              <button key={section} type="button" onClick={() => onNavigate(section)}>
+                <strong>{navDisplayLabel(section)}</strong>
+                <span>{hint}</span>
+              </button>
+            ))}
+          </section>
+        ) : null}
         <div className="page-heading">
           <div>
             <div className="eyebrow"><span className="live-dot" /> {industry?.pack.name ?? "Workspace"}</div>
@@ -680,6 +736,7 @@ function Overview({
           />
         </section>
         {(() => {
+          if (showcaseEnabled()) return null;
           const industryCards = (industry?.metrics.definitions ?? [])
             .filter((item) => item.key !== "open_inquiries" && item.key !== "qualified_leads")
             .slice(0, 4)
@@ -789,10 +846,10 @@ function Overview({
               <Button variant="secondary" size="sm" onClick={() => setFilterOpen(true)}><ListFilter size={14} /> Filter</Button>
             </div>
           </div>
-          <div className="activity-table" role="table" aria-label="Recent customer activity">
-            <div className="activity-row table-head" role="row"><span>Company</span><span>Activity</span><span>Time</span><span /></div>
+          <div className="activity-table" aria-label="Recent customer activity">
+            <div className="activity-row table-head"><span>Company</span><span>Activity</span><span>Time</span><span /></div>
             {filteredActivities.length ? filteredActivities.map((item) => (
-              <button className="activity-row" role="row" key={item.id} onClick={() => setSelectedActivity(item)}>
+              <button className="activity-row" type="button" key={item.id} onClick={() => setSelectedActivity(item)}>
                 <span className="company-cell"><Avatar initials={item.initials} tone={item.tone} /><strong>{item.company}</strong></span>
                 <span className="activity-copy"><strong>{item.text}</strong><small>{item.detail}</small></span>
                 <span className="time-cell">{item.time}</span>

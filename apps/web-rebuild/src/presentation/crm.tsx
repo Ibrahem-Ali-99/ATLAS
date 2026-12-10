@@ -154,7 +154,7 @@ export function CRMWorkspace({
   const [confirmArchive, setConfirmArchive] = useState<CRMRecord | null>(null);
   const [confirmConvert, setConfirmConvert] = useState<CRMRecord | null>(null);
   const [rowMenuId, setRowMenuId] = useState<string | null>(null);
-  const pageSize = 4;
+  const pageSize = 10;
   useEffect(() => {
     loadTeam().then((rows) => setMembers(rows.map((member) => ({ user_id: member.user_id, full_name: member.full_name })))).catch(() => undefined);
     listPipelineStages().then(setPipelineStages).catch(() => undefined);
@@ -397,8 +397,8 @@ export function CRMWorkspace({
           </div>
 
           <div className="crm-table-scroll">
-            <div className="crm-table" role="table" aria-label={`${section} records`}>
-              <div className="crm-table-row crm-table-head" role="row">
+            <div className="crm-table" aria-label={`${section} records`}>
+              <div className="crm-table-row crm-table-head">
                 <span><input type="checkbox" aria-label="Select all visible records" checked={pageRows.length > 0 && pageRows.every((record) => selected.includes(record.id))} onChange={(event) => setSelected(event.target.checked ? [...new Set([...selected, ...pageRows.map((record) => record.id)])] : selected.filter((id) => !pageRows.some((record) => record.id === id)))} /></span>
                 <button onClick={() => changeSort("name")}>Name {sort === "name" && (sortAsc ? <ArrowUp size={12} /> : <ArrowDown size={12} />)}</button>
                 <span>{section === "Companies" ? "Account detail" : section === "Contacts" ? "Company" : "Context"}</span>
@@ -411,7 +411,7 @@ export function CRMWorkspace({
                 <TableLoading />
               ) : pageRows.length ? (
                 pageRows.map((record) => (
-                  <div className="crm-table-row" role="row" key={record.id}>
+                  <div className="crm-table-row" key={record.id}>
                     <span><input type="checkbox" aria-label={`Select ${record.name}`} checked={selected.includes(record.id)} onChange={(event) => setSelected(event.target.checked ? [...selected, record.id] : selected.filter((id) => id !== record.id))} /></span>
                     <button className="crm-primary-cell" onClick={() => setDetail(record)}>
                       <Avatar initials={initials(record.name)} tone={toneFor(record.status)} size="sm" />

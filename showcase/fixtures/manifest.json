@@ -1,0 +1,121 @@
+{
+  "captured_at": "2026-12-10T12:22:09.962219+00:00",
+  "source_commit": "098a89640df7be60c58282a45cddc48032f175d0",
+  "dataset": "summit-lane-atlas-demo",
+  "providers": {
+    "llm": "double",
+    "embedding": "double",
+    "billing": "sandbox",
+    "email": "sandbox"
+  },
+  "organization_slug": "atlas-demo",
+  "organization_name": "Summit Lane Group",
+  "fixture_sha256": {
+    "snapshot.json": "8eb952a17f1c8a5ccec93e66150a502836d7e19ad3b46375c634356d227cdc89",
+    "api-inventory.json": "ee2481d494afb4d3d0665dbbc2af58a8289e499126e748bc53ce09cb075c6caa"
+  },
+  "recording_database": "atlas_e2e_499e83dbbb7f45ceb1e2d1a1bb44053c",
+  "scenario_traces": [
+    {
+      "scenario": "interactive",
+      "evidence": {
+        "studio_success": {
+          "workflow_id": "85a4157f-913b-4e94-8b22-14d1dd5d8958",
+          "workflow_name": "Consultation handoff with approval",
+          "run_id": "a337fa08-7540-4d11-b5e1-42e9377708d5",
+          "state": "succeeded",
+          "task_id": "5170282c-da37-4794-bf52-c1059babc4a9",
+          "approval_id": "a158c2c4-f225-4cca-a1b4-f0b1e70f34ef",
+          "lead_id": "a20dd33a-369a-4169-b50c-be97c97858a4"
+        },
+        "studio_approval_rejection": {
+          "workflow_id": "8ceae101-b9a0-4984-8de8-5be1693c2fdb",
+          "failure_run_id": "7df49f78-4d7f-46c9-9c2e-3720a57662ad",
+          "failure_state": "rejected",
+          "error_code": "approval_rejected"
+        },
+        "agent_checkpoint": {
+          "run_id": "98449354-cf90-40db-ac35-594dcc7d3cf8",
+          "inquiry_id": "8d1bc3a8-df5e-411d-a7bf-0546aebff178",
+          "status": "awaiting_approval",
+          "event_count": 7,
+          "mode": "checkpoint"
+        },
+        "agent_completed": {
+          "run_id": "98449354-cf90-40db-ac35-594dcc7d3cf8",
+          "inquiry_id": "8d1bc3a8-df5e-411d-a7bf-0546aebff178",
+          "status": "completed",
+          "event_count": 11,
+          "mode": "completed"
+        },
+        "assistant_seed": [
+          {
+            "title": "Urgent follow-ups",
+            "conversation_id": "f09f907e-faa6-4725-a554-ec3cf946c88f",
+            "ok": true,
+            "sources": 8,
+            "answer_preview": "Leads to handle first. Showing 8 of 42.\n- Northgate expansion is new \u2014 Qualified account with active follow-up where applicable.. Contact: Noah Okafor.\n- Summit expansion is new \u2014 Qualified account with active follow-up ",
+            "follow_up_ok": true
+          },
+          {
+            "title": "Unassigned qualified leads",
+            "conversation_id": "9d35d576-d93d-412f-9bec-eea7413b8cda",
+            "ok": true,
+            "sources": 0,
+            "answer_preview": "No leads need attention. Nothing is new, contacted, or qualified.",
+            "follow_up_ok": true
+          },
+          {
+            "title": "Policy comparison",
+            "conversation_id": "c880a8f8-0d90-4b02-bd69-6dc3db718f55",
+            "ok": true,
+            "sources": 1,
+            "answer_preview": "This consultation policy governs customer inquiries service commitments. Consultations are acknowledged within one business day. Pricing is confirmed in writing before any service commitment. Cold-chain transfers require",
+            "follow_up_ok": true
+          },
+          {
+            "title": "Customer interaction summary",
+            "conversation_id": "4913f9a1-26dd-4faa-9f5a-37353a5360fb",
+            "ok": true,
+            "sources": 0,
+            "answer_preview": "No company named 'keystone holdings recent interactions and outstanding opportunities' is stored in this workspace.",
+            "follow_up_ok": true
+          },
+          {
+            "title": "Cold-chain policy",
+            "conversation_id": "3746dede-2f29-4fe4-a2f3-709b967865c8",
+            "ok": true,
+            "sources": 1,
+            "answer_preview": "This consultation policy governs customer inquiries service commitments. Consultations are acknowledged within one business day. Pricing is confirmed in writing before any service commitment. Cold-chain transfers require",
+            "follow_up_ok": true
+          },
+          {
+            "title": "Opportunity priorities",
+            "conversation_id": "48e8c987-3463-45bd-b412-fe21356cac1e",
+            "ok": true,
+            "sources": 0,
+            "answer_preview": "I can help with general business questions and workspace-specific work. Ask about a customer, document, or operation when you need answers grounded in your records.",
+            "follow_up_ok": true
+          },
+          {
+            "title": "Follow-up task draft",
+            "conversation_id": "c761a223-ceef-4244-9bab-273fdb9f1fd3",
+            "ok": true,
+            "sources": 0,
+            "answer_preview": "No lead in this organization matches \"Southbank Holdings\".",
+            "follow_up_ok": true
+          }
+        ]
+      }
+    },
+    {
+      "scenario": "bootstrap",
+      "organization_id": "73f4c222-15c5-453a-8106-c70e972fb403",
+      "organization_slug": "atlas-demo",
+      "organization_name": "Summit Lane Group",
+      "recorded_keys": 44,
+      "misses": 0
+    }
+  ],
+  "miss_count": 0
+}

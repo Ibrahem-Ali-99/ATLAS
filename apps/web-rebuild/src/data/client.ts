@@ -19,6 +19,10 @@ export function setCsrfToken(token: string | null): void {
 }
 
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
+  if (process.env.NEXT_PUBLIC_SHOWCASE_MODE === "1") {
+    const { showcaseApiFetch } = await import("@/showcase/transport.ts");
+    return showcaseApiFetch<T>(path, init);
+  }
   const headers = new Headers(init.headers);
   const formData = typeof FormData !== "undefined" && init.body instanceof FormData;
   if (init.body !== undefined && !formData && !headers.has("Content-Type")) {
@@ -66,6 +70,10 @@ export async function apiStream<T>(
   onPhase?: (phase: string) => void,
   signal?: AbortSignal,
 ): Promise<T> {
+  if (process.env.NEXT_PUBLIC_SHOWCASE_MODE === "1") {
+    const { showcaseApiStream } = await import("@/showcase/transport.ts");
+    return showcaseApiStream<T>(path, body, onToken, onPhase);
+  }
   const headers = new Headers({
     Accept: "text/event-stream",
     "Content-Type": "application/json",

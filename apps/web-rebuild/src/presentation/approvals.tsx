@@ -22,8 +22,9 @@ import {
 } from "lucide-react";
 import { decideApprovalRow, executeApprovalRow, failureMessage, listApprovalRows, loadTeam } from "@/data/resources";
 import { Badge, Button, Modal, type Tone } from "./components";
+import { formatActionType as actionLabel } from "./actionLabels";
 
-type ApprovalStatus = "Pending" | "Approved" | "Rejected" | "Executed" | "Failed";
+type ApprovalStatus = "Pending" | "Approved" | "Rejected" | "Executed" | "Failed" | "Executing";
 type SummaryRow = { label: string; value: string };
 type Approval = {
   id: string;
@@ -62,11 +63,26 @@ function firstText(...values: unknown[]): string {
 function humanizeWhen(value: string): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
-  return date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short", timeZoneName: "short" });
+  try {
+    return date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short", timeZoneName: "short" });
+  } catch {
+    return date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+  }
 }
 
-function actionLabel(actionType: string): string {
-  return actionType.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+const APPROVAL_STATUS_MAP: Record<string, ApprovalStatus> = {
+  pending: "Pending",
+  approved: "Approved",
+  rejected: "Rejected",
+  executed: "Executed",
+  failed: "Failed",
+  executing: "Executing",
+  needs_attention: "Failed",
+  expired: "Rejected",
+};
+
+function approvalStatusFor(rowStatus: string): ApprovalStatus {
+  return APPROVAL_STATUS_MAP[rowStatus] ?? (rowStatus ? (rowStatus.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase()) as ApprovalStatus) : "Failed");
 }
 
 function leadIdFrom(payload: Record<string, unknown>): string | null {
@@ -190,7 +206,6 @@ function mapApproval(
   names: Map<string, string>,
   leads: Map<string, { title?: string; company?: string; contact?: string; status?: string }>,
 ): Approval {
-  const statusMap: Record<string, ApprovalStatus> = { pending: "Pending", approved: "Approved", rejected: "Rejected", executed: "Executed", failed: "Failed", executing: "Approved", needs_attention: "Failed", expired: "Rejected" };
   const requester = names.get(row.requested_by) || "Workspace member";
   const payload = row.payload && typeof row.payload === "object" ? row.payload : {};
   const lead = leadIdFrom(payload);
@@ -202,7 +217,7 @@ function mapApproval(
     action: built.action,
     requester,
     company: built.company,
-    status: statusMap[row.status] || "Pending",
+    status: approvalStatusFor(row.status),
     created: String(row.created_at || "").slice(0, 10),
     destination: built.destination,
     actionType: row.action_type,
@@ -214,9 +229,17 @@ function mapApproval(
 }
 
 const toneFor = (status: ApprovalStatus): Tone =>
-  status === "Pending" ? "amber" : status === "Executed" || status === "Approved" ? "green" : "red";
+  status === "Pending" ? "amber" : status === "Executing" ? "blue" : status === "Executed" || status === "Approved" ? "green" : "red";
 
-export function ApprovalsWorkspace({ onToast, onOpenCrm }: { onToast: (message: string) => void; onOpenCrm?: (query: string) => void }) {
+export function ApprovalsWorkspace({
+  onToast,
+  onOpenCrm,
+  onCountsChange,
+}: {
+  onToast: (message: string) => void;
+  onOpenCrm?: (query: string) => void;
+  onCountsChange?: () => void;
+}) {
   const [approvals, setApprovals] = useState<Approval[]>([]);
   const [pendingTotal, setPendingTotal] = useState(0);
   const [search, setSearch] = useState("");
@@ -248,9 +271,9 @@ export function ApprovalsWorkspace({ onToast, onOpenCrm }: { onToast: (message: 
           id: row.id,
           title: row.action_type || "Approval request",
           action: row.action_type || "Approval request",
-          requester: "Workspace member",
+          requester: names.get(row.requested_by) || "Workspace member",
           company: "Workspace record",
-          status: "Pending" as ApprovalStatus,
+          status: approvalStatusFor(row.status),
           created: String(row.created_at || "").slice(0, 10),
           destination: row.action_type || "approval",
           actionType: row.action_type,
@@ -261,9 +284,10 @@ export function ApprovalsWorkspace({ onToast, onOpenCrm }: { onToast: (message: 
         };
       }
     });
-    setPendingTotal(snapshot.pendingTotal || mapped.filter((item) => item.status === "Pending").length);
+    setPendingTotal(snapshot.pendingTotal);
     setApprovals(mapped);
     setSelected((current) => (current ? mapped.find((item) => item.id === current.id) || null : null));
+    onCountsChange?.();
   };
   useEffect(() => {
     reload().catch((error: unknown) => onToast(failureMessage(error)));
@@ -283,10 +307,10 @@ export function ApprovalsWorkspace({ onToast, onOpenCrm }: { onToast: (message: 
     <main className="module-main operations-main">
       <div className="module-heading"><div><div className="eyebrow"><span className="live-dot" /> Governed actions</div><h1>Approvals</h1><p>Review proposed workspace changes before they are executed.</p></div><Badge tone="amber">{pendingTotal} pending</Badge></div>
       <section className="panel operations-panel">
-        <div className="operations-toolbar"><label className="module-search"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search approval requests" aria-label="Search approval requests" />{search && <button onClick={() => setSearch("")} aria-label="Clear search"><X size={14} /></button>}</label><label className="toolbar-select"><Filter size={14} /><select value={status} onChange={(event) => setStatus(event.target.value)} aria-label="Filter by approval status"><option>All statuses</option><option>Pending</option><option>Approved</option><option>Rejected</option><option>Executed</option><option>Failed</option></select></label></div>
-        <div className="operations-table approvals-table" role="table" aria-label="Approval review queue">
-          <div className="operations-row head" role="row"><span>Request</span><span>Requester</span><span>Affected account</span><span>Status</span><span>Created</span><span /></div>
-          {filtered.length ? filtered.map((approval) => <button className="operations-row" role="row" key={approval.id} onClick={() => { setSelected(approval); setReason(""); setTechOpen(false); }}>
+        <div className="operations-toolbar"><label className="module-search"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search approval requests" aria-label="Search approval requests" />{search && <button onClick={() => setSearch("")} aria-label="Clear search"><X size={14} /></button>}</label><label className="toolbar-select"><Filter size={14} /><select value={status} onChange={(event) => setStatus(event.target.value)} aria-label="Filter by approval status"><option>All statuses</option><option>Pending</option><option>Approved</option><option>Rejected</option><option>Executed</option><option>Failed</option><option>Executing</option></select></label></div>
+        <div className="operations-table approvals-table" aria-label="Approval review queue">
+          <div className="operations-row head"><span>Request</span><span>Requester</span><span>Affected account</span><span>Status</span><span>Created</span><span /></div>
+          {filtered.length ? filtered.map((approval) => <button className="operations-row" type="button" key={approval.id} data-approval-status={approval.status} onClick={() => { setSelected(approval); setReason(""); setTechOpen(false); }}>
             <span className="operation-primary"><span className="operation-icon"><FileCheck2 size={15} /></span><span><strong>{approval.title}</strong><small>{approval.summary.find((row) => row.label === "Purpose" || row.label === "Proposed message" || row.label === "Task title" || row.label === "Reason for the change")?.value || approval.summary.find((row) => row.label === "Customer or contact" || row.label === "Associated company")?.value || approval.summary.find((row) => row.label === "Requested action")?.value || approval.destination}</small></span></span>
             <span>{approval.requester}</span><span>{approval.company}</span><span><Badge tone={toneFor(approval.status)}>{approval.status}</Badge></span><span>{approval.created}</span><ChevronRight size={15} />
           </button>) : <div className="module-empty"><BadgeCheck size={25} /><strong>No approval requests found</strong><p>Change the search or status filter to see other requests.</p><Button size="sm" onClick={() => { setSearch(""); setStatus("All statuses"); }}>Clear filters</Button></div>}

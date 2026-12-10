@@ -9,7 +9,13 @@
     "lint": "eslint",
     "test:unit": "node --experimental-strip-types --test src/data/client.test.ts src/data/session.test.ts src/data/resources.test.ts",
     "typecheck": "tsc --noEmit",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "build:showcase": "node showcase/build.mjs",
+    "test:showcase": "node --experimental-strip-types --test showcase/showcase.test.mjs src/showcase/state.test.ts src/showcase/fixture-resolve.test.ts",
+    "e2e:showcase": "playwright test -c playwright.showcase.config.ts",
+    "capture:showcase-screenshots": "node showcase/capture-screenshots.mjs",
+    "capture:visual-acceptance": "node showcase/capture-visual-acceptance.mjs",
+    "capture:checkpoint": "node showcase/capture-checkpoint.mjs"
   },
   "dependencies": {
     "@xyflow/react": "^12.12.1",
@@ -19,6 +25,7 @@
     "react-dom": "19.3.0"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "^1.65.1",
     "@tailwindcss/postcss": "4.3.5",
     "@types/node": "^22",

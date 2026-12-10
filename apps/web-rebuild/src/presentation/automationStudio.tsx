@@ -14,7 +14,7 @@ import {
   type Node,
   type NodeProps,
 } from "@xyflow/react";
-import { ArrowLeft, Check, CircleAlert, GitBranch, Pause, Play, Plus, RefreshCw, RotateCcw, Save, ShieldCheck, Sparkles, Workflow } from "lucide-react";
+import { ArrowLeft, Check, ChevronRight, CircleAlert, GitBranch, PanelRightClose, Pause, Play, Plus, RefreshCw, RotateCcw, Save, ShieldCheck, Sparkles, Workflow } from "lucide-react";
 import {
   activateAutomationStudioWorkflow,
   cancelAutomationStudioRun,
@@ -37,20 +37,39 @@ import {
   type StudioTemplate,
   type StudioWorkflow,
 } from "@/data/resources";
+import { showcaseEnabled } from "@/showcase/config.ts";
+import { loadShowcaseSnapshot } from "@/showcase/loader.ts";
 import { Badge, Button } from "./components";
 
 type StudioNodeData = { label: string; type: string; config: Record<string, unknown>; support: StudioRegistryNode["execution_support"]; sourceHandles?: string[]; state?: string };
 type FlowNode = Node<StudioNodeData>;
 const nodeTypes = { studio: StudioNode };
 
+function formatStudioType(value: string): string {
+  const labels: Record<string, string> = {
+    manual_trigger: "Manual trigger",
+    human_approval: "Human approval",
+    condition: "Condition",
+    action: "Action",
+    end: "End",
+    new_inquiry: "New inquiry",
+    new_lead: "New lead",
+    scheduled: "Scheduled",
+    intelligence_insight: "Insight trigger",
+  };
+  return labels[value] ?? value.replaceAll("_", " ");
+}
+
 function StudioNode({ data, selected }: NodeProps<FlowNode>) {
   const sourceHandles = data.sourceHandles || ["default"];
   return (
-    <div className={`studio-node ${selected ? "studio-node-selected" : ""} ${data.state ? `studio-node-${data.state}` : ""}`}>
+    <div className={`studio-node ${selected ? "studio-node-selected" : ""}`}>
       <Handle type="target" position={Position.Left} className="studio-handle" />
       <div className="studio-node-kicker"><span><Workflow size={12} /></span>{data.type.replaceAll("_", " ")}</div>
       <strong>{data.label}</strong>
-      <small>{data.state || (data.support === "draft_only" ? "Design-only" : data.support === "unavailable" ? "Unavailable" : "Validated")}</small>
+      <span className={`studio-node-status ${data.state || (data.support === "draft_only" ? "draft" : data.support === "unavailable" ? "unavailable" : "ready")}`}>
+        {data.state ? data.state.replaceAll("_", " ") : data.support === "draft_only" ? "Design-only" : data.support === "unavailable" ? "Unavailable" : "Validated"}
+      </span>
       {sourceHandles.map((handle, index) => <Handle key={handle} type="source" position={Position.Right} id={handle === "default" ? undefined : handle} className="studio-handle" style={{ top: `${((index + 1) / (sourceHandles.length + 1)) * 100}%` }} />)}
     </div>
   );
@@ -60,13 +79,48 @@ function toFlowNodes(graph: StudioGraph, registry: StudioRegistryNode[], stepSta
   const definitions = new Map(registry.map((item) => [item.type, item]));
   return graph.nodes.map((node, index) => {
     const definition = definitions.get(node.type);
-    const x = typeof node.ui.x === "number" ? node.ui.x : 80 + (index % 4) * 260;
-    const y = typeof node.ui.y === "number" ? node.ui.y : 120 + Math.floor(index / 4) * 160;
+    const x = typeof node.ui.x === "number" ? node.ui.x * 1.15 : 72 + (index % 4) * 268;
+    const y = typeof node.ui.y === "number" ? node.ui.y * 1.1 : 72 + Math.floor(index / 4) * 148;
     return { id: node.id, type: "studio", position: { x, y }, data: { label: node.label || definition?.label || node.type, type: node.type, config: node.config || {}, support: definition?.execution_support || "unavailable", sourceHandles: definition?.source_handles || ["default"], state: stepStates[node.id] } };
   });
 }
 function toFlowEdges(graph: StudioGraph): Edge[] {
-  return graph.edges.map((edge) => ({ id: edge.id, source: edge.source, target: edge.target, sourceHandle: edge.source_handle || undefined, targetHandle: edge.target_handle || undefined, label: edge.label || undefined, animated: false }));
+  return graph.edges.map((edge) => ({
+    id: edge.id,
+    source: edge.source,
+    target: edge.target,
+    sourceHandle: edge.source_handle || undefined,
+    targetHandle: edge.target_handle || undefined,
+    label: edge.label || undefined,
+    labelStyle: { fill: "var(--foreground)", fontSize: 12, fontWeight: 600 },
+    labelBgStyle: { fill: "var(--surface)", fillOpacity: 0.92 },
+    style: { stroke: "var(--border-strong)", strokeWidth: 2 },
+    animated: edge.label === "Yes" || edge.label === "No",
+  }));
+}
+
+function layoutGraphForViewport(nodes: FlowNode[], viewportWidth = 1080, viewportHeight = 620): FlowNode[] {
+  if (!nodes.length) return nodes;
+  let minX = Number.POSITIVE_INFINITY;
+  let minY = Number.POSITIVE_INFINITY;
+  let maxX = Number.NEGATIVE_INFINITY;
+  let maxY = Number.NEGATIVE_INFINITY;
+  for (const node of nodes) {
+    minX = Math.min(minX, node.position.x);
+    minY = Math.min(minY, node.position.y);
+    maxX = Math.max(maxX, node.position.x);
+    maxY = Math.max(maxY, node.position.y);
+  }
+  const spanX = Math.max(maxX - minX + 240, 420);
+  const spanY = Math.max(maxY - minY + 110, 280);
+  const scale = Math.min(3.2, Math.max(viewportWidth, 720) / spanX, Math.max(viewportHeight, 480) / spanY);
+  return nodes.map((node) => ({
+    ...node,
+    position: {
+      x: Math.round((node.position.x - minX) * scale + 56),
+      y: Math.round((node.position.y - minY) * scale + 48),
+    },
+  }));
 }
 function toGraph(nodes: FlowNode[], edges: Edge[]): StudioGraph {
   return {
@@ -76,7 +130,13 @@ function toGraph(nodes: FlowNode[], edges: Edge[]): StudioGraph {
   };
 }
 
-export function AutomationStudioWorkspace({ onClose, onToast }: { onClose: () => void; onToast: (message: string) => void }) {
+export function AutomationStudioWorkspace({
+  onClose,
+  onToast,
+}: {
+  onClose?: () => void;
+  onToast: (message: string) => void;
+}) {
   const [registry, setRegistry] = useState<StudioRegistry | null>(null);
   const [workflows, setWorkflows] = useState<StudioWorkflow[]>([]);
   const [selectedId, setSelectedId] = useState("");
@@ -97,11 +157,24 @@ export function AutomationStudioWorkspace({ onClose, onToast }: { onClose: () =>
   const [pendingTemplate, setPendingTemplate] = useState<StudioTemplate | null>(null);
   const [templateConfig, setTemplateConfig] = useState<Record<string, string>>({});
   const [canvasReady, setCanvasReady] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [runsPanelOpen, setRunsPanelOpen] = useState(true);
+  const [mobileLayout, setMobileLayout] = useState(false);
+  const [mobilePanel, setMobilePanel] = useState<"canvas" | "runs">("canvas");
+  const flowRef = useRef<{ fitView: (opts?: { padding?: number; maxZoom?: number; duration?: number }) => void } | null>(null);
   const slugCounter = useRef(0);
   const edgeCounter = useRef(0);
   const pollCount = useRef(0);
   const canvasRef = useRef<HTMLElement | null>(null);
   const galleryIntent = useRef(false);
+
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 720px)");
+    const apply = () => setMobileLayout(media.matches);
+    apply();
+    media.addEventListener("change", apply);
+    return () => media.removeEventListener("change", apply);
+  }, []);
 
   const selectedWorkflow = workflows.find((workflow) => workflow.id === selectedId) || null;
   const selectedNode = nodes.find((node) => node.id === selectedNodeId) || null;
@@ -126,16 +199,38 @@ export function AutomationStudioWorkspace({ onClose, onToast }: { onClose: () =>
       const [nextRegistry, nextWorkflows] = await Promise.all([getAutomationStudioRegistry(), listAutomationStudioWorkflows()]);
       setRegistry(nextRegistry);
       setWorkflows(nextWorkflows);
-      if (nextWorkflows.length) setSelectedId((current) => {
-        if (galleryIntent.current) return "";
-        return nextWorkflows.some((item) => item.id === current) ? current : nextWorkflows[0].id;
-      });
+      let preferred = "";
+      if (showcaseEnabled()) {
+        try {
+          const snapshot = await loadShowcaseSnapshot();
+          preferred =
+            snapshot.scenarios.studio_success_workflow_id ||
+            snapshot.scenarios.studio_workflow_id ||
+            "";
+        } catch {
+          preferred = "";
+        }
+      }
+      if (nextWorkflows.length) {
+        setSelectedId((current) => {
+          if (galleryIntent.current) return "";
+          if (preferred && nextWorkflows.some((item) => item.id === preferred)) return preferred;
+          return nextWorkflows.some((item) => item.id === current) ? current : nextWorkflows[0].id;
+        });
+      }
     } catch (error) { onToast(failureMessage(error)); }
   }, [onToast]);
   useEffect(() => { void load(); }, [load]);
+  const fitCanvas = useCallback((duration = 160) => {
+    flowRef.current?.fitView({ padding: 0.18, maxZoom: 0.92, duration });
+  }, []);
+
   useEffect(() => {
     if (!selectedWorkflow || !registry) return;
-    setNodes(toFlowNodes(selectedWorkflow.draft.graph, registry.node_types));
+    const canvas = canvasRef.current;
+    const w = canvas?.clientWidth ?? 1080;
+    const h = canvas?.clientHeight ?? 620;
+    setNodes(layoutGraphForViewport(toFlowNodes(selectedWorkflow.draft.graph, registry.node_types), w, h));
     setEdges(toFlowEdges(selectedWorkflow.draft.graph));
     setIssues(selectedWorkflow.draft.validation.issues || []);
     setSelectedNodeId("");
@@ -151,7 +246,11 @@ export function AutomationStudioWorkspace({ onClose, onToast }: { onClose: () =>
     let timer: ReturnType<typeof setTimeout> | undefined;
     const update = () => {
       if (timer) clearTimeout(timer);
-      timer = setTimeout(() => setCanvasReady(element.clientWidth > 0 && element.clientHeight > 0), 50);
+      timer = setTimeout(() => {
+        const ready = element.clientWidth > 0 && element.clientHeight > 0;
+        setCanvasReady(ready);
+        if (ready) fitCanvas();
+      }, 50);
     };
     update();
     const observer = new ResizeObserver(update);
@@ -160,7 +259,7 @@ export function AutomationStudioWorkspace({ onClose, onToast }: { onClose: () =>
       observer.disconnect();
       if (timer) clearTimeout(timer);
     };
-  }, [selectedWorkflow?.id]);
+  }, [fitCanvas, runsPanelOpen, selectedWorkflow?.id]);
   const refreshRuns = useCallback(async () => {
     if (!selectedWorkflow) return;
     try {
@@ -189,8 +288,18 @@ export function AutomationStudioWorkspace({ onClose, onToast }: { onClose: () =>
   const stepStates = useMemo(() => Object.fromEntries((selectedRun?.steps || []).map((step) => [step.node_id, step.state])), [selectedRun]);
   useEffect(() => {
     if (!selectedWorkflow || !registry) return;
-    setNodes(toFlowNodes(selectedRun?.graph || selectedWorkflow.draft.graph, registry.node_types, stepStates));
-  }, [registry, selectedRun?.graph, selectedWorkflow, stepStates]);
+    const canvas = canvasRef.current;
+    const w = canvas?.clientWidth ?? 1080;
+    const h = canvas?.clientHeight ?? 620;
+    setNodes(
+      layoutGraphForViewport(
+        toFlowNodes(selectedRun?.graph || selectedWorkflow.draft.graph, registry.node_types, stepStates),
+        w,
+        h,
+      ),
+    );
+    window.setTimeout(() => fitCanvas(), 80);
+  }, [fitCanvas, registry, selectedRun?.graph, selectedWorkflow, stepStates]);
 
   const beginTemplate = (template: StudioTemplate) => {
     setPendingTemplate(template);
@@ -285,13 +394,16 @@ export function AutomationStudioWorkspace({ onClose, onToast }: { onClose: () =>
 
   return (
     <main className="module-main automation-studio-main">
-      <div className="module-heading"><div><div className="eyebrow"><span className="live-dot" /> Automation Studio</div><h1>Visual workflow builder</h1><p>Design, activate, and observe durable workflow runs with server-owned execution controls.</p></div><div className="page-actions"><Button onClick={onClose}><ArrowLeft size={14} /> Back to workflows</Button>{selectedWorkflow && <><Button onClick={() => { galleryIntent.current = true; setSelectedId(""); }}><Plus size={14} /> New from template</Button><Button onClick={() => void save()} disabled={saving}><Save size={14} /> {saving ? "Saving…" : "Save draft"}</Button><Button variant="primary" onClick={() => void publish()} disabled={saving || issues.some((issue) => issue.severity === "error")}><ShieldCheck size={14} /> Publish</Button>{selectedWorkflow.status === "active" ? <Button onClick={() => void deactivate()}><Pause size={14} /> Deactivate</Button> : <Button onClick={() => void activate()} disabled={!selectedWorkflow.published_version || issues.some((issue) => issue.severity === "error")}><Play size={14} /> Activate</Button>}</>}</div></div>
-      {!selectedWorkflow ? <section className="panel studio-templates"><div className="panel-header"><div><h2>Start from a governed template</h2><p>{registry ? `${registry.templates.length} executable starting points with setup, permission, approval, and limitation metadata. Recommended templates stay inactive until you create, publish, and activate them.` : "Loading governed templates…"}</p></div></div><div className="studio-template-filters"><label className="field"><span>Search templates</span><input aria-label="Search templates" value={templateSearch} onChange={(event) => setTemplateSearch(event.target.value)} placeholder="Search outcomes or capabilities" /></label><label className="field"><span>Business category</span><select aria-label="Template category" value={templateCategory} onChange={(event) => setTemplateCategory(event.target.value)}><option value="all">All categories</option>{templateCategories.map((category) => <option key={category} value={category}>{category}</option>)}</select></label></div>{pendingTemplate && <div className="studio-template-config"><div><strong>Configure {pendingTemplate.name}</strong><p>Only the fields declared by this template are sent to the server.</p></div><div className="studio-template-config-fields">{pendingTemplate.required_user_configuration.map((field) => <label className="field" key={field}><span>{field.replaceAll("_", " ")}</span><input aria-label={field} value={templateConfig[field] || ""} onChange={(event) => setTemplateConfig((current) => ({ ...current, [field]: event.target.value }))} /></label>)}</div><div className="page-actions"><Button onClick={() => setPendingTemplate(null)}>Cancel</Button><Button variant="primary" onClick={() => void createFromTemplate(pendingTemplate, templateConfig)}>Create workflow</Button></div></div>}<div className="studio-template-grid">{filteredTemplates.map((template) => <button className="studio-template" key={template.id} onClick={() => beginTemplate(template)}><span className="studio-template-icon"><Sparkles size={17} /></span><span className="studio-template-meta">{template.business_category} · {template.supported_trigger.replaceAll("_", " ")}</span><strong>{template.name}</strong><p>{template.description}</p><small>{template.intended_outcome}</small><span className="studio-template-compat">{template.runtime_compatibility === "supported" ? "Executable" : "Design-only"} · {template.required_user_configuration.length} setup fields</span><span className="text-button">Configure template <Plus size={13} /></span></button>)}</div></section> : <>
-        <div className="studio-toolbar panel"><label className="field"><span>Workflow</span><select aria-label="Automation Studio workflow" value={selectedId} onChange={(event) => { galleryIntent.current = false; setSelectedId(event.target.value); }}>{workflows.map((workflow) => <option key={workflow.id} value={workflow.id}>{workflow.name} · v{workflow.draft_version}</option>)}</select></label><div className="studio-toolbar-status"><Badge tone={selectedWorkflow.status === "active" ? "green" : selectedWorkflow.status === "disabled" ? "red" : "amber"}>{selectedWorkflow.status}</Badge><span>Optimistic version {selectedWorkflow.optimistic_version}</span><span>{selectedWorkflow.status === "active" ? "Durable execution enabled" : "Runtime paused until activation"}</span></div></div>
-        <div className="studio-layout"><aside className="panel studio-palette"><div className="panel-header"><div><h2>Node registry</h2><p>Server-owned types and capabilities.</p></div></div>{grouped.map(([category, definitions]) => <section className="studio-palette-group" key={category}><h3>{category}</h3>{definitions.map((definition) => <button key={definition.type} onClick={() => addNode(definition)} title={definition.description}><span><GitBranch size={13} /></span><strong>{definition.label}</strong><small>{definition.execution_support === "draft_only" ? "Design-only" : definition.execution_support}</small></button>)}</section>)}</aside><section ref={canvasRef} className="panel studio-canvas" aria-label="Automation Studio canvas">{canvasReady ? <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} style={{ width: "100%", height: "100%" }} onNodesChange={(changes) => setNodes((current) => current.map((node) => { const change = changes.find((item) => "id" in item && item.id === node.id); if (!change || change.type !== "position" || !change.position) return node; return { ...node, position: change.position }; }))} onEdgesChange={(changes) => setEdges((current) => current.filter((edge) => !changes.some((change) => "id" in change && change.id === edge.id && change.type === "remove")))} onConnect={connect} onNodeClick={(_event, node) => setSelectedNodeId(node.id)} fitView><Background gap={20} size={1} /><Controls /><MiniMap pannable zoomable /></ReactFlow> : <div className="studio-canvas-loading">Preparing canvas…</div>}<div className="studio-canvas-help">Drag from a node handle to connect. Use the inspector for keyboard-accessible connections. The editor is designed for laptop and desktop widths; a phone-width canvas is not a supported editing workflow.</div></section><aside className="panel studio-inspector"><div className="panel-header"><div><h2>Inspector</h2><p>{selectedNode ? selectedNode.data.label : "Select a node"}</p></div></div>{selectedNode && selectedDefinition ? <div className="studio-inspector-body"><label className="field"><span>Node label</span><input value={selectedNode.data.label} onChange={(event) => setNodes((current) => current.map((node) => node.id === selectedNode.id ? { ...node, data: { ...node.data, label: event.target.value } } : node))} /></label>{selectedDefinition.config_fields.map((field) => <label className="field" key={field}><span>{field.replaceAll("_", " ")}</span><input value={String(selectedNode.data.config[field] ?? "")} onChange={(event) => updateNodeConfig(field, event.target.value)} /></label>)}<label className="field"><span>Connect to</span><select aria-label="Connect selected node to" defaultValue="" onChange={(event) => connectSelected(event.target.value)}><option value="">Choose a node…</option>{nodes.filter((node) => node.id !== selectedNode.id).map((node) => <option key={node.id} value={node.id}>{node.data.label}</option>)}</select></label><Badge tone={selectedNode.data.support === "unavailable" ? "red" : selectedNode.data.support === "draft_only" ? "amber" : "green"}>{selectedNode.data.support === "draft_only" ? "Design-only" : selectedNode.data.support}</Badge></div> : <div className="module-empty compact"><CircleAlert size={20} /><strong>No node selected</strong><p>Choose a node on the canvas or add one from the registry.</p></div>}</aside></div>
-        <section className="panel studio-runtime"><div className="panel-header"><div><h2>Run monitor</h2><p>Manual runs execute the pinned published version and persist every step; polling stops after a bounded window.</p></div><Button onClick={() => void refreshRuns()}><RefreshCw size={13} /> Refresh</Button></div><div className="studio-run-controls"><label className="field"><span>Manual JSON input</span><input aria-label="Manual workflow input" value={runInput} onChange={(event) => setRunInput(event.target.value)} placeholder='{"lead_id":"…"}' /></label><label className="field"><span>State</span><select aria-label="Run state filter" value={runStateFilter} onChange={(event) => setRunStateFilter(event.target.value)}><option value="">All states</option><option value="succeeded">Succeeded</option><option value="failed">Failed</option><option value="awaiting_approval">Awaiting approval</option><option value="cancelled">Cancelled</option></select></label><label className="field"><span>Trigger</span><select aria-label="Run trigger filter" value={runTriggerFilter} onChange={(event) => setRunTriggerFilter(event.target.value)}><option value="">All triggers</option><option value="manual_trigger">Manual</option><option value="new_inquiry">New inquiry</option><option value="new_lead">New lead</option><option value="scheduled">Scheduled</option><option value="intelligence_insight">Insight</option></select></label><Button variant="primary" onClick={() => void runNow()} disabled={runBusy || selectedWorkflow.status !== "active"}><Play size={13} /> {runBusy ? "Running…" : "Run now"}</Button></div>{runs.length ? <div className="studio-run-list">{runs.map((run) => <button className={`studio-run-row ${selectedRun?.id === run.id ? "selected" : ""}`} key={run.id} onClick={() => setSelectedRun(run)}><span><strong>{run.state}</strong><small>{new Date(run.created_at).toLocaleString()} · v{run.version ?? "?"}</small></span><span>{run.steps.length} steps · {run.trigger_type.replaceAll("_", " ")}</span></button>)}</div> : <div className="studio-valid">No runs recorded for this filter.</div>}{selectedRun && <div className="studio-run-detail"><div className="studio-run-summary"><div><span>Selected run · immutable version {selectedRun.version ?? "unknown"}</span><strong>{selectedRun.state}</strong><small>{selectedRun.id}</small></div><div className="page-actions">{["queued", "running", "retry_scheduled"].includes(selectedRun.state) && <Button onClick={() => void cancelSelected()}><Pause size={13} /> Cancel</Button>}{selectedRun.state === "failed" && <Button onClick={() => void retrySelected()}><RotateCcw size={13} /> Retry</Button>}</div></div>{selectedRun.approval_id && <div className="studio-approval-callout"><ShieldCheck size={14} /> Awaiting approval <code>{selectedRun.approval_id}</code>; the exact consequential operation is bound to this run.</div>}<div className="studio-step-list">{selectedRun.steps.map((step) => <button className={`studio-step-row ${selectedStep?.id === step.id ? "selected" : ""}`} key={step.id} onClick={() => setSelectedStepId(step.id)}><span className={`studio-step-dot ${step.state}`} /><span><strong>{step.node_type}</strong><small>{step.node_id} · attempt {step.attempts}</small></span><Badge tone={step.state === "succeeded" ? "green" : step.state === "failed" ? "red" : step.state === "awaiting_approval" ? "amber" : "neutral"}>{step.state}</Badge></button>)}</div>{selectedStep && <div className="studio-step-inspector"><div><strong>Step inspector</strong><span>{selectedStep.node_id} · {selectedStep.state} · {selectedStep.attempts} attempt(s)</span></div><label><span>Input</span><pre>{JSON.stringify(selectedStep.input, null, 2)}</pre></label><label><span>Output</span><pre>{JSON.stringify(selectedStep.output || {}, null, 2)}</pre></label>{selectedStep.error_message && <div className="studio-step-error"><CircleAlert size={14} /> {selectedStep.error_code}: {selectedStep.error_message}</div>}{selectedStep.approval_id && <div className="studio-approval-callout"><ShieldCheck size={14} /> Approval reference <code>{selectedStep.approval_id}</code></div>}</div>}</div>}</section>
-        <section className="panel studio-validation"><div className="panel-header"><div><h2>Validation and safety</h2><p>Every save is checked server-side. Executable validation gates activation.</p></div><span className="validation-count"><Check size={14} /> {issues.filter((issue) => issue.severity === "error").length} errors · {issues.filter((issue) => issue.severity === "warning").length} warnings</span></div>{issues.length ? <div className="studio-issues">{issues.map((issue, index) => <div className={issue.severity === "error" ? "studio-issue error" : "studio-issue"} key={`${issue.code}-${issue.node_id || index}`}><CircleAlert size={14} /><span><strong>{issue.code.replaceAll("_", " ")}</strong><small>{issue.message}</small></span></div>)}</div> : <div className="studio-valid"><Check size={15} /> Graph is structurally valid; activation performs executable validation again.</div>}</section>
-      </>}
+      <div className="module-heading studio-heading-compact"><div><div className="eyebrow">Automation Studio</div><h1>Visual workflow builder</h1></div><div className="page-actions">{onClose ? <Button onClick={onClose}><ArrowLeft size={14} /> Back to workflows</Button> : null}{selectedWorkflow && <><Button onClick={() => { galleryIntent.current = true; setSelectedId(""); }}><Plus size={14} /> New from template</Button><Button onClick={() => void save()} disabled={saving}><Save size={14} /> {saving ? "Saving…" : "Save draft"}</Button><Button variant="primary" onClick={() => void publish()} disabled={saving || issues.some((issue) => issue.severity === "error")}><ShieldCheck size={14} /> Publish</Button>{selectedWorkflow.status === "active" ? <Button onClick={() => void deactivate()}><Pause size={14} /> Deactivate</Button> : <Button onClick={() => void activate()} disabled={!selectedWorkflow.published_version || issues.some((issue) => issue.severity === "error")}><Play size={14} /> Activate</Button>}</>}</div></div>
+      {!selectedWorkflow ? <section className="panel studio-templates"><div className="panel-header"><div><h2>Start from a governed template</h2><p>{registry ? `${registry.templates.length} executable starting points with setup, permission, approval, and limitation metadata. Recommended templates stay inactive until you create, publish, and activate them.` : "Loading governed templates…"}</p></div></div><div className="studio-template-filters"><label className="field"><span>Search templates</span><input aria-label="Search templates" value={templateSearch} onChange={(event) => setTemplateSearch(event.target.value)} placeholder="Search outcomes or capabilities" /></label><label className="field"><span>Business category</span><select aria-label="Template category" value={templateCategory} onChange={(event) => setTemplateCategory(event.target.value)}><option value="all">All categories</option>{templateCategories.map((category) => <option key={category} value={category}>{category}</option>)}</select></label></div>{pendingTemplate && <div className="studio-template-config"><div><strong>Configure {pendingTemplate.name}</strong><p>Only the fields declared by this template are sent to the server.</p></div><div className="studio-template-config-fields">{pendingTemplate.required_user_configuration.map((field) => <label className="field" key={field}><span>{field.replaceAll("_", " ")}</span><input aria-label={field} value={templateConfig[field] || ""} onChange={(event) => setTemplateConfig((current) => ({ ...current, [field]: event.target.value }))} /></label>)}</div><div className="page-actions"><Button onClick={() => setPendingTemplate(null)}>Cancel</Button><Button variant="primary" onClick={() => void createFromTemplate(pendingTemplate, templateConfig)}>Create workflow</Button></div></div>}<div className="studio-template-grid">{filteredTemplates.map((template) => <button className="studio-template" key={template.id} onClick={() => beginTemplate(template)}><span className="studio-template-icon"><Sparkles size={17} /></span><span className="studio-template-meta">{template.business_category} · {template.supported_trigger.replaceAll("_", " ")}</span><strong>{template.name}</strong><p>{template.description}</p><small>{template.intended_outcome}</small><span className="studio-template-compat">{template.runtime_compatibility === "supported" ? "Executable" : "Design-only"} · {template.required_user_configuration.length} setup fields</span><span className="text-button">Configure template <Plus size={13} /></span></button>)}</div></section> : <div className="studio-editor-shell">
+        <div className="studio-toolbar panel"><label className="field"><span>Workflow</span><select aria-label="Automation Studio workflow" value={selectedId} onChange={(event) => { galleryIntent.current = false; setSelectedId(event.target.value); }}>{workflows.map((workflow) => <option key={workflow.id} value={workflow.id}>{workflow.name} · v{workflow.draft_version}</option>)}</select></label><div className="studio-toolbar-status"><Badge tone={selectedWorkflow.status === "active" ? "green" : selectedWorkflow.status === "disabled" ? "red" : "amber"}>{selectedWorkflow.status}</Badge><span>Version {selectedWorkflow.optimistic_version}</span></div><div className="page-actions studio-canvas-actions"><Button onClick={() => setPaletteOpen((open) => !open)} aria-pressed={paletteOpen}>Nodes</Button>{!mobileLayout && !runsPanelOpen ? <Button onClick={() => setRunsPanelOpen(true)} aria-pressed={false}><ChevronRight size={13} /> Run monitor</Button> : null}<Button onClick={() => fitCanvas()}>Fit view</Button></div></div>
+        {mobileLayout ? <div className="studio-mobile-tabs" role="tablist" aria-label="Automation Studio panels"><button type="button" role="tab" aria-selected={mobilePanel === "canvas"} className={mobilePanel === "canvas" ? "active" : ""} onClick={() => { setMobilePanel("canvas"); window.setTimeout(() => fitCanvas(), 120); }}>Canvas</button><button type="button" role="tab" aria-selected={mobilePanel === "runs"} className={mobilePanel === "runs" ? "active" : ""} onClick={() => setMobilePanel("runs")}>Runs</button></div> : null}
+        <div className={`studio-workspace${!mobileLayout && !runsPanelOpen ? " runs-collapsed" : ""}${mobileLayout ? " studio-mobile-mode" : ""}`} data-mobile-panel={mobileLayout ? mobilePanel : undefined}><div className={`studio-editor-row${paletteOpen ? " palette-open" : ""}${selectedNode ? " inspector-open" : ""}`}>{paletteOpen ? <aside className="panel studio-palette"><div className="panel-header"><div><h2>Node registry</h2><p>Server-owned types and capabilities.</p></div></div>{grouped.map(([category, definitions]) => <section className="studio-palette-group" key={category}><h3>{category}</h3>{definitions.map((definition) => <button key={definition.type} onClick={() => addNode(definition)} title={definition.description}><span><GitBranch size={13} /></span><strong>{definition.label}</strong><small>{definition.execution_support === "draft_only" ? "Design-only" : definition.execution_support}</small></button>)}</section>)}</aside> : null}<section ref={canvasRef} className="panel studio-canvas" aria-label="Automation Studio canvas">{canvasReady ? <ReactFlow nodes={nodes} edges={edges} nodeTypes={nodeTypes} style={{ width: "100%", height: "100%" }} defaultEdgeOptions={{ labelStyle: { fontSize: 12, fontWeight: 600 }, labelBgStyle: { fill: "var(--surface)" } }} minZoom={0.45} maxZoom={1.35} onInit={(flow) => { flowRef.current = flow; window.setTimeout(() => fitCanvas(220), 60); }} onNodesChange={(changes) => setNodes((current) => current.map((node) => { const change = changes.find((item) => "id" in item && item.id === node.id); if (!change || change.type !== "position" || !change.position) return node; return { ...node, position: change.position }; }))} onEdgesChange={(changes) => setEdges((current) => current.filter((edge) => !changes.some((change) => "id" in change && change.id === edge.id && change.type === "remove")))} onConnect={connect} onNodeClick={(_event, node) => { setSelectedNodeId(node.id); setPaletteOpen(false); }}><Background gap={20} size={1} /><Controls showInteractive={false} position="bottom-right" /></ReactFlow> : <div className="studio-canvas-loading">Preparing canvas…</div>}<details className="studio-canvas-help"><summary>Canvas tips</summary><p>Drag from a handle to connect. Select a node to open the inspector.</p></details></section>{selectedNode && selectedDefinition ? <aside className="panel studio-inspector"><div className="panel-header"><div><h2>Inspector</h2><p>{selectedNode.data.label}</p></div></div><div className="studio-inspector-body"><label className="field"><span>Node label</span><input value={selectedNode.data.label} onChange={(event) => setNodes((current) => current.map((node) => node.id === selectedNode.id ? { ...node, data: { ...node.data, label: event.target.value } } : node))} /></label>{selectedDefinition.config_fields.map((field) => <label className="field" key={field}><span>{field.replaceAll("_", " ")}</span><input value={String(selectedNode.data.config[field] ?? "")} onChange={(event) => updateNodeConfig(field, event.target.value)} /></label>)}<label className="field"><span>Connect to</span><select aria-label="Connect selected node to" defaultValue="" onChange={(event) => connectSelected(event.target.value)}><option value="">Choose a node…</option>{nodes.filter((node) => node.id !== selectedNode.id).map((node) => <option key={node.id} value={node.id}>{node.data.label}</option>)}</select></label><Badge tone={selectedNode.data.support === "unavailable" ? "red" : selectedNode.data.support === "draft_only" ? "amber" : "green"}>{selectedNode.data.support === "draft_only" ? "Design-only" : selectedNode.data.support}</Badge></div></aside> : null}</div>{(!mobileLayout && runsPanelOpen) || (mobileLayout && mobilePanel === "runs") ? <aside className="studio-runs-side panel studio-runtime"><div className="panel-header"><div><h2>Run monitor</h2><p>Recorded runs for the published workflow version.</p></div><div className="page-actions"><Button onClick={() => void refreshRuns()}><RefreshCw size={13} /> Refresh</Button>{!mobileLayout ? <Button size="icon" variant="ghost" aria-label="Collapse run monitor" onClick={() => setRunsPanelOpen(false)}><PanelRightClose size={15} /></Button> : null}</div></div><div className="studio-runs-body"><div className="studio-run-controls studio-run-controls-compact"><label className="field"><span>Manual JSON input</span><input aria-label="Manual workflow input" value={runInput} onChange={(event) => setRunInput(event.target.value)} placeholder='{"lead_id":"…"}' /></label><label className="field"><span>State</span><select aria-label="Run state filter" value={runStateFilter} onChange={(event) => setRunStateFilter(event.target.value)}><option value="">All states</option><option value="succeeded">Succeeded</option><option value="failed">Failed</option><option value="awaiting_approval">Awaiting approval</option><option value="cancelled">Cancelled</option></select></label><label className="field"><span>Trigger</span><select aria-label="Run trigger filter" value={runTriggerFilter} onChange={(event) => setRunTriggerFilter(event.target.value)}><option value="">All triggers</option><option value="manual_trigger">Manual</option><option value="new_inquiry">New inquiry</option><option value="new_lead">New lead</option><option value="scheduled">Scheduled</option><option value="intelligence_insight">Insight</option></select></label><Button variant="primary" onClick={() => void runNow()} disabled={runBusy || selectedWorkflow.status !== "active"}><Play size={13} /> {runBusy ? "Running…" : "Run now"}</Button></div>{runs.length ? <div className="studio-run-list">{runs.map((run) => <button className={`studio-run-row ${selectedRun?.id === run.id ? "selected" : ""}`} key={run.id} onClick={() => setSelectedRun(run)}><span><strong>{run.state}</strong><small>{new Date(run.created_at).toLocaleString()} · v{run.version ?? "?"}</small></span><span>{run.steps.length} steps · {formatStudioType(run.trigger_type)}</span></button>)}</div> : <div className="studio-valid">No runs recorded for this filter.</div>}{selectedRun && <div className="studio-run-detail"><div className="studio-run-summary"><div><strong>{selectedRun.state}</strong><span>Version {selectedRun.version ?? "?"} · {formatStudioType(selectedRun.trigger_type)}</span></div><div className="page-actions">{["queued", "running", "retry_scheduled"].includes(selectedRun.state) && <Button onClick={() => void cancelSelected()}><Pause size={13} /> Cancel</Button>}{selectedRun.state === "failed" && <Button onClick={() => void retrySelected()}><RotateCcw size={13} /> Retry</Button>}</div></div>{selectedRun.approval_id && <div className="studio-approval-callout"><ShieldCheck size={14} /> Awaiting approval <code>{selectedRun.approval_id}</code>; the exact consequential operation is bound to this run.</div>}<div className="studio-step-list">{selectedRun.steps.map((step) => <button className={`studio-step-row ${selectedStep?.id === step.id ? "selected" : ""}`} key={step.id} onClick={() => setSelectedStepId(step.id)}><span className={`studio-step-dot ${step.state}`} /><span><strong>{formatStudioType(step.node_type)}</strong><small>{step.attempts > 1 ? `${step.attempts} attempts` : "One attempt"}</small></span><Badge tone={step.state === "succeeded" ? "green" : step.state === "failed" ? "red" : step.state === "awaiting_approval" ? "amber" : "neutral"}>{step.state}</Badge></button>)}</div>{selectedStep && <div className="studio-step-inspector"><div><strong>{formatStudioType(selectedStep.node_type)}</strong><span>{selectedStep.state}</span></div><details className="studio-tech-details"><summary>Step payload</summary><label><span>Node id</span><code>{selectedStep.node_id}</code></label><label><span>Input</span><pre>{JSON.stringify(selectedStep.input, null, 2)}</pre></label><label><span>Output</span><pre>{JSON.stringify(selectedStep.output || {}, null, 2)}</pre></label></details>{selectedStep.error_message && <div className="studio-step-error"><CircleAlert size={14} /> {selectedStep.error_code}: {selectedStep.error_message}</div>}{selectedStep.approval_id && <div className="studio-approval-callout"><ShieldCheck size={14} /> Approval reference <code>{selectedStep.approval_id}</code></div>}</div>}</div>}</div></aside> : null}</div>
+        <details className="panel studio-validation studio-validation-collapsed">
+          <summary className="validation-count"><Check size={14} /> Validation · {issues.filter((issue) => issue.severity === "error").length} errors · {issues.filter((issue) => issue.severity === "warning").length} warnings</summary>
+          {issues.length ? <div className="studio-issues">{issues.map((issue, index) => <div className={issue.severity === "error" ? "studio-issue error" : "studio-issue"} key={`${issue.code}-${issue.node_id || index}`}><CircleAlert size={14} /><span><strong>{issue.code.replaceAll("_", " ")}</strong><small>{issue.message}</small></span></div>)}</div> : <div className="studio-valid"><Check size={15} /> Graph is structurally valid.</div>}
+        </details>
+      </div>}
     </main>
   );
 }

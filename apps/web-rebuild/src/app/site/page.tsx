@@ -3,6 +3,7 @@ import Image from "next/image";
 
 import { LaunchDemo } from "@/presentation/launch-demo";
 import { ProductShot, SiteFrame } from "@/presentation/site-frame";
+import { ShowcaseScenarioGuide } from "@/showcase/scenario-guide";
 
 export const metadata: Metadata = {
   title: "ATLAS — intelligent operations workspace",
@@ -22,26 +23,63 @@ const capabilities = [
 export default function SitePage() {
   return (
     <SiteFrame>
-      <div className="site-wrap site-hero">
-        <div>
-          <p className="site-kicker">Independently developed product</p>
-          <h1>Intelligent operations for one organization at a time.</h1>
-          <p className="site-lede">
-            ATLAS keeps customers, knowledge, and follow-up in a private workspace. The assistant answers from those records. Visual workflows create internal tasks. A person still approves anything that would leave the building.
+      <div className="site-landing">
+      <div className="site-wrap site-hero site-hero-product-first">
+        <div className="site-hero-copy">
+          <p className="site-kicker">ATLAS operations workspace</p>
+          <h1>AI agents for business operations.</h1>
+          <p className="site-lede site-hero-subhead">
+            Grounded answers, durable workflows, and human approval in one workspace—so operations teams
+            can investigate, draft, and act without losing source context.
           </p>
           <div className="site-actions">
-            <LaunchDemo label="Launch interactive demo" />
-            <a className="site-button-secondary" href="/demo">How the demo works</a>
+            <LaunchDemo label="Open interactive showcase" />
+            <a className="site-button-secondary" href="/case-study">Engineering evidence</a>
           </div>
-          <p className="site-note">The interactive demo is a short-lived fictional Harbor & Co. workspace. It is not a live customer account and cannot send mail or take payment.</p>
+          <details className="site-disclosure">
+            <summary>About this static showcase</summary>
+            <p>
+              This public site replays recorded Summit Lane CRM, knowledge, assistant, and workflow
+              responses from a static fixture—no live inference or outbound actions on GitHub Pages.
+              The primary assistant demo uses curated replay labels where the original recording was
+              incomplete; other modules show fixture-backed rows or an explicit empty state when no
+              recording exists. Simulated approvals and workflow runs update browser state only.
+              Clone the repository to run the full API, providers, and tenant isolation locally.
+            </p>
+          </details>
+          <dl className="site-evidence-strip" aria-label="Verified engineering metrics">
+            <div>
+              <dt>Business tools</dt>
+              <dd>23</dd>
+            </div>
+            <div>
+              <dt>Evaluation cases</dt>
+              <dd>154</dd>
+            </div>
+            <div>
+              <dt>API tests</dt>
+              <dd>782</dd>
+            </div>
+            <div>
+              <dt>Migrations</dt>
+              <dd>67</dd>
+            </div>
+          </dl>
         </div>
-        <ProductShot
-          src="/portfolio/01-overview.png"
-          alt="ATLAS overview for Harbor & Co., with counts taken from stored companies, leads, inquiries, and approvals."
-          label="Harbor & Co. · Overview"
-          caption="Overview reads the signed-in organization. The figures are stored records, not a designed total."
-          priority
-        />
+        <h2 className="sr-only">Product preview</h2>
+        <div className="site-hero-preview">
+          <ProductShot
+            src="/portfolio/04-assistant.png"
+            alt="ATLAS assistant answering a Summit Lane operations question with cited sources."
+            label="Summit Lane · Assistant"
+            caption="Recorded answer with passages and tool steps—not live inference on GitHub Pages."
+            priority
+          />
+        </div>
+      </div>
+
+      <div className="site-wrap site-scenario-panel">
+        <ShowcaseScenarioGuide />
       </div>
 
       <section className="site-band" id="product">
@@ -69,13 +107,13 @@ export default function SitePage() {
             <p className="site-kicker">Customers</p>
             <h2>The account, the thread, and the draft stay together.</h2>
             <p className="site-copy">
-              CRM holds the company, the contact, the lead, and the opportunity. Inbox holds the conversation. A reply on screen is a draft until an administrator approves it. The Harbor thread in this picture was not sent.
+              CRM holds the company, the contact, the lead, and the opportunity. Inbox holds the conversation. A reply on screen is a draft until an administrator approves it. The Summit Lane thread in this picture was not sent.
             </p>
           </div>
           <ProductShot
             src="/portfolio/03-inbox.png"
-            alt="ATLAS inbox for Harbor & Co. showing a customer conversation and an unsent draft."
-            label="Harbor & Co. · Inbox"
+            alt="ATLAS inbox for Summit Lane showing a customer conversation and an unsent draft."
+            label="Summit Lane · Inbox"
             caption="One organization's queue. Email, WhatsApp, and website chat can open a thread here. Sending still waits for approval."
           />
         </div>
@@ -96,21 +134,21 @@ export default function SitePage() {
             </div>
             <ProductShot
               src="/portfolio/04-assistant.png"
-              alt="ATLAS assistant in the Harbor & Co. workspace."
-              label="Harbor & Co. · Assistant"
-              caption="A stored Harbor question. The answer names companies from the workspace and shows the records it used."
+              alt="ATLAS assistant in the Summit Lane workspace."
+              label="Summit Lane · Assistant"
+              caption="A stored Summit Lane question. The answer names companies from the workspace and shows the records it used."
             />
           </div>
           <div className="site-grid" style={{ marginTop: 28 }}>
             <ProductShot
               src="/portfolio/05-knowledge.png"
-              alt="ATLAS knowledge library for Harbor & Co."
+              alt="ATLAS knowledge library for Summit Lane"
               label="Knowledge"
               caption="Documents belong to one organization. Search does not cross that boundary."
             />
             <ProductShot
               src="/portfolio/02-crm.png"
-              alt="ATLAS CRM company list for Harbor & Co."
+              alt="ATLAS CRM company list for Summit Lane"
               label="CRM"
               caption="Companies, contacts, leads, inquiries, opportunities, and tasks stay on the membership."
             />
@@ -134,9 +172,9 @@ export default function SitePage() {
             </p>
           </div>
           <ProductShot
-            src="/portfolio/07-workflows.png"
-            alt="ATLAS workflows for Harbor & Co."
-            label="Harbor & Co. · Workflows"
+            src="/portfolio/07-automation-studio.png"
+            alt="ATLAS workflows for Summit Lane"
+            label="Summit Lane · Workflows"
             caption="Definitions and runs are stored. A preview does not send a message."
           />
         </div>
@@ -154,16 +192,16 @@ export default function SitePage() {
             </div>
             <ProductShot
               src="/portfolio/08-agent-runs.png"
-              alt="ATLAS agent runs for Harbor & Co."
-              label="Harbor & Co. · Agent runs"
+              alt="ATLAS agent runs for Summit Lane"
+              label="Summit Lane · Agent runs"
               caption="A run is a stored record of tools and pauses. It is not a claim that a message was delivered."
             />
           </div>
           <div style={{ marginTop: 28 }}>
             <ProductShot
               src="/portfolio/06-approvals.png"
-              alt="ATLAS approvals for Harbor & Co."
-              label="Harbor & Co. · Approvals"
+              alt="ATLAS approvals for Summit Lane"
+              label="Summit Lane · Approvals"
               caption="Pending and historical decisions stay on the organization. Rejecting a reply leaves it unsent."
             />
           </div>
@@ -181,9 +219,9 @@ export default function SitePage() {
           </div>
           <ProductShot
             src="/portfolio/09-analytics.png"
-            alt="ATLAS analytics for Harbor & Co."
-            label="Harbor & Co. · Analytics"
-            caption="Harbor & Co. is a prepared demonstration workspace. The counts come from its stored rows."
+            alt="ATLAS analytics for Summit Lane"
+            label="Summit Lane · Analytics"
+            caption="Summit Lane is a prepared demonstration workspace. The counts come from its stored rows."
           />
         </div>
       </section>
@@ -195,14 +233,14 @@ export default function SitePage() {
               <p className="site-kicker">Connections</p>
               <h2>Providers are explicit, and a public visitor cannot use them.</h2>
               <p className="site-copy">
-                Email, WhatsApp, Resend, Google Calendar, Stripe, and n8n are real integrations in the product. Credentials stay encrypted in the workspace. The public demo refuses live email, live campaigns, live WhatsApp, a payment key, a calendar secret, and an n8n URL. The private Harbor review is a separate database and is not this public site.
+                Email, WhatsApp, Resend, Google Calendar, Stripe, and n8n are real integrations in the product. Credentials stay encrypted in the workspace. The public demo refuses live email, live campaigns, live WhatsApp, a payment key, a calendar secret, and an n8n URL. The private Summit Lane review is a separate database and is not this public site.
               </p>
             </div>
             <ProductShot
               src="/portfolio/10-integrations.png"
-              alt="ATLAS integrations for the Harbor & Co. workspace."
-              label="Harbor & Co. · Integrations"
-              caption="The private Harbor review. Connection state is labeled, secrets are not shown, and a public visitor cannot open these credentials."
+              alt="ATLAS integrations for the Summit Lane workspace."
+              label="Summit Lane · Integrations"
+              caption="The private Summit Lane review. Connection state is labeled, secrets are not shown, and a public visitor cannot open these credentials."
             />
           </div>
           <div className="site-grid">
@@ -283,13 +321,18 @@ export default function SitePage() {
       <section className="site-wrap" style={{ paddingBottom: 72 }}>
         <div className="site-close">
           <div>
-            <p className="site-kicker">Interactive demo</p>
-            <h2>Open a short-lived fictional workspace.</h2>
-            <p className="site-copy">The visitor session is Harbor & Co. Industry packs for Real Estate and Digital Agency are shown as screenshot walkthroughs on the demo page. No password is published.</p>
+            <p className="site-kicker">Interactive showcase</p>
+            <h2>Explore Summit Lane with recorded API responses.</h2>
+            <p className="site-copy">
+              Opens the fictional Summit Lane workspace from a static fixture. Simulated actions update local state only.
+              Self-hosted deployments can still provision a short-lived visitor tenant via the API. Industry pack journeys
+              on the demo page use qualification screenshots.
+            </p>
           </div>
-          <LaunchDemo label="Launch interactive demo" />
+          <LaunchDemo label="Open interactive showcase" />
         </div>
       </section>
+      </div>
     </SiteFrame>
   );
 }
