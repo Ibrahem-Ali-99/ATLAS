@@ -51,8 +51,7 @@ test("filters governed templates and inspects a durable run", async ({ page }, t
   await expect(page.getByText("Immutable version published. Activate it when ready to execute.", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Activate", exact: true }).click();
   await expect(page.getByText("Workflow activated. New events can now create durable runs.", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Run monitor" }).click();
-  await page.locator(".studio-runs-side").getByRole("button", { name: "Run now" }).click();
+  await page.getByRole("button", { name: "Run now" }).click();
   await expect(page.getByText("succeeded", { exact: true }).last()).toBeVisible();
   await expect(page.getByText(/Version 1/)).toBeVisible();
   await page.getByRole("button", { name: /create_task/ }).click();

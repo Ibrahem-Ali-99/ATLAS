@@ -177,7 +177,7 @@ test("a visitor cannot see the administrator company", async ({ page, browser })
   const visitorPage = await visitor.newPage();
   try {
     await visitorPage.goto("/demo");
-    await visitorPage.getByRole("button", { name: "Launch interactive demo" }).click();
+    await visitorPage.getByRole("button", { name: /Open the workspace|Launch interactive demo|Open interactive showcase/ }).click();
     await expect(visitorPage.getByRole("heading", { level: 1, name: /Good morning/ })).toBeVisible({
       timeout: 180_000,
     });

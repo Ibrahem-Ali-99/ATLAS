@@ -25,7 +25,7 @@ test("product website, industry walkthroughs, and case study stay coherent", asy
   await captureApprovedEvidence(page, "docs/evidence/stage-5/demo-walkthroughs.png");
 
   await page.goto("/case-study");
-  await expect(page.getByRole("heading", { name: "Industry configuration" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Summit Lane Logistics/ })).toBeVisible();
   await expect(page.getByText(/independently developed product/i)).toBeVisible();
   await captureApprovedEvidence(page, "docs/evidence/stage-5/case-study.png");
 
