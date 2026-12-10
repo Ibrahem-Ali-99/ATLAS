@@ -54,8 +54,9 @@ test("professional services pack selection persists into CRM and dashboard", asy
   await page.getByRole("button", { name: "New company" }).click();
   await page.getByRole("dialog").getByLabel("Name").fill("Northbridge Logistics");
   await page.getByRole("dialog").getByRole("button", { name: "Create record" }).click();
-  await expect(page.getByRole("table", { name: "Companies records" }).getByText("Northbridge Logistics")).toBeVisible();
-  await page.getByRole("table", { name: "Companies records" }).getByText("Northbridge Logistics").click();
+  await page.getByLabel("Search companies").fill("Northbridge Logistics");
+  await expect(page.getByLabel("Companies records").getByText("Northbridge Logistics")).toBeVisible();
+  await page.getByLabel("Companies records").getByText("Northbridge Logistics").click();
   await expect(page.getByRole("heading", { name: "Industry fields" })).toBeVisible();
   await captureApprovedEvidence(page, "docs/evidence/stage-4-1/industry-fields.png");
   await page.getByRole("button", { name: "Close record details" }).first().click();

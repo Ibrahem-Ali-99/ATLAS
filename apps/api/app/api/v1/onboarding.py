@@ -49,7 +49,9 @@ class SetupBody(BaseModel):
     locale: str | None = Field(default=None, pattern=r"^[a-z]{2}(?:-[A-Z]{2})?$")
     default_currency: str | None = Field(default=None, pattern=r"^[A-Z]{3}$")
     goals: list[str] | None = Field(default=None, max_length=6)
-    completed: bool = False
+    # None leaves the existing completion flag unchanged. False would previously
+    # un-complete a finished workspace on every Settings preference save.
+    completed: bool | None = None
     agent: AgentBody | None = None
 
 
@@ -63,7 +65,7 @@ def onboarding_progress(member: Member, db: DbSession) -> dict[str, bool]:
     active_crm = {
         name: select(model.id).where(
             model.organization_id == organization_id,
-            model.origin == Origin.operational,
+            model.origin.in_((Origin.operational, Origin.demo)),
             model.archived_at.is_(None),
         )
         for name, model in (
@@ -81,7 +83,7 @@ def onboarding_progress(member: Member, db: DbSession) -> dict[str, bool]:
         **active_crm,
         "knowledge": select(Document.id).where(
             Document.organization_id == organization_id,
-            Document.origin == Origin.operational,
+            Document.origin.in_((Origin.operational, Origin.demo)),
             Document.status == DocumentStatus.ready,
         ),
         "assistant": select(AuditEvent.id).where(

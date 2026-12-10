@@ -24,9 +24,12 @@ from app.domains.assistant.operations import (
 from app.domains.assistant.planner import (
     CLARIFY_ANSWER,
     PRIVATE_ANSWER,
+    LocalDecision,
     answer_uses_results,
+    compare_document_queries,
     compose_answer,
     explains_without_a_figure,
+    isolated_knowledge_query,
     plan_request,
     requested_count,
 )
@@ -86,6 +89,8 @@ def orchestrate_turn(
     chat: ChatClient | None,
     history: list[tuple[str, str]],
     summary: str | None,
+    *,
+    selected_plan: ExecutionPlan | None = None,
 ) -> TurnPlan:
     execution = executions.begin_execution(
         db,
@@ -93,14 +98,15 @@ def orchestrate_turn(
         conversation_id=conversation.id,
         user_id=conversation.user_id,
         user_message_id=user_message.id,
-        request=question.strip(),
+        request=user_message.content.strip() if selected_plan else question.strip(),
     )
     context = _context(db, conversation, embedder)
     decision = plan_request(question, history)
-    structured_request = plan_structured_request(question, history)
+    structured_request = selected_plan or plan_structured_request(question, history)
+    isolated = isolated_knowledge_query(question)
     try:
         needs_model_plan = False
-        if chat is not None:
+        if chat is not None and isolated is None:
             needs_model_plan = (
                 _tool_client(chat)
                 and not decision.general
@@ -122,9 +128,20 @@ def orchestrate_turn(
                         "llm_rate_limited",
                     }:
                         raise
-                    plan = _run_local(db, execution, context, question, history, summary)
+                    plan = _run_local(
+                        db,
+                        execution,
+                        context,
+                        question,
+                        history,
+                        summary,
+                        decision,
+                        structured_request,
+                    )
             else:
-                plan = _run_local(db, execution, context, question, history, summary)
+                plan = _run_local(
+                    db, execution, context, question, history, summary, decision, structured_request
+                )
     except AppError as exc:
         executions.fail_execution(db, execution.id, exc.code, exc.message)
         if exc.code.startswith("embedding_") or exc.code.startswith("llm_"):
@@ -149,11 +166,16 @@ def _run_local(
     question: str,
     history: list[tuple[str, str]],
     summary: str | None,
+    decision: LocalDecision,
+    structured: ExecutionPlan | None,
 ) -> TurnPlan:
-    linked = _linked_contact(db, execution, context, question, [])
+    linked = (
+        None
+        if structured and structured.journey.startswith("business_")
+        else _linked_contact(db, execution, context, question, [])
+    )
     if linked is not None:
         return linked
-    structured = plan_structured_request(question, history)
     if structured is not None:
         if structured.clarification:
             executions.add_step(
@@ -173,7 +195,6 @@ def _run_local(
             )
         outcomes = _run_execution_plan(db, execution, context, structured)
         return _assemble(outcomes, summary, question=question, execution_plan=structured)
-    decision = plan_request(question, history)
     if decision.general:
         executions.add_step(
             db,
@@ -212,15 +233,42 @@ def _run_execution_plan(
     """Run a validated DAG in dependency order with a strict step bound."""
 
     outcomes: list[ToolOutcome] = []
-    completed: set[str] = set()
+    completed: dict[str, ToolOutcome] = {}
     pending = list(plan.steps)
     while pending:
         ready = [step for step in pending if all(parent in completed for parent in step.depends_on)]
         if not ready:
             raise AppError(500, "plan_dependency_error", "The execution plan could not be ordered")
         for step in ready:
-            outcomes.append(_run_one(db, execution, context, step.tool_name, step.arguments))
-            completed.add(step.step_id)
+            parents = [completed[parent] for parent in step.depends_on]
+            arguments = step.arguments.copy()
+            blocked = any(parent.status != "succeeded" for parent in parents)
+            if step.tool_name == "customer_summary" and len(parents) == 1:
+                parent = parents[0]
+                if parent.name == "resolve_entity" and (
+                    parent.arguments.get("kind") == arguments.get("kind")
+                    and parent.arguments.get("query") == arguments.get("query")
+                ):
+                    if parent.payload.get("resolved") is True and len(parent.records) == 1:
+                        arguments["query"] = parent.records[0]["record_id"]
+                    else:
+                        blocked = True
+            if blocked:
+                outcome = ToolOutcome(step.tool_name, arguments, "recovered", 0)
+                executions.add_step(
+                    db,
+                    execution,
+                    tool_name=step.tool_name,
+                    arguments=arguments,
+                    status="recovered",
+                    duration_ms=0,
+                    records=[],
+                    recovery="A prerequisite did not establish the information this step requires.",
+                )
+            else:
+                outcome = _run_one(db, execution, context, step.tool_name, arguments)
+            outcomes.append(outcome)
+            completed[step.step_id] = outcome
             pending.remove(step)
     return outcomes
 
@@ -293,46 +341,14 @@ def _run_model(
                     "content": _tool_content(outcomes[-1]),
                 }
             )
-    outcomes, trust_model = _cover_business_tools(
-        db, execution, context, question, history, outcomes
-    )
     outcomes = _fill_knowledge(db, execution, context, question, history, outcomes)
     linked = _linked_contact(db, execution, context, question, outcomes)
     if linked is not None:
         return linked
-    if any(outcome.documents for outcome in outcomes):
-        trust_model = True
     outcomes = _apply_count(question, outcomes)
-    return _assemble(outcomes, final_text if trust_model else None, summary, question=question)
-
-
-def _cover_business_tools(
-    db: Session,
-    execution: Any,
-    context: ToolContext,
-    question: str,
-    history: list[tuple[str, str]],
-    outcomes: list[ToolOutcome],
-) -> tuple[list[ToolOutcome], bool]:
-    """Run the business lookup when the model only searched documents."""
-
-    decision = plan_request(question, history)
-    wants_documents = any(name == "search_knowledge" for name, _arguments in decision.tools)
-    planned = [
-        (name, arguments) for name, arguments in decision.tools if name != "search_knowledge"
-    ]
-    stripped = False
-    if not wants_documents:
-        stripped = any(outcome.name == "search_knowledge" for outcome in outcomes)
-        outcomes = [outcome for outcome in outcomes if outcome.name != "search_knowledge"]
-    if not planned:
-        return outcomes, not stripped
-    called = {outcome.name for outcome in outcomes if outcome.status == "succeeded"}
-    if any(name in called for name, _arguments in planned):
-        return outcomes, not stripped
-    for name, arguments in planned:
-        outcomes.append(_run_one(db, execution, context, name, arguments))
-    return outcomes, False
+    return _assemble(
+        outcomes, summary, model_text=final_text if outcomes else None, question=question
+    )
 
 
 def _run_one(
@@ -387,15 +403,82 @@ def _fill_knowledge(
 ) -> list[ToolOutcome]:
     """Search documents only when the request is about the document library."""
 
+    from app.domains.assistant.continuity import is_conversational_follow_up
+    from app.domains.assistant.rewrite import rewrite_question
+    from app.domains.assistant.service import _prior_document_chunks, _recent_source_titles
+
     decision = plan_request(question, history)
     wants_documents = any(name == "search_knowledge" for name, _arguments in decision.tools)
-    if not wants_documents or any(outcome.documents for outcome in outcomes):
+    follow_up = is_conversational_follow_up(question, history)
+    if not wants_documents and (
+        not follow_up or any(outcome.name != "search_knowledge" for outcome in outcomes)
+    ):
         return outcomes
-    if any(outcome.name == "search_knowledge" for outcome in outcomes) and not history:
+    titles = _recent_source_titles(
+        db,
+        context.organization_id,
+        execution.conversation_id,
+        execution.user_message_id,
+        question,
+        history=history,
+    )
+    rewritten = rewrite_question(question, history, titles)[:500]
+    prior_chunks = (
+        _prior_document_chunks(db, context.organization_id, execution.conversation_id)
+        if follow_up
+        else []
+    )
+    if prior_chunks:
+        outcomes = list(outcomes)
+        outcomes.append(
+            ToolOutcome(
+                name="search_knowledge",
+                arguments={"query": rewritten or question, "source": "thread_citations"},
+                status="succeeded",
+                duration_ms=0,
+                documents=prior_chunks,
+                payload={
+                    "summary": "Reused cited passages from this conversation.",
+                    "count": len(prior_chunks),
+                },
+            )
+        )
+        executions.add_step(
+            db,
+            execution,
+            tool_name="search_knowledge",
+            arguments={"query": rewritten or question, "source": "thread_citations"},
+            status="succeeded",
+            duration_ms=0,
+            records=[],
+        )
+    if not wants_documents:
         return outcomes
-    from app.domains.assistant.rewrite import rewrite_question
-
-    query = rewrite_question(question, history, [])[:500]
+    has_docs = any(outcome.documents for outcome in outcomes)
+    # Fresh self-contained hits can stand alone. Conversational follow-ups still
+    # re-search with a rewritten standalone query so prior subject is recovered.
+    if has_docs and not follow_up:
+        return outcomes
+    isolated = isolated_knowledge_query(rewritten if follow_up and rewritten else question)
+    if isolated is not None and not follow_up:
+        if any(outcome.name == "search_knowledge" for outcome in outcomes):
+            return outcomes
+        queries = compare_document_queries(question) or [isolated]
+        if isolated not in queries:
+            queries.append(isolated)
+        refreshed = list(outcomes)
+        for query in queries[:3]:
+            refreshed.append(
+                _run_one(db, execution, context, "search_knowledge", {"query": query[:500]})
+            )
+        return refreshed
+    if (
+        any(outcome.name == "search_knowledge" for outcome in outcomes)
+        and not history
+        and not follow_up
+    ):
+        return outcomes
+    query = rewritten if rewritten.strip() else question[:500]
     if len(query.strip()) < 2:
         return outcomes
     queries = [query]
@@ -413,7 +496,13 @@ def _fill_knowledge(
     refreshed = list(outcomes)
     for candidate in queries:
         refreshed.append(_run_one(db, execution, context, "search_knowledge", {"query": candidate}))
-        if any(outcome.documents for outcome in refreshed):
+        if any(outcome.documents for outcome in refreshed) and not follow_up:
+            break
+        if follow_up and any(
+            outcome.documents
+            for outcome in refreshed
+            if outcome.arguments.get("source") != "thread_citations"
+        ):
             break
     return refreshed
 
@@ -536,14 +625,15 @@ def _assemble(
     question: str = "",
     execution_plan: ExecutionPlan | None = None,
 ) -> TurnPlan:
-    documents: list[RetrievedChunk] = []
+    documents: dict[uuid.UUID, RetrievedChunk] = {}
     records: list[dict[str, str]] = []
     proposal: ProposalDraft | None = None
     proposals: list[ProposalDraft] = []
     payloads: list[dict[str, Any]] = []
     knowledge = False
     for outcome in outcomes:
-        documents.extend(outcome.documents)
+        for document in outcome.documents:
+            documents.setdefault(document.chunk_id, document)
         records.extend(outcome.records)
         payloads.append(outcome.payload)
         if outcome.proposal is not None and proposal is None:
@@ -559,7 +649,7 @@ def _assemble(
     if documents:
         return TurnPlan(
             mode="knowledge",
-            documents=documents,
+            documents=list(documents.values()),
             crm_records=records,
             document_search="ready",
             phases=phases,
@@ -569,7 +659,9 @@ def _assemble(
             summary=summary,
         )
     if knowledge and not records:
-        if explains_without_a_figure(question):
+        if not (execution_plan and execution_plan.journey.startswith("business_")) and (
+            explains_without_a_figure(question)
+        ):
             return TurnPlan(mode="general", phases=phases, summary=summary)
         from app.domains.assistant.service import NO_RECORDS
 

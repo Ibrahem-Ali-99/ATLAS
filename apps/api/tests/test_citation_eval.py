@@ -179,6 +179,10 @@ def test_assistant_cites_the_42_pallet_passage_and_not_the_brochure(
     assert titles[0].startswith("acceptance-yard")
     assert all("cedar" not in title.lower() for title in titles)
     assert all(source["chunk_id"] for source in message["sources"])
+    # Cited answers must persist onboarding.assistant_grounded across the request commit.
+    progress = client.get(f"/api/v1/organizations/{org}/onboarding/progress")
+    assert progress.status_code == 200, progress.text
+    assert progress.json()["assistant"] is True
     refused = client.post(
         f"/api/v1/organizations/{org}/conversations/{created.json()['id']}/messages",
         json={"content": "What is the street address of the yard?"},

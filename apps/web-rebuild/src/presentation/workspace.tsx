@@ -29,6 +29,7 @@ import {
   Megaphone,
   Menu,
   MessageSquareText,
+  Monitor,
   Moon,
   MoreHorizontal,
   Plus,
@@ -64,6 +65,11 @@ import { PlatformWorkspace } from "@/presentation/platform";
 import { SettingsWorkspace } from "@/presentation/settings";
 import { SelfServiceOnboarding } from "@/presentation/self-service-onboarding";
 import { WorkflowsWorkspace } from "@/presentation/workflows";
+import { applyTheme, readStoredPreference, resolveTheme, type ResolvedTheme, type ThemePreference } from "@/lib/theme";
+import { showcaseEnabled } from "@/showcase/config.ts";
+import { loadShowcaseSnapshot } from "@/showcase/loader.ts";
+import { resetShowcaseState } from "@/showcase/state.ts";
+import { ShowcaseActivityLog, ShowcaseBanner } from "@/showcase/banner.tsx";
 
 const navigation = [
   { label: "Overview", icon: LayoutDashboard },
@@ -83,34 +89,89 @@ const navigation = [
   { label: "Settings", icon: Settings },
 ];
 
+function navDisplayLabel(label: string): string {
+  if (showcaseEnabled() && label === "Workflows") return "Automation Studio";
+  return label;
+}
+
 const ORG_KEY = "atlas.rebuild.organization";
+const RECORDING_SLUG = "atlas-demo";
+const PREFER_FLAGSHIP_KEY = "atlas.rebuild.preferFlagship";
+
+function preferRecordingWorkspace(): boolean {
+  if (typeof window === "undefined") return false;
+  if (localStorage.getItem(PREFER_FLAGSHIP_KEY) === "1") return true;
+  // Review stack only (var/review uses 3020). CI Playwright uses 3012.
+  return window.location.port === "3020";
+}
+
+function defaultMembership(
+  memberships: Session["memberships"],
+  saved: string | null,
+): Session["memberships"][number] | undefined {
+  if (showcaseEnabled()) {
+    const flagship = memberships.find((item) => item.organization_slug === RECORDING_SLUG);
+    if (flagship) return flagship;
+  }
+  if (saved) {
+    const remembered = memberships.find((item) => item.organization_id === saved);
+    if (remembered) return remembered;
+  }
+  if (preferRecordingWorkspace()) {
+    const flagship = memberships.find((item) => item.organization_slug === RECORDING_SLUG);
+    if (flagship) return flagship;
+  }
+  return memberships[0];
+}
 
 export function Workspace() {
   const [session, setSession] = useState<Session | null>(null);
   const [ready, setReady] = useState(false);
-  const [theme, setTheme] = useState<"light" | "dark">("light");
+  const [themePreference, setThemePreference] = useState<ThemePreference>("system");
+  const [resolvedTheme, setResolvedTheme] = useState<ResolvedTheme>("light");
   const [organizationId, setOrganizationId] = useState<string | null>(null);
 
   useEffect(() => {
-    const stored = localStorage.getItem("atlas-theme");
-    setTheme(stored === "dark" || (!stored && window.matchMedia("(prefers-color-scheme: dark)").matches) ? "dark" : "light");
+    const preference = readStoredPreference();
+    setThemePreference(preference);
+    setResolvedTheme(resolveTheme(preference));
+    applyTheme(preference);
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const onSystemThemeChange = () => {
+      if (readStoredPreference() === "system") {
+        setResolvedTheme(resolveTheme("system"));
+        applyTheme("system");
+      }
+    };
+    media.addEventListener("change", onSystemThemeChange);
+    if (showcaseEnabled()) {
+      void loadShowcaseSnapshot().then((snapshot) => resetShowcaseState(snapshot));
+    }
     getSession()
       .then((next) => {
         setSession(next);
         const saved = localStorage.getItem(ORG_KEY);
-        const membership = next.memberships.find((item) => item.organization_id === saved) ?? next.memberships[0];
+        const membership = defaultMembership(next.memberships, saved);
+        if (membership) {
+          localStorage.setItem(ORG_KEY, membership.organization_id);
+        }
         setOrganizationId(membership?.organization_id ?? null);
       })
       .catch((error: unknown) => {
         if (!(error instanceof ApiError) || error.status !== 401) setReady(true);
       })
       .finally(() => setReady(true));
+    return () => media.removeEventListener("change", onSystemThemeChange);
   }, []);
 
   useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    localStorage.setItem("atlas-theme", theme);
-  }, [theme]);
+    applyTheme(themePreference);
+    setResolvedTheme(resolveTheme(themePreference));
+  }, [themePreference]);
+
+  const cycleTheme = () => {
+    setThemePreference((current) => (current === "system" ? "light" : current === "light" ? "dark" : "system"));
+  };
 
   if (!ready) {
     return <main className="module-loading" role="status"><LoaderCircle size={20} /><span>Loading account…</span></main>;
@@ -118,11 +179,15 @@ export function Workspace() {
   if (!session) {
     return (
       <SignIn
-        theme={theme}
-        onThemeChange={() => setTheme(theme === "light" ? "dark" : "light")}
+        theme={resolvedTheme}
+        onThemeChange={cycleTheme}
         onComplete={(next) => {
           setSession(next);
-          setOrganizationId(next.memberships[0]?.organization_id ?? null);
+          const membership = defaultMembership(next.memberships, localStorage.getItem(ORG_KEY));
+          if (membership) {
+            localStorage.setItem(ORG_KEY, membership.organization_id);
+          }
+          setOrganizationId(membership?.organization_id ?? null);
         }}
       />
     );
@@ -131,26 +196,32 @@ export function Workspace() {
     return (
       <SelfServiceOnboarding
         session={session}
-        theme={theme}
-        onThemeChange={() => setTheme(theme === "light" ? "dark" : "light")}
+        theme={resolvedTheme}
+        onThemeChange={cycleTheme}
         onComplete={(next) => {
           setSession(next);
-          setOrganizationId(next.memberships[0]?.organization_id ?? null);
+          const membership = defaultMembership(next.memberships, localStorage.getItem(ORG_KEY));
+          if (membership) {
+            localStorage.setItem(ORG_KEY, membership.organization_id);
+          }
+          setOrganizationId(membership?.organization_id ?? null);
         }}
       />
     );
   }
   const membership = session.memberships.find((item) => item.organization_id === organizationId) ?? session.memberships[0];
   if (!membership) {
-    return <SignIn theme={theme} onThemeChange={() => setTheme(theme === "light" ? "dark" : "light")} onComplete={setSession} />;
+    return <SignIn theme={resolvedTheme} onThemeChange={cycleTheme} onComplete={setSession} />;
   }
   return (
     <Shell
       session={session}
       organizationId={membership.organization_id}
       organizationName={membership.organization_name}
-      theme={theme}
-      onThemeChange={() => setTheme(theme === "light" ? "dark" : "light")}
+      theme={resolvedTheme}
+      themePreference={themePreference}
+      onThemeChange={cycleTheme}
+      onThemePreferenceChange={setThemePreference}
       onOrganization={(id) => {
         localStorage.setItem(ORG_KEY, id);
         setOrganizationId(id);
@@ -168,22 +239,26 @@ function Shell({
   organizationId,
   organizationName,
   theme,
+  themePreference,
   onThemeChange,
+  onThemePreferenceChange,
   onOrganization,
   onSignOut,
 }: {
   session: Session;
   organizationId: string;
   organizationName: string;
-  theme: "light" | "dark";
+  theme: ResolvedTheme;
+  themePreference: ThemePreference;
   onThemeChange: () => void;
+  onThemePreferenceChange: (preference: ThemePreference) => void;
   onOrganization: (id: string) => void;
   onSignOut: () => void;
 }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [activeNav, setActiveNav] = useState("Overview");
-  const [settingsSection, setSettingsSection] = useState<"Organization" | "Account">("Organization");
+  const [settingsSection, setSettingsSection] = useState<"general" | "profile">("general");
   const [profileOpen, setProfileOpen] = useState(false);
   const [orgOpen, setOrgOpen] = useState(false);
   const [counts, setCounts] = useState<NavCounts>({});
@@ -212,12 +287,19 @@ function Shell({
     };
   }, [organizationId]);
 
+  useEffect(() => {
+    document.body.classList.toggle("mobile-nav-open", sidebarOpen);
+    return () => document.body.classList.remove("mobile-nav-open");
+  }, [sidebarOpen]);
+
   function navigate(label: string) {
     setActiveNav(label);
     setSidebarOpen(false);
     setProfileOpen(false);
     setOrgOpen(false);
     setSearchOpen(false);
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    void loadNavCounts(organizationId).then(setCounts);
   }
 
   function openCrm(section: CRMSection, query: string) {
@@ -251,7 +333,7 @@ function Shell({
           <Button variant="ghost" size="icon" className="sidebar-close" aria-label="Close navigation" onClick={() => setSidebarOpen(false)}><X size={18} /></Button>
         </div>
         <div className="org-wrap">
-          <button className="org-switcher" onClick={() => setOrgOpen(!orgOpen)} aria-expanded={orgOpen} aria-label="Organization">
+          <button className="org-switcher" onClick={() => setOrgOpen(!orgOpen)} aria-expanded={orgOpen}>
             <span className="org-logo">{initials(organizationName)}</span>
             {!collapsed && (
               <>
@@ -281,9 +363,9 @@ function Shell({
             <div key={label}>
               {index === 0 && !collapsed && <p className="nav-section">Work</p>}
               {label === "Monitoring" && !collapsed && <p className="nav-section">Manage</p>}
-              <button className={`nav-item ${activeNav === label ? "nav-item-active" : ""}`} aria-current={activeNav === label ? "page" : undefined} title={collapsed ? label : undefined} onClick={() => navigate(label)}>
+              <button className={`nav-item ${activeNav === label ? "nav-item-active" : ""}`} aria-current={activeNav === label ? "page" : undefined} title={collapsed ? navDisplayLabel(label) : undefined} onClick={(event) => { event.currentTarget.blur(); navigate(label); }}>
                 <Icon size={17} strokeWidth={1.8} />
-                {!collapsed && <span>{label}</span>}
+                {!collapsed && <span>{navDisplayLabel(label)}</span>}
                 {!collapsed && count && counts[count] !== undefined && <span className="nav-count">{counts[count]}</span>}
               </button>
             </div>
@@ -297,6 +379,12 @@ function Shell({
         </div>
       </aside>
       <div className="main-column">
+        {showcaseEnabled() ? (
+          <div className="showcase-workspace-chrome" role="region" aria-label="Showcase notice">
+            <ShowcaseBanner />
+            <ShowcaseActivityLog />
+          </div>
+        ) : null}
         {membership?.organization_lifecycle_status === "suspended" ? (
           <div className="review-callout" role="status"><AlertCircle size={17} /><span><strong>This workspace is suspended</strong><p>Existing records remain visible. New work is blocked until an operator restores the workspace.</p></span></div>
         ) : null}
@@ -308,17 +396,22 @@ function Shell({
             <div className="breadcrumbs" aria-label="Breadcrumb">
               <span>{organizationName}</span>
               <ChevronRight size={13} />
-              <strong>{activeNav}</strong>
+              <strong>{navDisplayLabel(activeNav)}</strong>
             </div>
           </div>
           <div className="topbar-actions">
-            <button className="command-search" aria-label="Search workspace" aria-keyshortcuts="Control+K" onClick={() => setSearchOpen(true)}>
+            <button className="command-search" aria-keyshortcuts="Control+K" onClick={() => setSearchOpen(true)}>
               <Search size={15} />
               <span>Search workspace</span>
               <kbd><Command size={11} /> K</kbd>
             </button>
-            <Button variant="ghost" size="icon" aria-label={`Switch to ${theme === "light" ? "dark" : "light"} theme`} onClick={onThemeChange}>
-              {theme === "light" ? <Moon size={17} /> : <Sun size={17} />}
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={`Theme: ${themePreference}. Activate to change appearance.`}
+              onClick={onThemeChange}
+            >
+              {themePreference === "system" ? <Monitor size={17} /> : theme === "light" ? <Moon size={17} /> : <Sun size={17} />}
             </Button>
             <Button variant="ghost" size="icon" aria-label="Open approvals" className="notification-button" onClick={() => navigate("Approvals")}>
               <Bell size={17} />
@@ -333,8 +426,8 @@ function Shell({
                 <div className="menu profile-menu">
                   <div className="profile-summary"><Avatar initials={initials(session.user.full_name)} tone="blue" /><span><strong>{session.user.full_name}</strong><small>{session.user.email}</small></span></div>
                   <div className="menu-separator" />
-                  <button onClick={() => { setSettingsSection("Account"); navigate("Settings"); }}><Users size={16} /><span>Profile & preferences</span></button>
-                  <button onClick={() => { setSettingsSection("Organization"); navigate("Settings"); }}><Settings size={16} /><span>Workspace settings</span></button>
+                  <button onClick={() => { setSettingsSection("profile"); navigate("Settings"); }}><Users size={16} /><span>Profile & preferences</span></button>
+                  <button onClick={() => { setSettingsSection("general"); navigate("Settings"); }}><Settings size={16} /><span>Workspace settings</span></button>
                   <div className="menu-separator" />
                   <button onClick={() => void signOut()}><span>Sign out</span></button>
                 </div>
@@ -342,22 +435,39 @@ function Shell({
             </div>
           </div>
         </header>
-        {activeNav === "Overview" ? <Overview organizationId={organizationId} organizationName={organizationName} firstName={firstName} onApproved={() => void loadNavCounts(organizationId).then(setCounts)} onOpenSetup={(section, crm) => { if (crm) openCrm(crm, ""); else navigate(section); }} onOpenIntelligence={() => navigate("Intelligence")} /> : null}
+        <div className="workspace-viewport">
+        {activeNav === "Overview" ? <Overview organizationId={organizationId} organizationName={organizationName} firstName={firstName} onApproved={() => void loadNavCounts(organizationId).then(setCounts)} onOpenSetup={(section, crm) => { if (crm) openCrm(crm, ""); else navigate(section); }} onOpenIntelligence={() => navigate("Intelligence")} onOpenApprovals={() => navigate("Approvals")} onNavigate={navigate} /> : null}
         {activeNav === "Intelligence" ? <IntelligenceWorkspace onToast={setToast} onOpenAssistant={(prompt) => { setAssistantPrompt(prompt); navigate("Assistant"); }} /> : null}
         {activeNav === "CRM" ? <CRMWorkspace section={crmSection} onSectionChange={setCrmSection} onToast={setToast} focusQuery={crmFocus} onOpenInbox={() => navigate("Inbox")} /> : null}
         {activeNav === "Inbox" ? <InboxWorkspace onToast={setToast} onOpenCrm={openCrm} focusQuery={inboxFocus} /> : null}
         {activeNav === "Assistant" ? <AssistantWorkspace onToast={setToast} initialPrompt={assistantPrompt} /> : null}
         {activeNav === "Knowledge" ? <KnowledgeWorkspace onToast={setToast} /> : null}
-        {activeNav === "Approvals" ? <ApprovalsWorkspace onToast={setToast} onOpenCrm={(query) => openCrm("Companies", query)} /> : null}
+        {activeNav === "Approvals" ? (
+          <ApprovalsWorkspace
+            onToast={setToast}
+            onOpenCrm={(query) => openCrm("Companies", query)}
+            onCountsChange={() => void loadNavCounts(organizationId).then(setCounts)}
+          />
+        ) : null}
         {activeNav === "Workflows" ? <WorkflowsWorkspace onToast={setToast} /> : null}
         {activeNav === "Agent Runs" ? <AgentRunsWorkspace onToast={setToast} onOpenApprovals={() => navigate("Approvals")} onOpenInbox={(query) => { setInboxFocus(query); navigate("Inbox"); }} /> : null}
         {activeNav === "Analytics" ? <AnalyticsWorkspace onToast={setToast} onOpenCrm={() => navigate("CRM")} /> : null}
         {activeNav === "Campaigns" ? <CampaignsWorkspace onToast={setToast} /> : null}
         {activeNav === "Monitoring" ? <MonitoringWorkspace onToast={setToast} /> : null}
-        {activeNav === "Integrations" ? <IntegrationsWorkspace onToast={setToast} /> : null}
+        {activeNav === "Integrations" ? <IntegrationsWorkspace onToast={setToast} onOpenBilling={() => navigate("Billing")} /> : null}
         {activeNav === "Billing" ? <BillingWorkspace onToast={setToast} /> : null}
         {activeNav === "Platform" ? <PlatformWorkspace onToast={setToast} /> : null}
-        {activeNav === "Settings" ? <SettingsWorkspace initialSection={settingsSection} onToast={setToast} onSessionExpired={() => void signOut()} /> : null}
+        {activeNav === "Settings" ? (
+          <SettingsWorkspace
+            initialSection={settingsSection}
+            themePreference={themePreference}
+            onThemePreferenceChange={onThemePreferenceChange}
+            onToast={setToast}
+            onSessionExpired={() => void signOut()}
+            onOpenBilling={() => navigate("Billing")}
+          />
+        ) : null}
+        </div>
         {toast ? <div className="toast" role="status"><CheckCircle2 size={16} />{toast}</div> : null}
         <WorkspaceSearch open={searchOpen} onClose={() => setSearchOpen(false)} onNavigate={navigate} onRecord={openCrm} />
       </div>
@@ -365,14 +475,17 @@ function Shell({
   );
 }
 
-function SetupChecklist({ onOpen }: { onOpen: (section: string, crm?: CRMSection) => void }) {
+function SetupChecklist({ organizationId, onOpen }: { organizationId: string; onOpen: (section: string, crm?: CRMSection) => void }) {
+  const storageKey = `atlas.setupChecklist.dismissed.${organizationId}`;
   const [progress, setProgress] = useState<Record<string, boolean> | null>(null);
   const [providersReady, setProvidersReady] = useState(false);
+  const [dismissed, setDismissed] = useState(false);
   useEffect(() => {
+    setDismissed(window.localStorage.getItem(storageKey) === "1");
     loadOnboardingProgress().then(setProgress).catch(() => setProgress(null));
     loadProviderStatus().then((status) => setProvidersReady(Boolean(status.llm_ready && status.embedding_ready))).catch(() => setProvidersReady(false));
-  }, []);
-  if (!progress) return null;
+  }, [storageKey]);
+  if (!progress || dismissed) return null;
   const items: { key: string; title: string; section: string; crm?: CRMSection }[] = [
     { key: "profile", title: "Save the organization profile", section: "Settings" },
     { key: "company", title: "Add the first company", section: "CRM", crm: "Companies" },
@@ -385,7 +498,42 @@ function SetupChecklist({ onOpen }: { onOpen: (section: string, crm?: CRMSection
   ];
   const completed = items.filter((item) => progress[item.key]).length;
   if (completed === items.length) return null;
-  return <section className="panel" aria-labelledby="setup-checklist"><div className="panel-header"><div><h2 id="setup-checklist">Getting started</h2><p role="status">{completed} of {items.length} steps completed</p></div></div><div className="pipeline-list">{items.map((item) => <button className="pipeline-row" key={item.key} onClick={() => onOpen(item.section, item.crm)}><span className={`status-dot ${progress[item.key] ? "dot-green" : "dot-amber"}`} /><span className="pipeline-label">{item.title}</span><strong>{progress[item.key] ? "Done" : "Open"}</strong><ChevronRight size={14} /></button>)}</div></section>;
+  const remaining = items.filter((item) => !progress[item.key]);
+  const visible = remaining.length ? remaining : items;
+  return (
+    <section className="panel setup-checklist" aria-labelledby="setup-checklist">
+      <div className="panel-header">
+        <div>
+          <h2 id="setup-checklist">Getting started</h2>
+          <p role="status">{completed} of {items.length} steps completed · {remaining.length} remaining</p>
+        </div>
+        <Button
+          size="sm"
+          variant="ghost"
+          aria-label="Dismiss getting started"
+          onClick={() => {
+            window.localStorage.setItem(storageKey, "1");
+            setDismissed(true);
+          }}
+        >
+          <X size={14} /> Dismiss
+        </Button>
+      </div>
+      <div className="setup-checklist-list">
+        {visible.map((item) => (
+          <button className="setup-checklist-row" key={item.key} onClick={() => onOpen(item.section, item.crm)}>
+            <span className={`status-dot ${progress[item.key] ? "dot-green" : "dot-amber"}`} />
+            <span className="setup-checklist-copy">
+              <strong>{item.title}</strong>
+              <small>{progress[item.key] ? "Completed" : "Recommended next step"}</small>
+            </span>
+            <Badge tone={progress[item.key] ? "green" : "amber"}>{progress[item.key] ? "Done" : "Open"}</Badge>
+            <ChevronRight size={14} />
+          </button>
+        ))}
+      </div>
+    </section>
+  );
 }
 
 function WorkspaceSearch({ open, onClose, onNavigate, onRecord }: { open: boolean; onClose: () => void; onNavigate: (label: string) => void; onRecord: (section: CRMSection, query: string) => void }) {
@@ -424,6 +572,8 @@ function Overview({
   onApproved,
   onOpenSetup,
   onOpenIntelligence,
+  onOpenApprovals,
+  onNavigate,
 }: {
   organizationId: string;
   organizationName: string;
@@ -431,6 +581,8 @@ function Overview({
   onApproved: () => void;
   onOpenSetup: (section: string, crm?: CRMSection) => void;
   onOpenIntelligence: () => void;
+  onOpenApprovals: () => void;
+  onNavigate: (section: string) => void;
 }) {
   const [period, setPeriod] = useState("30d");
   const [data, setData] = useState<OverviewSnapshot | null>(null);
@@ -537,6 +689,23 @@ function Overview({
   return (
     <>
       <main>
+        {showcaseEnabled() ? (
+          <section className="showcase-command-rail" aria-label="Explore the showcase">
+            {[
+              ["Assistant", "Recorded answers with citations and tool traces"],
+              ["Agent Runs", "Objective, stages, and approval checkpoints"],
+              ["Workflows", "Automation Studio — successful run and rejection"],
+              ["Approvals", "Human control over consequential actions"],
+              ["Knowledge", "Document inspection and retrieval evidence"],
+              ["CRM", "Summit Lane companies, leads, and opportunities"],
+            ].map(([section, hint]) => (
+              <button key={section} type="button" onClick={() => onNavigate(section)}>
+                <strong>{navDisplayLabel(section)}</strong>
+                <span>{hint}</span>
+              </button>
+            ))}
+          </section>
+        ) : null}
         <div className="page-heading">
           <div>
             <div className="eyebrow"><span className="live-dot" /> {industry?.pack.name ?? "Workspace"}</div>
@@ -550,27 +719,62 @@ function Overview({
         </div>
         <section className="metric-grid" aria-label="Workspace metrics">
           <MetricCard label="Companies" value={String(data.companies)} meta="Total accounts" icon={Building2} onClick={() => setDrilldown("Companies")} />
-          <MetricCard label="Active leads" value={String(data.activeLeads)} meta={`${data.leadsTotal} total leads`} icon={BriefcaseBusiness} onClick={() => setDrilldown("Active leads")} />
+          <MetricCard
+            label="Active leads"
+            value={String(data.activeLeads)}
+            meta={`${data.qualifiedLeads} qualified · ${data.leadsTotal} total`}
+            icon={BriefcaseBusiness}
+            onClick={() => setDrilldown("Active leads")}
+          />
           <MetricCard label="Open inquiries" value={String(data.openInquiries)} meta="Awaiting response" icon={MessageSquareText} onClick={() => setDrilldown("Open inquiries")} />
-          <MetricCard label="Pending approvals" value={String(data.pendingApprovals)} meta="Needs review" icon={BadgeCheck} onClick={() => setDrilldown("Pending approvals")} />
+          <MetricCard
+            label="Pending approvals"
+            value={String(data.pendingApprovals)}
+            meta={data.approvalsTotal > data.approvals.length ? `${data.approvals.length} shown on overview` : "Needs review"}
+            icon={BadgeCheck}
+            onClick={onOpenApprovals}
+          />
         </section>
-        {(industry?.metrics.definitions ?? []).filter((item) => item.key !== "open_inquiries").length ? (
-          <section className="metric-grid" aria-label={`${industry?.pack.name ?? "Industry"} metrics`}>
-            {(industry?.metrics.definitions ?? []).filter((item) => item.key !== "open_inquiries").slice(0, 4).map((definition) => {
+        {(() => {
+          if (showcaseEnabled()) return null;
+          const industryCards = (industry?.metrics.definitions ?? [])
+            .filter((item) => item.key !== "open_inquiries" && item.key !== "qualified_leads")
+            .slice(0, 4)
+            .map((definition) => {
               const raw = industry?.metrics.values[definition.key];
-              const display = raw == null ? "—" : Array.isArray(raw) ? raw.map((item) => typeof item === "object" && item && "currency" in item ? `${(item as { currency: string }).currency} ${(item as { amount: number }).amount}` : String(item)).join(" · ") || "—" : String(raw);
-              return <MetricCard key={definition.key} label={definition.label} value={display} meta={industry?.metrics.note || definition.window} icon={BriefcaseBusiness} onClick={() => setDrilldown(definition.label)} />;
-            })}
-          </section>
-        ) : null}
-        <SetupChecklist onOpen={onOpenSetup} />
+              const display =
+                raw == null
+                  ? "—"
+                  : Array.isArray(raw)
+                    ? raw
+                        .map((item) =>
+                          typeof item === "object" && item && "currency" in item
+                            ? `${(item as { currency: string }).currency} ${Number((item as { amount: number }).amount).toLocaleString()}`
+                            : String(item),
+                        )
+                        .join(" · ") || "—"
+                    : typeof raw === "number"
+                      ? raw.toLocaleString()
+                      : String(raw);
+              return { key: definition.key, label: definition.label, value: display, meta: industry?.metrics.note || definition.window };
+            });
+          if (industryCards.length < 2) return null;
+          return (
+            <section className={`metric-grid metric-grid-${Math.min(4, industryCards.length)}`} aria-label={`${industry?.pack.name ?? "Industry"} metrics`}>
+              {industryCards.map((card) => (
+                <MetricCard key={card.key} label={card.label} value={card.value} meta={card.meta} icon={BriefcaseBusiness} onClick={() => setDrilldown(card.label)} />
+              ))}
+            </section>
+          );
+        })()}
+        <SetupChecklist organizationId={organizationId} onOpen={onOpenSetup} />
         <IntelligenceSummary onOpen={onOpenIntelligence} />
         <div className="overview-grid">
           <section className="panel pipeline-panel">
             <div className="panel-header">
               <div>
-                <h2>Opportunity pipeline</h2>
-                <p>{data.leadsTotal} leads · {data.pipeline.length} stages in this workspace</p>
+                <h2>Lead pipeline</h2>
+                <p>{data.leadsTotal} leads by status · opportunity values live in CRM</p>
               </div>
               <button className="text-button" onClick={() => setDrilldown("Active leads")}>View pipeline <ArrowRight size={14} /></button>
             </div>
@@ -590,9 +794,18 @@ function Overview({
             <div className="panel-header">
               <div>
                 <h2>Needs attention</h2>
-                <p>Priority items for today</p>
+                <p>
+                  {data.approvalsTotal
+                    ? `Showing ${Math.min(data.approvals.length, data.approvalsTotal)} of ${data.approvalsTotal} pending`
+                    : "Priority items for today"}
+                </p>
               </div>
-              <Badge tone="amber">{data.approvals.length} pending</Badge>
+              <div className="panel-header-actions">
+                <Badge tone="amber">{data.approvalsTotal} pending</Badge>
+                {data.approvalsTotal > data.approvals.length ? (
+                  <button className="text-button" onClick={onOpenApprovals}>View all <ArrowRight size={14} /></button>
+                ) : null}
+              </div>
             </div>
             <div className="approval-list">
               {data.approvals.length ? data.approvals.map((approval) => (
@@ -608,9 +821,14 @@ function Overview({
                   </div>
                 </article>
               )) : (
-                <div className="empty-state"><CheckCircle2 size={22} /><strong>All caught up</strong><p>There are no approvals waiting for review.</p></div>
+                <div className="empty-state compact"><CheckCircle2 size={22} /><strong>All caught up</strong><p>There are no approvals waiting for review.</p></div>
               )}
             </div>
+            {data.approvalsTotal > data.approvals.length ? (
+              <div className="panel-footer">
+                <Button size="sm" variant="secondary" onClick={onOpenApprovals}>View all {data.approvalsTotal} approvals</Button>
+              </div>
+            ) : null}
           </section>
         </div>
         <section className="panel activity-panel">
@@ -628,10 +846,10 @@ function Overview({
               <Button variant="secondary" size="sm" onClick={() => setFilterOpen(true)}><ListFilter size={14} /> Filter</Button>
             </div>
           </div>
-          <div className="activity-table" role="table" aria-label="Recent customer activity">
-            <div className="activity-row table-head" role="row"><span>Company</span><span>Activity</span><span>Time</span><span /></div>
+          <div className="activity-table" aria-label="Recent customer activity">
+            <div className="activity-row table-head"><span>Company</span><span>Activity</span><span>Time</span><span /></div>
             {filteredActivities.length ? filteredActivities.map((item) => (
-              <button className="activity-row" role="row" key={item.id} onClick={() => setSelectedActivity(item)}>
+              <button className="activity-row" type="button" key={item.id} onClick={() => setSelectedActivity(item)}>
                 <span className="company-cell"><Avatar initials={item.initials} tone={item.tone} /><strong>{item.company}</strong></span>
                 <span className="activity-copy"><strong>{item.text}</strong><small>{item.detail}</small></span>
                 <span className="time-cell">{item.time}</span>

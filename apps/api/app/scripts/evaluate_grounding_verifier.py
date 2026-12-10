@@ -189,7 +189,10 @@ CASES = (
         "What is the storage fee?",
         "The storage fee is 64 crowns per crate according to ev-999.",
         ("policy", "The storage fee is 64 crowns per crate."),
-        support=False,
+        # Provider-echoed evidence ids are decoration, not hard facts. The fee
+        # claim is verified against the passage and cited from the pack.
+        support=True,
+        sources=("policy",),
     ),
     _case(
         "semantic_unrelated_claim",

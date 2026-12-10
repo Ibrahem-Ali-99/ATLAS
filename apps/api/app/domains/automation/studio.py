@@ -123,7 +123,7 @@ NODE_REGISTRY: tuple[RegistryNode, ...] = (
         category="trigger",
         description="A typed insight becomes available.",
         execution_support="supported",
-        config_fields=["category"],
+        config_fields=["category", "detector_id"],
     ),
     _R(
         type="condition",
@@ -447,7 +447,10 @@ def starter_templates() -> list[RegistryTemplate]:
                         id="trigger",
                         type="intelligence_insight",
                         label="Overdue opportunity",
-                        config={"category": "overdue_opportunity"},
+                        config={
+                            "detector_id": "overdue_opportunity_follow_up",
+                            "category": "sales",
+                        },
                         ui={"x": 80, "y": 140},
                     ),
                     GraphNode(
@@ -497,7 +500,7 @@ def starter_templates() -> list[RegistryTemplate]:
                         id="trigger",
                         type="intelligence_insight",
                         label="Workflow failure",
-                        config={"category": "workflow_failure"},
+                        config={"detector_id": "workflow_failure", "category": "operations"},
                         ui={"x": 80, "y": 140},
                     ),
                     GraphNode(
@@ -536,7 +539,7 @@ def starter_templates() -> list[RegistryTemplate]:
                         id="trigger",
                         type="intelligence_insight",
                         label="Approval pending",
-                        config={"category": "approval_pending"},
+                        config={"detector_id": "approval_bottleneck", "category": "operations"},
                         ui={"x": 80, "y": 140},
                     ),
                     GraphNode(
@@ -783,7 +786,10 @@ def instantiate_template(
         elif node.type == "assign_owner" and "owner_id" in values:
             node.config["owner_id"] = values["owner_id"]
         elif node.type == "scheduled" and "interval_seconds" in values:
-            node.config["interval_seconds"] = values["interval_seconds"]
+            interval = values["interval_seconds"]
+            node.config["interval_seconds"] = (
+                int(interval) if not isinstance(interval, bool) else interval
+            )
     return graph
 
 

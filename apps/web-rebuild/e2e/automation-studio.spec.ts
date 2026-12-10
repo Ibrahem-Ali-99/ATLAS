@@ -17,6 +17,7 @@ test("creates, configures, saves, and reloads a persisted Automation Studio grap
   await expect(page.getByRole("heading", { level: 1, name: "Visual workflow builder" })).toBeVisible();
   await page.getByRole("button", { name: /Inquiry review/ }).click();
   await page.getByRole("button", { name: "Create workflow" }).click();
+  await page.getByRole("button", { name: "Nodes" }).click();
   await expect(page.getByRole("heading", { level: 2, name: "Node registry" })).toBeVisible();
   await expect(page.getByText("Create review task", { exact: true })).toBeVisible();
   await page.getByText("Create review task", { exact: true }).click();
@@ -48,13 +49,15 @@ test("filters governed templates and inspects a durable run", async ({ page }, t
   await page.getByRole("button", { name: "Create workflow" }).click();
   await page.getByRole("button", { name: "Publish" }).click();
   await expect(page.getByText("Immutable version published. Activate it when ready to execute.", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Activate" }).click();
+  await page.getByRole("button", { name: "Activate", exact: true }).click();
   await expect(page.getByText("Workflow activated. New events can now create durable runs.", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Run now" }).click();
   await expect(page.getByText("succeeded", { exact: true }).last()).toBeVisible();
-  await expect(page.getByText(/immutable version 1/)).toBeVisible();
-  await page.getByRole("button", { name: /create_task/ }).click();
-  await expect(page.getByText("Step inspector", { exact: true })).toBeVisible();
-  await expect(page.getByText('"task_id"')).toBeVisible();
+  await expect(page.getByText(/Version 1/)).toBeVisible();
+  await page.getByRole("button", { name: /create task/i }).click();
+  const inspector = page.locator(".studio-step-inspector");
+  await expect(inspector).toBeVisible();
+  await inspector.locator("details").click();
+  await expect(inspector.locator("pre").last()).toContainText("task_id");
   await page.screenshot({ path: testInfo.outputPath("automation-studio-run-inspector.png"), fullPage: true });
 });

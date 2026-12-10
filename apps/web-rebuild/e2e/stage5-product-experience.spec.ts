@@ -5,7 +5,7 @@ test("product website, industry walkthroughs, and case study stay coherent", asy
   const started = Date.now();
   await page.goto("/site");
   const siteMs = Date.now() - started;
-  await expect(page.getByRole("heading", { name: /Intelligent operations/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /AI agents for business operations/ })).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Industries" })).toBeVisible();
   await page.getByRole("navigation", { name: "Primary" }).getByRole("link", { name: "Industries" }).click();
   await expect(page.getByRole("heading", { name: /One product, four packs/ })).toBeVisible();
@@ -18,14 +18,14 @@ test("product website, industry walkthroughs, and case study stay coherent", asy
   const demoStarted = Date.now();
   await page.goto("/demo");
   const demoMs = Date.now() - demoStarted;
-  await expect(page.getByRole("heading", { name: /One live visitor workspace/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Interactive showcase and documented industry journeys/ })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Real Estate" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Digital Agency" })).toBeVisible();
   await expect(page.getByText(/viewing-coordination task is not a confirmed calendar booking/i)).toBeVisible();
   await captureApprovedEvidence(page, "docs/evidence/stage-5/demo-walkthroughs.png");
 
   await page.goto("/case-study");
-  await expect(page.getByRole("heading", { name: "Industry configuration" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Summit Lane Logistics/ })).toBeVisible();
   await expect(page.getByText(/independently developed product/i)).toBeVisible();
   await captureApprovedEvidence(page, "docs/evidence/stage-5/case-study.png");
 
@@ -54,6 +54,7 @@ test("product website, industry walkthroughs, and case study stay coherent", asy
   await page.getByRole("button", { name: /Inquiry review/ }).click();
   await expect(page.getByText(/Configure Inquiry review/)).toBeVisible();
   await page.getByRole("button", { name: "Create workflow" }).click();
+  await page.getByRole("button", { name: "Nodes" }).click();
   await expect(page.getByRole("heading", { name: "Node registry" })).toBeVisible();
   await expect(page.getByText("Create task", { exact: true }).first()).toBeVisible();
   await captureApprovedEvidence(page, "docs/evidence/stage-5/automation-studio-editor.png");
@@ -83,7 +84,9 @@ test("product website, industry walkthroughs, and case study stay coherent", asy
   await page.getByRole("button", { name: "Open profile menu" }).click();
   await page.getByRole("button", { name: "Workspace settings" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
-  await expect(page.getByText("Industry configuration")).toBeVisible();
+  await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Business configuration" }).click();
+  await expect(page.getByRole("heading", { name: "Business configuration" })).toBeVisible();
+  await expect(page.getByRole("strong").filter({ hasText: "Industry pack" })).toBeVisible();
   await captureApprovedEvidence(page, "docs/evidence/stage-5/workspace-settings.png");
 
   await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("button", { name: "Billing" }).click();

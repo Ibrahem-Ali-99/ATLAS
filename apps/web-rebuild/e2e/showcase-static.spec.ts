@@ -1,0 +1,129 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test } from "@playwright/test";
+
+const forbiddenHosts = ["/api/v1/", "localhost:8012", "127.0.0.1:8012"];
+
+function trackApi(page: import("@playwright/test").Page) {
+  const calls: string[] = [];
+  page.on("request", (request) => {
+    const url = request.url();
+    if (forbiddenHosts.some((host) => url.includes(host))) {
+      calls.push(url);
+    }
+  });
+  return calls;
+}
+
+async function assertShowcaseHealthy(page: import("@playwright/test").Page) {
+  await expect(page.getByText(/No showcase fixture/i)).toHaveCount(0);
+  const misses = await page.evaluate(() => globalThis.window.__ATLAS_SHOWCASE_UNRESOLVED__ ?? []);
+  expect(misses).toEqual([]);
+}
+
+async function openWorkspace(page: import("@playwright/test").Page) {
+  await page.goto("site/");
+  await page.getByRole("button", { name: "Open interactive showcase" }).first().click();
+  await expect(page).toHaveURL(/\/workspace\/?$/);
+  await expect(page.getByRole("heading", { level: 1, name: /Good (morning|afternoon|evening)/ })).toBeVisible();
+  await assertShowcaseHealthy(page);
+}
+
+test.describe("GitHub Pages showcase static export", () => {
+  test("root redirects to marketing site", async ({ page }) => {
+    const api = trackApi(page);
+    await page.goto("./");
+    await expect(page).toHaveURL(/\/site\/?$/, { timeout: 45_000 });
+    await expect(page.getByRole("heading", { level: 1, name: /AI agents for business operations/ })).toBeVisible();
+    expect(api).toEqual([]);
+  });
+
+  test("landing shows product preview beside headline", async ({ page }) => {
+    const api = trackApi(page);
+    await page.goto("site/");
+    await expect(page.getByRole("heading", { level: 1, name: /AI agents for business operations/ })).toBeVisible();
+    await expect(page.getByAltText(/assistant answering/i)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Reset demonstration" })).toHaveCount(0);
+    expect(api).toEqual([]);
+  });
+
+  test("direct workspace navigation loads overview", async ({ page }) => {
+    const api = trackApi(page);
+    await page.goto("workspace/");
+    await expect(page.getByRole("heading", { level: 1, name: /Good (morning|afternoon|evening)/ })).toBeVisible();
+    await assertShowcaseHealthy(page);
+    expect(api).toEqual([]);
+  });
+
+  test("assistant loads conversations and recorded reply", async ({ page }) => {
+    await openWorkspace(page);
+    await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("button", { name: "Assistant" }).click();
+    await expect(page.getByText(/cold-chain|Cold-chain policy/i).first()).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(page.getByText(/chilled bays with temperature logging/i).first()).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(page.getByText(/temperature logging/i).nth(1)).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator('.turn-assistant, article[aria-label="ATLAS Assistant"]').first()).toBeVisible({
+      timeout: 20_000,
+    });
+    await assertShowcaseHealthy(page);
+  });
+
+  test("CRM navigation lists recorded companies", async ({ page }) => {
+    await openWorkspace(page);
+    await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("button", { name: "CRM" }).click();
+    await expect(page.getByRole("heading", { name: "Companies" })).toBeVisible();
+    await expect(page.getByText("Atlas Co.", { exact: true })).toBeVisible({ timeout: 15_000 });
+    await assertShowcaseHealthy(page);
+  });
+
+  test("knowledge lists recorded documents", async ({ page }) => {
+    await openWorkspace(page);
+    await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("button", { name: "Knowledge" }).click();
+    await expect(page.getByRole("heading", { name: "Knowledge" })).toBeVisible();
+    await expect(page.locator(".knowledge-row").first()).toBeVisible({ timeout: 15_000 });
+    await assertShowcaseHealthy(page);
+  });
+
+  test("automation studio loads workflow graph and runs", async ({ page }) => {
+    await openWorkspace(page);
+    await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("button", { name: "Automation Studio" }).click();
+    await expect(page.getByRole("heading", { name: "Visual workflow builder" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Run monitor" })).toBeVisible();
+    await expect(page.locator(".studio-node strong").first()).toBeVisible({ timeout: 15_000 });
+    await assertShowcaseHealthy(page);
+  });
+
+  test("intelligence lists recorded findings", async ({ page }) => {
+    await openWorkspace(page);
+    await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("button", { name: "Intelligence" }).click();
+    await expect(page.getByRole("heading", { name: "Intelligence" })).toBeVisible();
+    await expect(page.getByText(/overdue|insight|operations/i).first()).toBeVisible({ timeout: 15_000 });
+    await assertShowcaseHealthy(page);
+  });
+
+  test("primary routes pass axe accessibility scan", async ({ page }) => {
+    for (const route of ["site/", "workspace/", "case-study/"]) {
+      await page.goto(route);
+      await page.waitForTimeout(400);
+      const results = await new AxeBuilder({ page }).analyze();
+      expect(
+        results.violations.filter((v) => v.impact === "critical" || v.impact === "serious"),
+      ).toEqual([]);
+    }
+  });
+
+  test("no console errors on primary routes", async ({ page }) => {
+    const errors: string[] = [];
+    page.on("console", (message) => {
+      if (message.type() === "error") errors.push(message.text());
+    });
+    for (const route of ["site/", "case-study/", "workspace/"]) {
+      await page.goto(route);
+      await page.waitForTimeout(800);
+      await assertShowcaseHealthy(page);
+    }
+    expect(errors.filter((line) => !line.includes("favicon") && !line.includes("404"))).toEqual([]);
+  });
+});

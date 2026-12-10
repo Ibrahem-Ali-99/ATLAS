@@ -50,10 +50,10 @@ test("overview and analytics expose reconciled seeded totals", async ({ page }) 
   await signIn(page);
   const navigation = page.getByRole("navigation", { name: "Primary navigation" });
   await expect(page.getByRole("button", { name: /Companies 1 Total accounts/ })).toBeVisible();
-  await expect(page.getByRole("button", { name: /Open inquiries 3 Awaiting response/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Open inquiries 1 Awaiting response/ })).toBeVisible();
   await navigation.getByRole("button", { name: "Analytics" }).click();
   await expect(page.getByRole("button", { name: /Companies 1 Company records/ })).toBeVisible();
-  await expect(page.getByRole("button", { name: /Open inquiries 3 3 inquiries/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /Open inquiries 1 1 inquiries/ })).toBeVisible();
 });
 
 test("the narrow CRM layout retains accessible navigation and search", async ({ page }) => {

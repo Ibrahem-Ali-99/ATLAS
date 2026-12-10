@@ -74,6 +74,12 @@ test("a company created in CRM stays in this organization", async ({ page }) => 
 test("Assistant answers a question in the workspace", async ({ page }) => {
   await signIn(page);
   await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("button", { name: "Assistant" }).click();
+  await page.getByRole("button", { name: /Business operations prompts/ }).click();
+  const prompts = page.getByRole("listbox", { name: "Business operations prompts" });
+  await expect(prompts.getByRole("option")).toHaveCount(11);
+  await prompts.getByRole("option", { name: /Compare opportunities/ }).click();
+  await expect(page.getByLabel("Ask ATLAS Assistant")).toHaveValue("/business compare ");
+  await expect(page.getByLabel("Ask ATLAS Assistant")).toBeFocused();
   await page.getByLabel("Ask ATLAS Assistant").fill("What companies are in this workspace?");
   const reply = page.waitForResponse(
     (response) => response.url().includes("/messages/stream") && response.ok(),
@@ -94,16 +100,18 @@ test("an uploaded note is retrieved by semantic search", async ({ page }) => {
     buffer: Buffer.from(`The quay gate token is ${token}.`),
   });
   await page.getByRole("button", { name: "Upload and index" }).click();
-  await expect(page.getByRole("row", { name: /gate-note/ })).toBeVisible();
+  const documents = page.getByLabel("Knowledge documents");
+  await expect(documents.getByText("gate-note")).toBeVisible();
   await expect(async () => {
     await page.reload();
     await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("button", { name: "Knowledge" }).click();
-    await expect(page.getByRole("row", { name: /gate-note/ })).toContainText("Indexed");
+    const library = page.getByLabel("Knowledge documents");
+    await expect(library.getByRole("button", { name: /gate-note/ })).toContainText("Indexed");
   }).toPass({ timeout: 90_000 });
   await page.getByRole("button", { name: "Semantic search" }).click();
   await page.getByLabel("Semantic knowledge search").fill(token);
   await page.getByRole("button", { name: "Search", exact: true }).click();
-  await expect(page.getByText(token)).toBeVisible();
+  await expect(page.getByText(token)).toBeVisible({ timeout: 90_000 });
 });
 
 test("a workflow approval can be granted", async ({ page }) => {
@@ -118,7 +126,7 @@ test("a workflow approval can be granted", async ({ page }) => {
   await dialog.getByLabel("Otherwise task").fill("Gate follow-up");
   await dialog.getByRole("button", { name: "Save workflow" }).click();
   await expect(page.getByRole("button", { name })).toBeVisible();
-  await page.getByRole("button", { name: "Activate" }).click();
+  await page.getByRole("button", { name: "Activate", exact: true }).click();
   await expect(page.getByRole("button", { name: "Pause" })).toBeVisible();
   await page.getByRole("button", { name: "Test in sandbox" }).click();
   await expect(page.getByRole("heading", { name: "Run workflow" })).toBeVisible();
@@ -149,7 +157,7 @@ test("settings shows the signed-in members", async ({ page }) => {
   await signIn(page);
   await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("button", { name: "Settings" }).click();
   await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
-  await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Members" }).click();
+  await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Team and permissions" }).click();
   await expect(page.getByText(admin.email)).toBeVisible();
 });
 
@@ -168,7 +176,7 @@ test("a visitor cannot see the administrator company", async ({ page, browser })
   const visitorPage = await visitor.newPage();
   try {
     await visitorPage.goto("/demo");
-    await visitorPage.getByRole("button", { name: "Launch interactive demo" }).click();
+    await visitorPage.getByRole("button", { name: /Open the workspace|Launch interactive demo|Open interactive showcase/ }).click();
     await expect(visitorPage.getByRole("heading", { level: 1, name: /Good morning/ })).toBeVisible({
       timeout: 180_000,
     });

@@ -157,6 +157,15 @@ def test_private_questions_require_the_stated_fact() -> None:
     assert [item.key for item in found] == ["phone"]
 
 
+def test_explicit_calendar_day_window_is_answerable() -> None:
+    passages = [
+        PassageView(
+            "claims", "Cargo claims", "File cargo claims within 10 calendar days of delivery."
+        ),
+    ]
+    assert select_answerable("When is the cargo claims window?", passages) == passages
+
+
 def test_freezer_question_uses_the_frozen_room_passage() -> None:
     room = PassageView(
         "temp",

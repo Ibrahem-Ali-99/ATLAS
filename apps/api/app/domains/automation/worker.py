@@ -103,6 +103,12 @@ def run_once(*, evaluate_intelligence: bool = False) -> int:
         session.close()
 
 
+# How often this process asks whether periodic Intelligence detection is due. The
+# five-minute cadence itself is decided from persisted runs, so several processes
+# sharing one database produce one periodic run per workspace per interval.
+INTELLIGENCE_CHECK_SECONDS = 30.0
+
+
 def start(stop_event: threading.Event, interval_seconds: float = 1.0) -> threading.Thread:
     def loop() -> None:
         logger.info("automation_worker_loop_started")
@@ -110,7 +116,7 @@ def start(stop_event: threading.Event, interval_seconds: float = 1.0) -> threadi
         while not stop_event.is_set():
             try:
                 now = time.monotonic()
-                evaluate_intelligence = now - last_intelligence >= 300
+                evaluate_intelligence = now - last_intelligence >= INTELLIGENCE_CHECK_SECONDS
                 if evaluate_intelligence:
                     last_intelligence = now
                 run_once(evaluate_intelligence=evaluate_intelligence)

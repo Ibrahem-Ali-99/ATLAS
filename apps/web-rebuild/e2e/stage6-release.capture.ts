@@ -48,12 +48,12 @@ test("capture the Stage 6 portfolio package from a populated fictional workspace
   const pageLoads: Record<string, ReturnType<typeof summarize>> = {};
   pageLoads.landing = summarize(await timed(async () => {
     await page.goto("/site");
-    await expect(page.getByRole("heading", { name: /Intelligent operations/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /AI agents for business operations/ })).toBeVisible();
   }));
   await shot(page, "01-product-landing.png");
   pageLoads.demo = summarize(await timed(async () => {
     await page.goto("/demo");
-    await expect(page.getByRole("heading", { name: /One live visitor workspace/ })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /Interactive showcase and documented industry journeys/ })).toBeVisible();
   }));
   pageLoads.login = summarize(await timed(async () => {
     await page.goto("/login");
@@ -139,10 +139,11 @@ test("capture the Stage 6 portfolio package from a populated fictional workspace
   await page.getByText(/Detection completed/).waitFor({ state: "hidden", timeout: 8_000 }).catch(() => undefined);
   await page.getByRole("button", { name: "Open profile menu" }).click();
   await page.getByRole("button", { name: "Workspace settings" }).click();
+  await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: "Business configuration" }).click();
   const packs = page.getByRole("combobox", { name: "Available packs" });
   await packs.evaluate((element) => element.scrollIntoView({ block: "center" }));
   await expect(packs).toBeVisible();
-  await expect(page.getByText("Industry configuration", { exact: true })).toBeVisible();
+  await expect(page.getByRole("strong").filter({ hasText: "Industry pack" })).toBeVisible();
   await shot(page, "08-industry-configuration.png");
 
   await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("button", { name: "Workflows" }).click();

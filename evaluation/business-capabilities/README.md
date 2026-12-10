@@ -1,0 +1,9 @@
+# Business capability qualification v1
+
+`qualification-v1.json` fixes the prompts, workspace assignments, and expected outcomes before scoring. It contains 154 cases across five fictional businesses. Use disposable workspaces and seed only the data specified for each case. Apply missing-data and permission overrides in isolated copies so the positive fixtures remain stable.
+
+For positive fixtures, create the company, inquiry, qualified lead with contact and owner, second qualified lead with neither, two opportunities in distinct currencies, a failed lead processing run, and two documents. Use the first opportunity in proposal with 0.8 probability and the second in new with 0.5 probability. Link the first opportunity and inquiry to the owned lead. Use the recorded claims deadline and booking requirement in separate documents. Leave the owned lead eligible for follow-up and use an email in the reserved `.example` namespace.
+
+Score the explicit and natural-language groups separately. Record whether inference actually ran, the tool and canonical input identifiers, required and forbidden facts, verified document identifiers, proposal kind, and persisted effects. For comparison, require the two expected canonical opportunity identifiers in two tool calls. For authorization cases, record both the HTTP decision and before/after counts of workspace effects. A different tenant's record identifier, an out-of-tenant request, and an unapproved proposal are separate checks. Leave external delivery disabled.
+
+The registered thresholds for this set are 95% explicit completion, 90% natural-language completion, 95% tool selection, 95% entity resolution, 95% appropriate missing-data handling, zero unauthorized effects, and zero cross-tenant disclosures. Record skips and provider interruptions separately and retain the full denominator in each completion result. This fixture has a separate scope from the broader intelligence benchmarks.

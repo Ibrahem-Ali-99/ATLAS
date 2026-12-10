@@ -24,6 +24,7 @@ from app.domains.provenance.origin import Origin, origin_column
 
 class ActionType(enum.StrEnum):
     create_lead = "create_lead"
+    create_task = "create_task"
     update_lead = "update_lead"
     prepare_customer_response = "prepare_customer_response"
     request_appointment = "request_appointment"

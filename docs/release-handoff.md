@@ -46,7 +46,7 @@ uv run --project apps/api --frozen alembic current
 .\scripts\verify-release.ps1
 ```
 
-The current code head is `20261203_0066`; the operational database used during
+The current code head is `20261206_0067`; the operational database used during
 qualification remains at `20261126_0055`. `verify-release.ps1` accepts `main`,
 `feature/atlas-2-release`, and the preserved `feature/atlas-product-readiness`
 branch. It uses disposable

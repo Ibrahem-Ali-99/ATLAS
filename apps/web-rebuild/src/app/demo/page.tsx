@@ -25,16 +25,17 @@ export default function DemoPage() {
   return (
     <SiteFrame>
       <article className="site-prose">
-        <p className="site-kicker">Interactive demo</p>
-        <h1>One live visitor workspace. Three documented industry journeys.</h1>
+        <p className="site-kicker">Interactive showcase</p>
+        <h1>Interactive showcase and documented industry journeys.</h1>
         <p>
-          Launch creates a short-lived Harbor & Co. organization, sets an HttpOnly cookie, and opens the workspace.
-          The organization expires after 45 minutes. Restart replaces it. This is the complete interactive visitor
-          experience. Professional Services, Real Estate, and Digital Agency packs are demonstrated below from
-          stored qualification screenshots so the visitor path does not provision extra workspaces.
+          On GitHub Pages, <strong>Open interactive showcase</strong> opens the Summit Lane workspace using recorded
+          deterministic API responses. Actions are simulated locally; no live backend or paid inference runs. When you
+          self-host ATLAS, the same client can provision a short-lived Harbor visitor organization via the API (see{" "}
+          <code>docs/portfolio-deployment.md</code>). Professional Services, Real Estate, and Digital Agency packs below
+          use stored qualification screenshots.
         </p>
         <div className="site-actions">
-          <LaunchDemo label="Launch interactive demo" />
+          <LaunchDemo label="Open interactive showcase" />
           <a className="site-button-secondary" href="/case-study">Read the case study</a>
         </div>
 

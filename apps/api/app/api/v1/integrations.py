@@ -330,8 +330,16 @@ def revoke(
 
 
 def _verify_deployment_provider(
-    db: DbSession, organization_id: uuid.UUID, integration_type: IntegrationType
+    db: DbSession,
+    organization_id: uuid.UUID,
+    integration_type: IntegrationType,
+    *,
+    actor_id: uuid.UUID | None = None,
 ) -> VerificationResult:
+    from app.core.config import get_settings
+    from app.domains.integrations.service import create_configuration
+    from app.integrations.resolver import resolve_settings
+
     try:
         if integration_type == IntegrationType.chat:
             get_chat_client(db, organization_id, for_verification=True).complete(
@@ -345,7 +353,76 @@ def _verify_deployment_provider(
             detail = "The deployment embedding model accepted the connection test."
     except AppError as exc:
         return VerificationResult(verified=False, detail=exc.message)
-    return VerificationResult(verified=True, detail=detail)
+
+    if integration_type == IntegrationType.chat:
+        settings = resolve_settings(db, organization_id, "chat", base_settings=get_settings())
+    else:
+        settings = resolve_settings(db, organization_id, "embedding", base_settings=get_settings())
+    if integration_type == IntegrationType.chat:
+        provider = str(settings.llm_provider)
+        config: dict[str, object] = {
+            "uses_deployment_defaults": True,
+            "base_url": settings.llm_base_url,
+            "model": settings.llm_model,
+        }
+    else:
+        provider = str(settings.embedding_provider)
+        config = {
+            "uses_deployment_defaults": True,
+            "base_url": settings.embedding_base_url,
+            "model": settings.embedding_model,
+            "dimensions": settings.embedding_dimensions,
+        }
+    existing = read_metadata(db, organization_id, integration_type)
+    verified_at = datetime.now(UTC)
+    if existing is None:
+        record = create_configuration(
+            db,
+            organization_id,
+            IntegrationInput(
+                integration_type=integration_type,
+                provider=provider,
+                config=config,
+            ),
+            credentials=None,
+            actor_id=actor_id,
+        )
+        record.verified_at = verified_at
+        record.verification_detail = detail[:500]
+        record.status = IntegrationStatus.configured
+    else:
+        applied = db.scalar(
+            update(IntegrationConfig)
+            .where(
+                IntegrationConfig.organization_id == organization_id,
+                IntegrationConfig.integration_type == integration_type,
+                IntegrationConfig.status != IntegrationStatus.disabled,
+            )
+            .values(
+                status=IntegrationStatus.configured,
+                verified_at=verified_at,
+                verification_detail=detail[:500],
+                config=config,
+                provider=provider,
+            )
+            .returning(IntegrationConfig.id)
+        )
+        if applied is None:
+            raise AppError(
+                409,
+                "integration_verification_stale",
+                "The integration changed while it was being tested. Test it again.",
+            )
+    record_event(
+        db,
+        organization_id,
+        "integration_verification_status_changed",
+        {"integration_type": integration_type.value, "verified": True, "deployment_default": True},
+        actor_id=actor_id,
+    )
+    db.commit()
+    metadata = safe_metadata(db, organization_id, integration_type)
+    return VerificationResult(integration=metadata, verified=True, detail=detail)
 
 
 @router.post("/{integration_type}/verify", response_model=VerificationResult)
@@ -356,7 +433,12 @@ def verify(
     if record is None:
         if integration_type not in {IntegrationType.chat, IntegrationType.embedding}:
             raise AppError(404, "integration_not_found", "Integration configuration not found")
-        return _verify_deployment_provider(db, admin.organization.id, integration_type)
+        return _verify_deployment_provider(
+            db,
+            admin.organization.id,
+            integration_type,
+            actor_id=admin.user.id,
+        )
     if record.status == IntegrationStatus.disabled:
         raise AppError(409, "integration_disabled", "Enable this integration before testing it")
     if integration_type == IntegrationType.n8n:

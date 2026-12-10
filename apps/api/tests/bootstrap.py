@@ -84,8 +84,14 @@ os.environ["ATLAS_N8N_LEAD_WEBHOOK_URL"] = ""
 
 def ensure_database(name: str, *, require_new: bool = False) -> None:
     rehearsal = re.fullmatch(r"atlas_rehearsal_[a-z0-9_]{1,40}", name) is not None
+    showcase = require_new and re.fullmatch(r"atlas_showcase_[0-9a-f]{32}", name) is not None
     generated = require_new and re.fullmatch(r"atlas_e2e_[0-9a-f]{32}", name) is not None
-    if name not in {"atlas_test", "atlas_migration_test"} and not rehearsal and not generated:
+    if (
+        name not in {"atlas_test", "atlas_migration_test"}
+        and not rehearsal
+        and not showcase
+        and not generated
+    ):
         raise RuntimeError(f"Refusing to create unexpected database {name}")
     admin = create_engine(
         ADMIN_DATABASE_URL,

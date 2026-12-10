@@ -113,9 +113,9 @@ export function KnowledgeWorkspace({ onToast }: { onToast: (message: string) => 
               <Button size="sm" variant={model.status !== "All statuses" || model.type !== "All file types" ? "primary" : "secondary"} onClick={() => setFiltersOpen(!filtersOpen)}><Filter size={14} /> Filters</Button>
             </div>
             {filtersOpen && <div className="knowledge-filters"><select value={model.status} onChange={(event) => model.setStatus(event.target.value)} aria-label="Filter by processing status"><option>All statuses</option><option>Indexed</option><option>Processing</option><option>Failed</option></select><select value={model.type} onChange={(event) => model.setType(event.target.value)} aria-label="Filter by file type"><option>All file types</option><option>PDF</option><option>DOCX</option><option>TXT</option></select><label className="toggle-row"><span>Archived</span><input type="checkbox" checked={model.showArchived} onChange={(event) => model.setShowArchived(event.target.checked)} /></label></div>}
-            <div className="knowledge-table" role="table" aria-label="Knowledge documents">
-              <div className="knowledge-row head" role="row"><span>Document</span><span>Status</span><span>Owner</span><span>Updated</span><span /></div>
-              {model.filtered.length ? model.filtered.map((document) => <button className={`knowledge-row ${model.selectedId === document.id ? "active" : ""}`} role="row" key={document.id} onClick={() => model.setSelectedId(document.id)}>
+            <div className="knowledge-table" aria-label="Knowledge documents">
+              <div className="knowledge-row head"><span>Document</span><span>Status</span><span>Owner</span><span>Updated</span><span /></div>
+              {model.filtered.length ? model.filtered.map((document) => <button type="button" className={`knowledge-row ${model.selectedId === document.id ? "active" : ""}`} key={document.id} onClick={() => model.setSelectedId(document.id)}>
                 <span className="document-cell"><span className="file-icon"><FileText size={16} /></span><span><strong>{document.name}</strong><small>{document.type} · {document.size}</small></span></span>
                 <span className="document-status"><Badge tone={statusTone(document.status)}>{document.status}</Badge>{document.status === "Processing" && <i><span style={{ width: "40%" }} /></i>}</span>
                 <span className="document-owner"><Avatar initials={document.owner.split(" ").map((word) => word[0]).join("").slice(0, 2)} size="sm" />{document.owner}</span>

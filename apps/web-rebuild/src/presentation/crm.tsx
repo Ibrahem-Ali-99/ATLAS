@@ -29,7 +29,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { ApiError } from "@/data/client";
-import { archiveCrm, createFollowUp, createLeadPrediction, failureMessage, getLeadPrediction, listCrmFieldDefinitions, listPipelineStages, loadCrm, loadCrmFieldValues, loadTeam, restoreCrm, saveCrm, saveCrmFieldValues, type CrmFieldDefinition, type LeadPredictionResult, type PipelineStage } from "@/data/resources";
+import { archiveCrm, convertLead, createFollowUp, createLeadPrediction, failureMessage, getLeadPrediction, listCrmFieldDefinitions, listPipelineStages, loadCrm, loadCrmFieldValues, loadTeam, restoreCrm, saveCrm, saveCrmFieldValues, type CrmFieldDefinition, type LeadPredictionResult, type PipelineStage } from "@/data/resources";
 import { Avatar, Badge, Button, Modal, type Tone } from "./components";
 import { appConfig } from "./appConfig";
 
@@ -152,7 +152,9 @@ export function CRMWorkspace({
   const [loading, setLoading] = useState(false);
   const [filterOpen, setFilterOpen] = useState(false);
   const [confirmArchive, setConfirmArchive] = useState<CRMRecord | null>(null);
-  const pageSize = 4;
+  const [confirmConvert, setConfirmConvert] = useState<CRMRecord | null>(null);
+  const [rowMenuId, setRowMenuId] = useState<string | null>(null);
+  const pageSize = 10;
   useEffect(() => {
     loadTeam().then((rows) => setMembers(rows.map((member) => ({ user_id: member.user_id, full_name: member.full_name })))).catch(() => undefined);
     listPipelineStages().then(setPipelineStages).catch(() => undefined);
@@ -168,6 +170,17 @@ export function CRMWorkspace({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [filterOpen]);
+  useEffect(() => {
+    if (!rowMenuId) return;
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") setRowMenuId(null); };
+    const onPointer = () => setRowMenuId(null);
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("pointerdown", onPointer);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("pointerdown", onPointer);
+    };
+  }, [rowMenuId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -285,6 +298,29 @@ export function CRMWorkspace({
       .catch((error: unknown) => onToast(failureMessage(error)));
   };
 
+  const convertBlockedReason = (record: CRMRecord) => {
+    if (record.restricted) return "Administrator permission required";
+    if (record.archived) return "Restore this lead before converting it";
+    if (["Lost", "Unqualified"].includes(record.status)) return "Qualify this lead before converting it";
+    if (!record.ownerId) return "Assign the lead before converting it";
+    return null;
+  };
+
+  const convertRecord = (record: CRMRecord) => {
+    void convertLead(record.id)
+      .then((result) => {
+        setConfirmConvert(null);
+        setRowMenuId(null);
+        onToast(result.created ? `${record.name} was converted to an opportunity` : `${record.name} already has an opportunity`);
+        return loadCrm().then((next) => {
+          setData(next);
+          const updated = next.Leads.find((item) => item.id === record.id) || null;
+          if (detail?.id === record.id) setDetail(updated);
+        });
+      })
+      .catch((error: unknown) => onToast(failureMessage(error)));
+  };
+
   const updateStage = (record: CRMRecord, stage: string) => {
     const selectedStage = pipelineStages.find((item) => item.key === stage);
     void saveCrm("Opportunities", { id: record.id, name: record.name, company: record.company, status: selectedStage?.label || stage, stageKey: stage, value: record.value, currency: record.currency, expectedCloseDate: record.expectedCloseDate, lossReason: record.lossReason }, data.Companies, data.Leads)
@@ -361,8 +397,8 @@ export function CRMWorkspace({
           </div>
 
           <div className="crm-table-scroll">
-            <div className="crm-table" role="table" aria-label={`${section} records`}>
-              <div className="crm-table-row crm-table-head" role="row">
+            <div className="crm-table" aria-label={`${section} records`}>
+              <div className="crm-table-row crm-table-head">
                 <span><input type="checkbox" aria-label="Select all visible records" checked={pageRows.length > 0 && pageRows.every((record) => selected.includes(record.id))} onChange={(event) => setSelected(event.target.checked ? [...new Set([...selected, ...pageRows.map((record) => record.id)])] : selected.filter((id) => !pageRows.some((record) => record.id === id)))} /></span>
                 <button onClick={() => changeSort("name")}>Name {sort === "name" && (sortAsc ? <ArrowUp size={12} /> : <ArrowDown size={12} />)}</button>
                 <span>{section === "Companies" ? "Account detail" : section === "Contacts" ? "Company" : "Context"}</span>
@@ -375,7 +411,7 @@ export function CRMWorkspace({
                 <TableLoading />
               ) : pageRows.length ? (
                 pageRows.map((record) => (
-                  <div className="crm-table-row" role="row" key={record.id}>
+                  <div className="crm-table-row" key={record.id}>
                     <span><input type="checkbox" aria-label={`Select ${record.name}`} checked={selected.includes(record.id)} onChange={(event) => setSelected(event.target.checked ? [...selected, record.id] : selected.filter((id) => id !== record.id))} /></span>
                     <button className="crm-primary-cell" onClick={() => setDetail(record)}>
                       <Avatar initials={initials(record.name)} tone={toneFor(record.status)} size="sm" />
@@ -385,7 +421,36 @@ export function CRMWorkspace({
                     <span><Badge tone={toneFor(record.status)}>{record.status}</Badge></span>
                     <span className="crm-owner"><Avatar initials={initials(record.owner)} size="sm" />{record.owner}</span>
                     <span className="crm-updated">{record.updated}</span>
-                    <button className="crm-more" aria-label={`Open ${record.name}`} onClick={() => setDetail(record)}><MoreHorizontal size={16} /></button>
+                    <span className="crm-row-actions" onPointerDown={(event) => event.stopPropagation()}>
+                      <button
+                        className="crm-more"
+                        aria-label={section === "Leads" ? `Actions for ${record.name}` : `Open ${record.name}`}
+                        aria-expanded={section === "Leads" ? rowMenuId === record.id : undefined}
+                        onClick={() => {
+                          if (section !== "Leads") {
+                            setDetail(record);
+                            return;
+                          }
+                          setRowMenuId((current) => (current === record.id ? null : record.id));
+                        }}
+                      >
+                        <MoreHorizontal size={16} />
+                      </button>
+                      {section === "Leads" && rowMenuId === record.id && (
+                        <div className="menu crm-row-menu" role="menu">
+                          <button type="button" role="menuitem" onClick={() => { setRowMenuId(null); setDetail(record); }}><Target size={14} /><span>Open details</span></button>
+                          <button
+                            type="button"
+                            role="menuitem"
+                            disabled={!!convertBlockedReason(record)}
+                            title={convertBlockedReason(record) || undefined}
+                            onClick={() => { setRowMenuId(null); setConfirmConvert(record); }}
+                          >
+                            <Columns3 size={14} /><span>Convert lead</span>
+                          </button>
+                        </div>
+                      )}
+                    </span>
                   </div>
                 ))
               ) : (
@@ -468,6 +533,16 @@ export function CRMWorkspace({
             </div>
             <div className="drawer-footer">
               {detail.archived ? <Button variant="secondary" onClick={() => restoreRecord(detail)}><RotateCcw size={14} /> Restore</Button> : <Button variant="ghost" disabled={detail.restricted} title={detail.restricted ? "Administrator permission required" : undefined} onClick={() => setConfirmArchive(detail)}><Archive size={14} /> Archive</Button>}
+              {section === "Leads" && (
+                <Button
+                  variant="secondary"
+                  disabled={!!convertBlockedReason(detail)}
+                  title={convertBlockedReason(detail) || undefined}
+                  onClick={() => setConfirmConvert(detail)}
+                >
+                  <Columns3 size={14} /> Convert lead
+                </Button>
+              )}
               <Button variant="primary" disabled={detail.restricted || detail.archived || section === "Customer interactions"} onClick={() => openEdit(detail)}><Edit3 size={14} /> Edit record</Button>
             </div>
           </aside>
@@ -491,6 +566,11 @@ export function CRMWorkspace({
       <Modal open={!!confirmArchive} title="Archive record?" description="Archived records are hidden from active views but can be restored later." onClose={() => setConfirmArchive(null)}>
         <div className="confirm-content"><Archive size={20} /><p><strong>{confirmArchive?.name}</strong> and its history will remain available in archived records.</p></div>
         <div className="dialog-footer"><Button onClick={() => setConfirmArchive(null)}>Cancel</Button><Button variant="danger" onClick={() => confirmArchive && archiveRecord(confirmArchive)}><Trash2 size={14} /> Archive record</Button></div>
+      </Modal>
+
+      <Modal open={!!confirmConvert} title="Convert lead?" description="Create an opportunity from this lead and add it to the pipeline." onClose={() => setConfirmConvert(null)}>
+        <div className="confirm-content"><Columns3 size={20} /><p><strong>{confirmConvert?.name}</strong> will be converted into a pipeline opportunity. Existing linked company and contact stay attached.</p></div>
+        <div className="dialog-footer"><Button onClick={() => setConfirmConvert(null)}>Cancel</Button><Button variant="primary" onClick={() => confirmConvert && convertRecord(confirmConvert)}><Columns3 size={14} /> Convert lead</Button></div>
       </Modal>
     </main>
   );

@@ -5,8 +5,15 @@ import { useRouter } from "next/navigation";
 
 import { ApiError, apiFetch, setCsrfToken } from "@/data/client";
 import type { Session } from "@/data/session";
+import { showcaseEnabled } from "@/showcase/config.ts";
+import { loadShowcaseSnapshot } from "@/showcase/loader.ts";
+import { resetShowcaseState } from "@/showcase/state.ts";
 
-export function LaunchDemo({ label = "Open the workspace" }: { label?: string }) {
+export function LaunchDemo({
+  label = showcaseEnabled() ? "Open interactive showcase" : "Open the workspace",
+}: {
+  label?: string;
+}) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
@@ -15,9 +22,16 @@ export function LaunchDemo({ label = "Open the workspace" }: { label?: string })
     setPending(true);
     setError("");
     try {
+      if (showcaseEnabled()) {
+        const snapshot = await loadShowcaseSnapshot();
+        resetShowcaseState(snapshot);
+        setCsrfToken(snapshot.session.csrf_token);
+        router.push("/workspace");
+        return;
+      }
       const started = await apiFetch<Session>("/api/v1/demo/sessions", { method: "POST" });
       setCsrfToken(started.csrf_token);
-      router.push("/login");
+      router.push("/workspace");
     } catch (caught) {
       setPending(false);
       setError(caught instanceof ApiError ? caught.message : "The demo could not be started.");

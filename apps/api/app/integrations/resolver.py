@@ -40,16 +40,16 @@ def resolve_settings(
     ):
         raise AppError(503, "integration_disabled", "The organization integration is disabled.")
     requires_credential = kind == "chat" or record.provider not in {"ollama", "double"}
-    if requires_credential and not record.encrypted_credentials:
-        raise AppError(
-            503, "integration_unconfigured", "The organization integration has no credential."
-        )
     credential = (
         open_integration_secret(record.encrypted_credentials)
         if record.encrypted_credentials
         else ""
     )
+    # Workspace rows may record a successful deployment-default verification without
+    # storing a duplicate API key. Fall back to deployment secrets in that case.
     if requires_credential and not credential.strip():
+        if bool((record.config or {}).get("uses_deployment_defaults")):
+            return settings
         raise AppError(
             503, "integration_unconfigured", "The organization integration has no credential."
         )

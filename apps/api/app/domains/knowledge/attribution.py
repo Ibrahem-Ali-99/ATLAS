@@ -120,7 +120,9 @@ def attribute_answer(
     Otherwise the stored answer says the fact could not be confirmed, with no citation.
     """
 
-    cleaned = answer.strip()
+    from app.domains.assistant.grounding import sanitize_provider_answer
+
+    cleaned = sanitize_provider_answer(answer).strip()
     if not cleaned or not passages:
         return cleaned, []
     normalized = [_normalize(text) for _passage_id, text in passages]

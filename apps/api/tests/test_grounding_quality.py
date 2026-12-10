@@ -7,8 +7,8 @@ def test_deterministic_verifier_qualification_set_has_no_known_confusion_errors(
     report = evaluate()
 
     assert report["cases"] == 40
-    assert report["expected_supported"] == 21
-    assert report["expected_unsupported"] == 19
+    assert report["expected_supported"] == 22
+    assert report["expected_unsupported"] == 18
     assert report["false_positive_rejection"] == 0
     assert report["false_negative_acceptance"] == 0
     assert report["conflicts_found"] == report["conflicts_expected"] == 1
@@ -64,3 +64,10 @@ def test_retrieval_decomposition_avoids_bare_conjunction_splits() -> None:
     ]
     fragments = decompose_query("What is the rate and what is the active code?")
     assert fragments == ["What is the rate", "what is the active code"]
+
+
+def test_distinct_named_window_keeps_its_qualifier() -> None:
+    assert decompose_query("Booking requirements and claims window for a new inbound load") == [
+        "Booking requirements",
+        "claims window for a new inbound load",
+    ]

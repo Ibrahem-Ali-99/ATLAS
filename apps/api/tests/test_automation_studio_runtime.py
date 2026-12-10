@@ -1,26 +1,39 @@
 import uuid
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy import select
 
+from app.core.errors import AppError
 from app.domains.approvals import service as approval_service
+from app.domains.approvals.models import ActionType, Approval, ApprovalStatus
 from app.domains.automation.models import (
     AutomationStudioRun,
     AutomationStudioStep,
     AutomationStudioVersion,
     AutomationStudioWorkflow,
+    CalendarBooking,
+    EmailMessage,
     StudioRunStatus,
     StudioStepStatus,
     WorkflowTask,
 )
 from app.domains.automation.runtime import (
+    cancel_run,
     create_run,
     dispatch_event,
+    execute_run,
     validate_executable_graph,
 )
-from app.domains.automation.studio import GraphDefinition, GraphEdge, GraphNode
+from app.domains.automation.studio import (
+    GraphDefinition,
+    GraphEdge,
+    GraphNode,
+    instantiate_template,
+    starter_templates,
+)
 from app.domains.crm import service as crm
-from app.domains.crm.models import LeadStatus
+from app.domains.crm.models import Inquiry, LeadStatus
 from app.domains.identity.models import MembershipRole
 from tests.factories import make_membership, make_organization, make_user
 
@@ -622,6 +635,192 @@ def test_approval_is_bound_and_resume_executes_exact_owner_operation(db) -> None
     assert approval.status == "executed"
     assert run.state == StudioRunStatus.succeeded
     assert lead.owner_user_id == owner.id
+
+
+@pytest.mark.parametrize("template", starter_templates(), ids=lambda template: template.id)
+def test_template_execution_matches_approval_contract(db, template) -> None:
+    org = make_organization(db, "Template contract workspace", "template-contract")
+    actor = make_user(db, "admin@template-contract.example")
+    other_owner = make_user(db, "owner@template-contract.example")
+    make_membership(db, actor, org, MembershipRole.admin)
+    make_membership(db, other_owner, org, MembershipRole.staff)
+    lead = _lead(db, org, actor)
+    inquiry = Inquiry(organization_id=org.id, lead_id=lead.id, subject="Quote", body="Storage")
+    db.add(inquiry)
+    db.commit()
+    workflow = _active_workflow(db, org, actor, instantiate_template(template.id))
+    run = create_run(
+        db,
+        org.id,
+        workflow.id,
+        actor_user_id=actor.id,
+        trigger_type=template.supported_trigger,
+        trigger_input={
+            "lead_id": str(lead.id),
+            "owner_id": str(other_owner.id),
+            "inquiry_id": str(inquiry.id),
+        },
+        idempotency_key="template-contract",
+        authorization_principal="manual_user",
+        execute=True,
+    )
+    requires_decision = template.id in {"lead-approval", "client-onboarding-checklist"}
+    if requires_decision:
+        assert run.state == StudioRunStatus.awaiting_approval
+        assert run.approval_id is not None
+        assert db.scalar(select(WorkflowTask)) is None
+        assert lead.owner_user_id != other_owner.id
+        approval = approval_service.decide(
+            db,
+            org.id,
+            run.approval_id,
+            actor.id,
+            approved=True,
+            note="Verified fixture",
+        )
+        assert approval.status == ApprovalStatus.executed
+        db.refresh(run)
+        db.refresh(lead)
+        if template.id == "lead-approval":
+            assert lead.owner_user_id == other_owner.id
+            assert db.scalar(select(WorkflowTask)) is None
+        else:
+            assert approval.action_type == ActionType.create_task
+            task = db.scalars(select(WorkflowTask)).one()
+            assert approval.execution_result == {"task_id": str(task.id), "lead_id": None}
+    else:
+        assert run.approval_id is None
+        assert db.scalars(select(WorkflowTask)).one()
+    assert run.state == StudioRunStatus.succeeded
+    assert db.scalar(select(EmailMessage)) is None
+    assert db.scalar(select(CalendarBooking)) is None
+
+
+@pytest.mark.parametrize("decision", ["approve", "reject", "cancel"])
+def test_onboarding_approval_cannot_be_skipped_or_replayed(db, decision) -> None:
+    org = make_organization(db, "Onboarding contract workspace", "onboarding-contract")
+    actor = make_user(db, "admin@onboarding-contract.example")
+    make_membership(db, actor, org, MembershipRole.admin)
+    workflow = _active_workflow(db, org, actor, instantiate_template("client-onboarding-checklist"))
+    run = create_run(
+        db,
+        org.id,
+        workflow.id,
+        actor_user_id=actor.id,
+        trigger_type="manual_trigger",
+        trigger_input={"approved": True},
+        idempotency_key="onboarding-fixture",
+        authorization_principal="manual_user",
+        execute=True,
+    )
+    approval_id = run.approval_id
+    assert approval_id is not None
+    assert run.state == StudioRunStatus.awaiting_approval
+    approval_service.execute_approved(db, org.id, approval_id)
+    assert execute_run(db, run.id, worker_id="replay").state == StudioRunStatus.awaiting_approval
+    assert db.scalar(select(WorkflowTask)) is None
+
+    if decision == "cancel":
+        assert cancel_run(db, org.id, run.id, actor.id).state == StudioRunStatus.cancelled
+        with pytest.raises(AppError, match="cancelled"):
+            approval_service.execute_approved(db, org.id, approval_id)
+        db.rollback()
+    else:
+        result = approval_service.decide(
+            db,
+            org.id,
+            approval_id,
+            actor.id,
+            approved=decision == "approve",
+            note=None,
+        )
+        assert result.status == (
+            ApprovalStatus.executed if decision == "approve" else ApprovalStatus.rejected
+        )
+    with pytest.raises(AppError) as duplicate:
+        approval_service.decide(db, org.id, approval_id, actor.id, approved=True, note=None)
+    assert duplicate.value.code == "already_decided"
+    db.rollback()
+    assert len(list(db.scalars(select(WorkflowTask)))) == (1 if decision == "approve" else 0)
+
+
+def _pending_onboarding(db, slug: str):
+    org = make_organization(db, "Onboarding integrity workspace", slug)
+    actor = make_user(db, f"admin@{slug}.example")
+    make_membership(db, actor, org, MembershipRole.admin)
+    workflow = _active_workflow(db, org, actor, instantiate_template("client-onboarding-checklist"))
+    run = create_run(
+        db,
+        org.id,
+        workflow.id,
+        actor_user_id=actor.id,
+        trigger_type="manual_trigger",
+        trigger_input={},
+        idempotency_key=f"{slug}-run",
+        authorization_principal="manual_user",
+        execute=True,
+    )
+    assert run.state == StudioRunStatus.awaiting_approval and run.approval_id is not None
+    return org, actor, run
+
+
+def test_onboarding_task_payload_changed_after_request_is_not_executed(db) -> None:
+    org, actor, run = _pending_onboarding(db, "onboarding-integrity")
+    approval = db.get(Approval, run.approval_id)
+    approval.payload = {**approval.payload, "title": "Substituted task"}
+    db.commit()
+
+    with pytest.raises(AppError) as refused:
+        approval_service.decide(db, org.id, run.approval_id, actor.id, approved=True, note=None)
+    assert refused.value.code == "approval_invalid"
+    db.rollback()
+    db.refresh(run)
+    assert run.state == StudioRunStatus.failed
+    assert db.scalar(select(WorkflowTask)) is None
+
+
+def test_expired_onboarding_approval_ends_the_run_without_a_task(db) -> None:
+    org, actor, run = _pending_onboarding(db, "onboarding-expired")
+    approval = db.get(Approval, run.approval_id)
+    approval.expires_at = datetime.now(UTC) - timedelta(minutes=1)
+    db.commit()
+
+    with pytest.raises(AppError) as expired:
+        approval_service.decide(db, org.id, run.approval_id, actor.id, approved=True, note=None)
+    assert expired.value.code == "approval_expired"
+    db.rollback()
+    db.refresh(run)
+    assert run.state == StudioRunStatus.failed and run.error_code == "approval_expired"
+    assert db.scalar(select(WorkflowTask)) is None
+
+
+def test_onboarding_approval_cannot_be_decided_from_another_workspace(db) -> None:
+    org, actor, run = _pending_onboarding(db, "onboarding-tenant")
+    other = make_organization(db, "Other onboarding workspace", "onboarding-other")
+    make_membership(db, actor, other, MembershipRole.admin)
+
+    with pytest.raises(AppError) as hidden:
+        approval_service.decide(db, other.id, run.approval_id, actor.id, approved=True, note=None)
+    assert hidden.value.status_code == 404
+    db.rollback()
+    with pytest.raises(AppError):
+        approval_service.execute_approved(db, other.id, run.approval_id)
+    db.rollback()
+    db.refresh(run)
+    assert run.state == StudioRunStatus.awaiting_approval
+    assert db.get(Approval, run.approval_id).status == ApprovalStatus.pending
+    assert db.scalar(select(WorkflowTask)) is None
+
+
+def test_approval_node_cannot_authorize_an_unbound_target() -> None:
+    graph = approval_graph(operation="update_lead")
+    graph.nodes.insert(2, GraphNode(id="task", type="create_task", config={"title": "Other task"}))
+    graph.edges[1].target = "task"
+    graph.edges.append(GraphEdge(id="task-update", source="task", target="operation"))
+    assert "approval_bypass" in {issue.code for issue in validate_executable_graph(graph)}
+
+    graph.edges[1].target = "end"
+    assert "approval_binding_invalid" in {issue.code for issue in validate_executable_graph(graph)}
 
 
 def test_rejected_approval_does_not_mutate_lead(db) -> None:

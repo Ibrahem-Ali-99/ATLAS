@@ -123,9 +123,20 @@ def decide(
     note: str | None,
 ) -> Approval:
     approval = _locked(db, organization_id, approval_id)
-    _reject_if_stale(db, approval)
     if approval.status != ApprovalStatus.pending:
         raise AppError(409, "already_decided", "This action has already been decided")
+    _reject_if_stale(db, approval)
+    if approval.automation_run_id is not None:
+        from app.domains.automation.models import StudioRunStatus
+        from app.domains.automation.runtime import lock_approval_run
+
+        run = lock_approval_run(db, approval)
+        if run.cancellation_requested_at is not None or run.state == StudioRunStatus.cancelled:
+            raise AppError(409, "automation_cancelled", "This automation run was cancelled")
+        if run.state != StudioRunStatus.awaiting_approval or run.approval_id != approval.id:
+            raise AppError(
+                409, "approval_not_current", "This approval is not the current run boundary"
+            )
     approval.status = ApprovalStatus.approved if approved else ApprovalStatus.rejected
     approval.decided_by = actor_user_id
     approval.decided_at = datetime.now(UTC)
@@ -304,15 +315,26 @@ def _reject_if_stale(db: Session, approval: Approval) -> None:
     if not isinstance(current, dict) or payload_hash(current) != approval.payload_hash:
         approval.status = ApprovalStatus.failed
         approval.execution_error = "approval_invalid"
+        message = "The action payload no longer matches the approval"
+        _close_automation_run(db, approval, "approval_invalid", message)
         db.commit()
-        raise AppError(409, "approval_invalid", "The action payload no longer matches the approval")
+        raise AppError(409, "approval_invalid", message)
     expires_at = approval.expires_at
     if expires_at.tzinfo is None:
         expires_at = expires_at.replace(tzinfo=UTC)
     if expires_at <= datetime.now(UTC):
         approval.status = ApprovalStatus.expired
+        _close_automation_run(db, approval, "approval_expired", "This approval has expired")
         db.commit()
         raise AppError(409, "approval_expired", "This approval has expired")
+
+
+def _close_automation_run(db: Session, approval: Approval, code: str, message: str) -> None:
+    if approval.automation_run_id is None:
+        return
+    from app.domains.automation.runtime import close_run_for_unusable_approval
+
+    close_run_for_unusable_approval(db, approval, code, message)
 
 
 def _apply(db: Session, organization_id: uuid.UUID, approval: Approval) -> dict[str, Any]:
