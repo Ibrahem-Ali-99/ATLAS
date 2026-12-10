@@ -31,7 +31,7 @@ export function LaunchDemo({
       }
       const started = await apiFetch<Session>("/api/v1/demo/sessions", { method: "POST" });
       setCsrfToken(started.csrf_token);
-      router.push("/login");
+      router.push("/workspace");
     } catch (caught) {
       setPending(false);
       setError(caught instanceof ApiError ? caught.message : "The demo could not be started.");
