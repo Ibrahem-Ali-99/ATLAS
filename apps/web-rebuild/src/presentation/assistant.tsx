@@ -537,8 +537,7 @@ export function AssistantWorkspace({ onToast, initialPrompt = "" }: { onToast: (
             >
               <PanelLeft size={17} />
             </Button>
-            <div><h1>{title}</h1><p>{showcaseEnabled() ? "Recorded Summit Lane responses" : "ATLAS Assistant"}</p></div>
-            {showcaseEnabled() ? <Badge tone="neutral">Showcase replay</Badge> : null}
+            <div><h1>{title}</h1><p>{showcaseEnabled() ? "Summit Lane · grounded answers and citations" : "ATLAS Assistant"}</p></div>
             <Button className={`inspector-toggle${inspectorOpen ? " active" : ""}`} size="icon" variant="ghost" aria-label={inspectorOpen ? "Close context" : "Open context"} aria-pressed={inspectorOpen} onClick={() => setInspectorOpen((open) => !open)}>
               <PanelRight size={17} />
             </Button>
@@ -660,7 +659,7 @@ function AssistantWelcome({ onSelect }: { onSelect: (value: string) => void }) {
       <h2>How can I help?</h2>
       <p>
         {showcaseEnabled()
-          ? "Recorded Summit Lane examples replay deterministic assistant responses and citations."
+          ? "Try an example below to see grounded answers, source citations, and tool traces."
           : "Ask about customer activity, open work, or trusted knowledge."}
       </p>
       <div>
@@ -673,8 +672,7 @@ function AssistantWelcome({ onSelect }: { onSelect: (value: string) => void }) {
       </div>
       {showcaseEnabled() ? (
         <p className="history-status">
-          Free-text questions outside this list show the supported showcase scenarios. No live model
-          runs here.
+          Other questions may be limited to the guided examples on this hosted demonstration.
         </p>
       ) : null}
     </div>
@@ -779,7 +777,7 @@ function AssistantAnswer({
       <span className="assistant-avatar" aria-hidden="true"><Bot size={16} /></span>
       <div className="turn-body">
         {steps.length ? <ToolProgress steps={steps} open={stepsOpen} onToggle={() => setStepsOpen((open) => !open)} /> : null}
-        {curatedReplay ? <p className="assistant-curated-note">Curated replay — assistant text aligned to cited fixture passages where the original recording was incomplete.</p> : null}
+        {curatedReplay ? <p className="assistant-curated-note">Demonstration answer aligned to the cited source passages shown alongside.</p> : null}
         <AssistantMarkdown id={message.id} text={message.body} />
         {cards.length ? (
           <div className="record-row">

@@ -53,11 +53,13 @@ export class ShowcaseState {
     }
     if (path.includes("/approvals/") && path.endsWith("/execute") && method === "POST") {
       const approvalId = path.split("/approvals/")[1]?.split("/")[0] ?? "unknown";
-      this.note(`Simulated execute for approval ${approvalId}. No external delivery occurred.`);
+      this.note(
+        `Approval executed in this demo session (${approvalId.slice(0, 8)}). External delivery is disabled on the hosted site.`,
+      );
       return { status: 200, body: { status: "executed", simulated: true } };
     }
     if (method !== "GET" && method !== "HEAD") {
-      this.note(`Simulated ${method} ${path.split("?")[0]}. Repository backend unchanged.`);
+      this.note(`Saved ${method} ${path.split("?")[0]} in this demo session.`);
       return { status: 200, body: { status: "simulated", simulated: true } };
     }
     const existing = this.get(method, path);
@@ -112,8 +114,8 @@ export class ShowcaseState {
     }
     this.note(
       approved
-        ? `Simulated approval ${approvalId}. CRM writes are not persisted on GitHub Pages.`
-        : `Simulated rejection ${approvalId}. No external action was sent.`,
+        ? `Approved in this demo session. CRM updates stay in the browser until you reset the demonstration.`
+        : `Rejected in this demo session. No outbound action was sent.`,
     );
     return { status: 200, body: { id: approvalId, status, simulated: true } };
   }

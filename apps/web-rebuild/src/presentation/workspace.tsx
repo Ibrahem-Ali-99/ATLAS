@@ -127,7 +127,7 @@ function defaultMembership(
 export function Workspace() {
   const [session, setSession] = useState<Session | null>(null);
   const [ready, setReady] = useState(false);
-  const [themePreference, setThemePreference] = useState<ThemePreference>("system");
+  const [themePreference, setThemePreference] = useState<ThemePreference>("dark");
   const [resolvedTheme, setResolvedTheme] = useState<ResolvedTheme>("light");
   const [organizationId, setOrganizationId] = useState<string | null>(null);
 
@@ -692,7 +692,7 @@ function Overview({
         {showcaseEnabled() ? (
           <section className="showcase-command-rail" aria-label="Explore the showcase">
             {[
-              ["Assistant", "Recorded answers with citations and tool traces"],
+              ["Assistant", "Grounded answers with citations and tool traces"],
               ["Agent Runs", "Objective, stages, and approval checkpoints"],
               ["Workflows", "Automation Studio — successful run and rejection"],
               ["Approvals", "Human control over consequential actions"],

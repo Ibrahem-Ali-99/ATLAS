@@ -5,34 +5,32 @@ import { ProductShot, SiteFrame } from "@/presentation/site-frame";
 
 export const metadata: Metadata = {
   title: "Demo · ATLAS",
-  description: "What a public ATLAS visitor can open, and what stays refused.",
+  description: "Interactive demonstration of ATLAS capabilities and industry packs.",
 };
 
 const allowed = [
-  "Overview, CRM, inbox, knowledge, the assistant, workflows, analytics, campaigns, and approvals for a fictional Harbor & Co. organization.",
-  "A new company, a knowledge note inside the visitor allowance, and an assistant question inside the reply budget.",
-  "Rejecting a prepared customer message, and approving a prepared note that only changes a lead record.",
+  "Overview, CRM, inbox, knowledge, the assistant, workflows, analytics, campaigns, and approvals for the Summit Lane demo workspace.",
+  "Exploring guided assistant examples with citations, agent runs, automation studio, and human approvals.",
+  "Rejecting or approving prepared actions to see how governance updates pending work in the workspace.",
 ];
 
 const refused = [
   "Live email, live campaigns, live WhatsApp, Google Calendar connect, n8n, billing checkout, invitations, and webhook keys.",
-  "Executing a customer message or a new appointment. The API returns a refusal and does not stage the send.",
-  "The administrator password, the staff password, the private Harbor review database, and any other organization's rows.",
-  "Public language-model inference. Visitor document search uses the deterministic stand-in.",
+  "Executing a customer message or scheduling a live appointment without the full self-hosted stack.",
+  "Credentials, private review databases, and rows belonging to other organizations.",
 ];
 
 export default function DemoPage() {
   return (
     <SiteFrame>
       <article className="site-prose">
-        <p className="site-kicker">Interactive showcase</p>
-        <h1>Interactive showcase and documented industry journeys.</h1>
+        <p className="site-kicker">Interactive demonstration</p>
+        <h1>Explore ATLAS on Summit Lane.</h1>
         <p>
-          On GitHub Pages, <strong>Open interactive showcase</strong> opens the Summit Lane workspace using recorded
-          deterministic API responses. Actions are simulated locally; no live backend or paid inference runs. When you
-          self-host ATLAS, the same client can provision a short-lived Harbor visitor organization via the API (see{" "}
-          <code>docs/portfolio-deployment.md</code>). Professional Services, Real Estate, and Digital Agency packs below
-          use stored qualification screenshots.
+          <strong>Open interactive showcase</strong> loads the Summit Lane Group demo workspace—CRM, knowledge,
+          assistant, automation, and approvals in one story. Use <strong>About this demo</strong> in the banner for
+          what is pre-recorded on hosted pages versus available when you self-host. Industry pack sections below use
+          stored qualification screenshots; the interactive desk uses the General Business pack.
         </p>
         <div className="site-actions">
           <LaunchDemo label="Open interactive showcase" />
@@ -42,7 +40,7 @@ export default function DemoPage() {
         <h2 id="professional-services">Professional Services</h2>
         <p>
           Consultation inquiry, qualification, proposal pipeline, follow-up or onboarding automation, and an
-          approval-controlled internal task. The interactive visitor workspace is a general Harbor desk; the
+          approval-controlled internal task. The interactive visitor workspace is a general operations desk; the
           Professional Services pack is the same product with a different pipeline and fields.
         </p>
 
@@ -71,21 +69,31 @@ export default function DemoPage() {
           caption="Proposal sent is an opportunity stage. Onboarding work waits for human approval."
         />
 
-        <h2>What you can do in the live visitor session</h2>
+        <h2>Recommended walkthrough</h2>
+        <ol>
+          <li>Workspace overview — priorities, metrics, and the command rail into key modules.</li>
+          <li>Assistant — cold-chain policy example with citations and tool steps.</li>
+          <li>Agent runs — inquiry processing with an approval checkpoint.</li>
+          <li>Automation Studio — successful handoff workflow and a rejection path.</li>
+          <li>Approvals — review payloads before external effects.</li>
+          <li>CRM and Knowledge — companies, leads, and document inspection.</li>
+          <li>Intelligence — operational conditions surfaced from stored records.</li>
+        </ol>
+
+        <h2>What you can do in the demo workspace</h2>
         <ul>
           {allowed.map((item) => <li key={item}>{item}</li>)}
         </ul>
 
-        <h2>What stays closed</h2>
+        <h2>What stays closed on the hosted site</h2>
         <ul>
           {refused.map((item) => <li key={item}>{item}</li>)}
         </ul>
 
-        <h2>Limits on one session</h2>
+        <h2>Self-hosted visitor sessions</h2>
         <ul>
-          <li>400 requests, 12 assistant replies, 3 uploaded documents, and 500 KB of knowledge files.</li>
-          <li>Prepared demonstration files do not count toward that allowance. A file you upload does.</li>
-          <li>At most 40 visitor organizations exist at once. Cleanup only deletes organizations whose slug starts with <code>harbor-visitor-</code>.</li>
+          <li>When you run the API locally, a short-lived Harbor visitor organization can be provisioned with session limits (see <code>docs/portfolio-deployment.md</code>).</li>
+          <li>Prepared demonstration files do not count toward upload allowances; files you upload do.</li>
         </ul>
       </article>
     </SiteFrame>

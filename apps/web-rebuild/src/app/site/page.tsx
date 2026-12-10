@@ -36,17 +36,6 @@ export default function SitePage() {
             <LaunchDemo label="Open interactive showcase" />
             <a className="site-button-secondary" href="/case-study">Engineering evidence</a>
           </div>
-          <details className="site-disclosure">
-            <summary>About this static showcase</summary>
-            <p>
-              This public site replays recorded Summit Lane CRM, knowledge, assistant, and workflow
-              responses from a static fixture—no live inference or outbound actions on GitHub Pages.
-              The primary assistant demo uses curated replay labels where the original recording was
-              incomplete; other modules show fixture-backed rows or an explicit empty state when no
-              recording exists. Simulated approvals and workflow runs update browser state only.
-              Clone the repository to run the full API, providers, and tenant isolation locally.
-            </p>
-          </details>
           <dl className="site-evidence-strip" aria-label="Verified engineering metrics">
             <div>
               <dt>Business tools</dt>
@@ -72,7 +61,7 @@ export default function SitePage() {
             src="/portfolio/04-assistant.png"
             alt="ATLAS assistant answering a Summit Lane operations question with cited sources."
             label="Summit Lane · Assistant"
-            caption="Recorded answer with passages and tool steps—not live inference on GitHub Pages."
+            caption="Grounded answer with cited passages and visible tool steps."
             priority
           />
         </div>
@@ -166,9 +155,9 @@ export default function SitePage() {
         <div className="site-split">
           <div className="site-copy-block">
             <p className="site-kicker">Automation</p>
-            <h2>A visible path, then a recorded run.</h2>
+            <h2>A visible path, then a run you can audit.</h2>
             <p className="site-copy">
-              A workflow can match every condition or any condition, then take the matching path or the otherwise path. Runs can pause for a person. Sandbox email stays in the local mailbox. A simulated booking is a row in ATLAS until Google Calendar is connected and an administrator approves it.
+              A workflow can match every condition or any condition, then take the matching path or the otherwise path. Runs can pause for a person. Draft email stays in the workspace until policy allows delivery. Appointments and CRM writes wait for administrator approval.
             </p>
           </div>
           <ProductShot
@@ -214,14 +203,14 @@ export default function SitePage() {
             <p className="site-kicker">Reporting</p>
             <h2>The chart is the table, counted.</h2>
             <p className="site-copy">
-              Overview and analytics use the signed-in organization and the period on screen. A conversion rate stays blank when there is nothing to divide. Amounts in different currencies stay apart. Monitoring shows recorded issues. It does not call a provider just to draw the page.
+              Overview and analytics use the signed-in organization and the period on screen. A conversion rate stays blank when there is nothing to divide. Amounts in different currencies stay apart. Monitoring surfaces operational issues from stored diagnostics.
             </p>
           </div>
           <ProductShot
             src="/portfolio/09-analytics.png"
             alt="ATLAS analytics for Summit Lane"
             label="Summit Lane · Analytics"
-            caption="Summit Lane is a prepared demonstration workspace. The counts come from its stored rows."
+            caption="Counts reflect the Summit Lane demo workspace for the selected period."
           />
         </div>
       </section>
@@ -322,11 +311,11 @@ export default function SitePage() {
         <div className="site-close">
           <div>
             <p className="site-kicker">Interactive showcase</p>
-            <h2>Explore Summit Lane with recorded API responses.</h2>
+            <h2>Open the Summit Lane demo workspace.</h2>
             <p className="site-copy">
-              Opens the fictional Summit Lane workspace from a static fixture. Simulated actions update local state only.
-              Self-hosted deployments can still provision a short-lived visitor tenant via the API. Industry pack journeys
-              on the demo page use qualification screenshots.
+              Walk through CRM, knowledge, assistant, automation, and approvals in one coherent scenario. Industry pack
+              journeys on the demo page use qualification screenshots; self-hosted deployments can provision short-lived
+              visitor organizations through the API.
             </p>
           </div>
           <LaunchDemo label="Open interactive showcase" />

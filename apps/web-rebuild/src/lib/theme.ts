@@ -4,8 +4,10 @@ export type ResolvedTheme = "light" | "dark";
 export const THEME_STORAGE_KEY = "atlas.theme";
 const LEGACY_THEME_KEY = "atlas-theme";
 
+export const DEFAULT_THEME_PREFERENCE: ThemePreference = "dark";
+
 export function readStoredPreference(): ThemePreference {
-  if (typeof window === "undefined") return "system";
+  if (typeof window === "undefined") return DEFAULT_THEME_PREFERENCE;
   const stored = localStorage.getItem(THEME_STORAGE_KEY);
   if (stored === "light" || stored === "dark" || stored === "system") return stored;
   const legacy = localStorage.getItem(LEGACY_THEME_KEY);
@@ -14,7 +16,7 @@ export function readStoredPreference(): ThemePreference {
     localStorage.removeItem(LEGACY_THEME_KEY);
     return legacy;
   }
-  return "system";
+  return DEFAULT_THEME_PREFERENCE;
 }
 
 export function resolveTheme(preference: ThemePreference): ResolvedTheme {
@@ -30,4 +32,4 @@ export function applyTheme(preference: ThemePreference) {
   localStorage.setItem(THEME_STORAGE_KEY, preference);
 }
 
-export const themeBootstrapScript = `(function(){try{var k="atlas.theme",l="atlas-theme",p=localStorage.getItem(k);if(p!=="light"&&p!=="dark"&&p!=="system"){var g=localStorage.getItem(l);p=g==="light"||g==="dark"?g:"system";if(g)localStorage.removeItem(l);}if(p!=="light"&&p!=="dark"&&p!=="system")p="system";var d=p==="dark"||(p==="system"&&window.matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.dataset.theme=d?"dark":"light";document.documentElement.style.colorScheme=d?"dark":"light";}catch(e){}})();`;
+export const themeBootstrapScript = `(function(){try{var k="atlas.theme",l="atlas-theme",p=localStorage.getItem(k);if(p!=="light"&&p!=="dark"&&p!=="system"){var g=localStorage.getItem(l);p=g==="light"||g==="dark"?g:"dark";if(g)localStorage.removeItem(l);}if(p!=="light"&&p!=="dark"&&p!=="system")p="dark";var d=p==="dark"||(p==="system"&&window.matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.dataset.theme=d?"dark":"light";document.documentElement.style.colorScheme=d?"dark":"light";}catch(e){}})();`;

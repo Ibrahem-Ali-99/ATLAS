@@ -153,7 +153,7 @@ export function IntelligenceWorkspace({
         <div>
           <div className="eyebrow"><span className="live-dot" /> Proactive business intelligence</div>
           <h1>Intelligence Center</h1>
-          <p>Evidence-backed conditions. Deterministic registry. No external action runs from this screen.</p>
+          <p>Evidence-backed conditions from your stored records. Review and investigate—no external actions run from this screen.</p>
         </div>
         <div className="page-actions">
           <Button variant="secondary" disabled={refreshing} onClick={() => void refresh()}><RefreshCw size={15} /> {refreshing ? "Scanning…" : "Refresh detection"}</Button>

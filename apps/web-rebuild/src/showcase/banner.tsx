@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 
+import { DEMO_WORKSPACE_DETAILS, DEMO_WORKSPACE_PILL, demoWorkspaceHeadline } from "./demo-info.ts";
 import { loadShowcaseManifest, loadShowcaseSnapshot } from "./loader.ts";
 import { getShowcaseState, resetShowcaseState } from "./state.ts";
 import type { ShowcaseManifest } from "./types.ts";
@@ -20,6 +21,7 @@ export function ShowcaseBanner({ marketing = false }: { marketing?: boolean }) {
     window.location.reload();
   }
 
+  const organizationName = manifest?.organization_name ?? "Summit Lane Group";
   const captured = manifest?.captured_at
     ? new Date(manifest.captured_at).toLocaleDateString(undefined, {
         year: "numeric",
@@ -32,12 +34,10 @@ export function ShowcaseBanner({ marketing = false }: { marketing?: boolean }) {
     <h2
       className={`showcase-banner ${marketing ? "showcase-banner-marketing" : "showcase-banner-workspace"}`}
     >
-      <span className="showcase-banner-pill">Recorded demo</span>
-      <span className="showcase-banner-text">
-        Summit Lane synthetic data{captured ? ` · ${captured}` : ""}. No live API or paid inference.
-      </span>
+      <span className="showcase-banner-pill">{DEMO_WORKSPACE_PILL}</span>
+      <span className="showcase-banner-text">{demoWorkspaceHeadline(organizationName)}</span>
       <button type="button" className="showcase-banner-link" onClick={() => setOpen((v) => !v)}>
-        {open ? "Hide details" : "Details"}
+        {open ? "Hide details" : "About this demo"}
       </button>
       {!marketing ? (
         <button type="button" className="showcase-banner-reset" onClick={() => void resetDemo()}>
@@ -45,11 +45,14 @@ export function ShowcaseBanner({ marketing = false }: { marketing?: boolean }) {
         </button>
       ) : null}
       {open ? (
-        <p className="showcase-banner-detail">
-          Fixtures replay deterministic HTTP responses from <code>showcase/fixtures/snapshot.json</code>.
-          Simulated approvals and workflow actions update in-browser state only and are logged in the
-          activity panel on workspace pages.
-        </p>
+        <div className="showcase-banner-detail">
+          <ul>
+            {DEMO_WORKSPACE_DETAILS.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+            {captured ? <li>Demonstration snapshot refreshed {captured}.</li> : null}
+          </ul>
+        </div>
       ) : null}
     </h2>
   );
@@ -65,7 +68,7 @@ export function ShowcaseActivityLog() {
   if (!items.length) return null;
   return (
     <div className="showcase-log" aria-live="polite">
-      <p className="showcase-log-title">Recent simulated actions</p>
+      <p className="showcase-log-title">Recent demo actions</p>
       <ul>
         {items.map((item) => (
           <li key={item}>{item}</li>

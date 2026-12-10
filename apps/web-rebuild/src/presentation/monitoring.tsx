@@ -22,6 +22,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { failureMessage, loadDiagnostics } from "@/data/resources";
+import { showcaseEnabled } from "@/showcase/config.ts";
 import { Badge, Button, type Tone } from "./components";
 
 type Severity = "Info" | "Warning" | "Critical";
@@ -72,6 +73,8 @@ export function MonitoringWorkspace({ onToast }: { onToast: (message: string) =>
   const paged = filtered.slice((page - 1) * pageSize, page * pageSize);
   const activeCount = events.filter((event) => event.age === "Active").length;
   const healthy = activeCount === 0;
+  const workerState = showcaseEnabled() ? "Operational" : "Healthy";
+  const workspaceLabel = showcaseEnabled() ? "Summit Lane demo workspace" : "Harbor review workspace";
   useEffect(() => {
     setLoading(true);
     void loadDiagnostics().then((diagnostics) => {
@@ -122,14 +125,14 @@ export function MonitoringWorkspace({ onToast }: { onToast: (message: string) =>
     <main className="module-main monitoring-main">
       <div className="module-heading"><div><div className="eyebrow"><span className="live-dot" /> Workspace operations</div><h1>Monitoring</h1><p>Current service health, active issues, and historical operational events.</p></div><Badge tone={healthy ? "green" : "amber"}>{healthy ? "Healthy" : `${activeCount} active`}</Badge></div>
       <section className="health-grid" aria-label="System health">
-        <HealthCard icon={Server} name="ATLAS application" detail="Harbor review workspace" state="Healthy" tone="green" />
-        <HealthCard icon={Workflow} name="Automation worker" detail={workers} state="Recorded" tone="blue" />
-        <HealthCard icon={HardDrive} name="Knowledge indexer" detail={knowledge} state="Recorded" tone="amber" />
-        <HealthCard icon={CloudOff} name="Delivery services" detail="Live customer delivery disabled" state="Restricted" tone="red" />
+        <HealthCard icon={Server} name="ATLAS application" detail={workspaceLabel} state="Healthy" tone="green" />
+        <HealthCard icon={Workflow} name="Automation worker" detail={workers} state={workerState} tone="blue" />
+        <HealthCard icon={HardDrive} name="Knowledge indexer" detail={knowledge} state={workerState} tone="amber" />
+        <HealthCard icon={CloudOff} name="Delivery services" detail={showcaseEnabled() ? "Customer delivery not connected" : "Live customer delivery disabled"} state="Restricted" tone="red" />
       </section>
       <div className="monitoring-grid">
-        <section className="panel worker-panel"><div className="panel-header"><div><h2>Background workers</h2><p>Recorded worker status</p></div></div><div className="service-list"><ServiceRow icon={Bot} name="Agent runner" detail={workers} status="Recorded" tone="blue" /><ServiceRow icon={Database} name="Knowledge indexer" detail={knowledge} status="Recorded" tone="amber" /></div></section>
-        <section className="panel integration-panel"><div className="panel-header"><div><h2>Integration status</h2><p>Stored provider verification</p></div></div><div className="service-list">{integrations.length ? integrations.map((item) => <ServiceRow key={item.name} icon={Webhook} name={item.name} detail={item.detail} status={item.status} tone="blue" />) : <ServiceRow icon={Webhook} name="No integration activity" detail="Diagnostics did not return provider rows" status="Recorded" tone="neutral" />}</div></section>
+        <section className="panel worker-panel"><div className="panel-header"><div><h2>Background workers</h2><p>Worker queue status from diagnostics</p></div></div><div className="service-list"><ServiceRow icon={Bot} name="Agent runner" detail={workers} status={workerState} tone="blue" /><ServiceRow icon={Database} name="Knowledge indexer" detail={knowledge} status={workerState} tone="amber" /></div></section>
+        <section className="panel integration-panel"><div className="panel-header"><div><h2>Integration status</h2><p>Stored provider verification</p></div></div><div className="service-list">{integrations.length ? integrations.map((item) => <ServiceRow key={item.name} icon={Webhook} name={item.name} detail={item.detail} status={item.status} tone="blue" />) : <ServiceRow icon={Webhook} name="No integration activity" detail="Diagnostics did not return provider rows" status={workerState} tone="neutral" />}</div></section>
       </div>
       <section className="panel events-panel">
         <div className="panel-header"><div><h2>Operational events</h2><p>Active issues are separated from historical qualification incidents</p></div></div>

@@ -41,12 +41,33 @@ async function waitForHttp(url, attempts = 40) {
   throw new Error(`Server did not start at ${url}`);
 }
 
+async function assertHealthy(page) {
+  const missText = await page.getByText(/No showcase fixture/i).count();
+  if (missText > 0) throw new Error("Fixture miss visible in DOM");
+  const misses = await page.evaluate(() => globalThis.window.__ATLAS_SHOWCASE_UNRESOLVED__ ?? []);
+  if (misses.length) throw new Error(`Unresolved fixtures: ${misses.join(", ")}`);
+}
+
+function trackConsoleErrors(page) {
+  const errors = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(message.text());
+  });
+  return errors;
+}
+
+function assertNoConsoleErrors(errors, route) {
+  const filtered = errors.filter((line) => !line.includes("favicon") && !line.includes("404"));
+  if (filtered.length) throw new Error(`Console errors on ${route}: ${filtered.join(" | ")}`);
+}
+
 async function openWorkspace(page) {
   await page.goto(`${base}site/`);
   await page.getByRole("button", { name: "Open interactive showcase" }).first().click();
   await page.getByRole("heading", { level: 1, name: /Good (morning|afternoon|evening)/ }).waitFor({
     timeout: 45_000,
   });
+  await assertHealthy(page);
 }
 
 async function ensureNavVisible(page) {
@@ -57,12 +78,97 @@ async function ensureNavVisible(page) {
   }
 }
 
+async function dismissOverlays(page) {
+  for (const label of ["Close run details", "Close conversation history", "Close context"]) {
+    const button = page.getByRole("button", { name: label });
+    if (await button.isVisible().catch(() => false)) {
+      await button.click({ force: true });
+      await page.waitForTimeout(200);
+    }
+  }
+}
+
 async function nav(page, label) {
+  await dismissOverlays(page);
   await ensureNavVisible(page);
   const btn = page.getByRole("navigation", { name: "Primary navigation" }).getByRole("button", { name: label });
   await btn.scrollIntoViewIfNeeded();
   await btn.click();
   await page.waitForTimeout(600);
+  await assertHealthy(page);
+}
+
+async function openAssistantThread(page, titlePattern) {
+  await nav(page, "Assistant");
+  const historyToggle = page.locator("button.history-toggle");
+  if (await historyToggle.isVisible().catch(() => false)) {
+    await historyToggle.click();
+    await page.waitForTimeout(500);
+  }
+  const thread = page.locator("button.history-open").filter({ hasText: titlePattern });
+  await thread.first().waitFor({ state: "visible", timeout: 20_000 });
+  await thread.first().click();
+  await page.getByText(/chilled bays with temperature logging/i).first().waitFor({ timeout: 20_000 });
+  await page.waitForTimeout(800);
+}
+
+async function ensureRunMonitorVisible(page) {
+  const heading = page.getByRole("heading", { name: "Run monitor" });
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    if (await heading.isVisible().catch(() => false)) return;
+    const runsTab = page.getByRole("tab", { name: "Runs" });
+    if (await runsTab.isVisible().catch(() => false)) {
+      await runsTab.click();
+    } else {
+      const expand = page.getByRole("button", { name: /Run monitor/i });
+      if (await expand.isVisible().catch(() => false)) await expand.click();
+    }
+    await page.waitForTimeout(500);
+  }
+  await heading.waitFor({ state: "visible", timeout: 25_000 });
+}
+
+async function captureAutomationStudio(page, dir, tag) {
+  await dismissOverlays(page);
+  await nav(page, "Automation Studio");
+  await page.getByRole("heading", { name: "Visual workflow builder" }).waitFor({ timeout: 25_000 });
+  await page.locator(".studio-node strong").first().waitFor({ timeout: 25_000 });
+
+  const runsTab = page.getByRole("tab", { name: "Runs" });
+  const canvasTab = page.getByRole("tab", { name: "Canvas" });
+  const mobileTabs = tag === "mobile" && (await runsTab.isVisible().catch(() => false));
+
+  if (mobileTabs) {
+    await canvasTab.click();
+    await page.waitForTimeout(600);
+    await page.locator('.studio-workspace[data-mobile-panel="canvas"] .studio-node strong').first().waitFor({
+      timeout: 20_000,
+    });
+  }
+
+  const canvasShot = await shot(page, dir, "05-automation-studio-canvas");
+
+  if (mobileTabs) {
+    await runsTab.click();
+    await page.waitForTimeout(600);
+    await page
+      .locator('.studio-workspace[data-mobile-panel="runs"]')
+      .waitFor({ state: "visible", timeout: 25_000 });
+  }
+  await ensureRunMonitorVisible(page);
+
+  await page.locator(".studio-run-row").first().waitFor({ state: "visible", timeout: 20_000 });
+  if (!(await page.locator(".studio-run-detail").isVisible().catch(() => false))) {
+    await page.locator(".studio-run-row").first().click();
+    await page.waitForTimeout(500);
+  }
+  const firstStep = page.locator(".studio-step-list .studio-step-row").first();
+  if (await firstStep.isVisible().catch(() => false)) {
+    await firstStep.click();
+    await page.waitForTimeout(300);
+  }
+  const detailShot = await shot(page, dir, "06-workflow-run-detail");
+  return [canvasShot, detailShot];
 }
 
 async function shot(page, dir, name, opts = {}) {
@@ -85,56 +191,62 @@ try {
     [desktop, desktopDir, "desktop"],
     [mobilePage, mobileDir, "mobile"],
   ]) {
+    const consoleErrors = trackConsoleErrors(page);
+
     await page.goto(`${base}site/`);
     await page.waitForTimeout(500);
     shots.push(await shot(page, dir, "01-landing", { fullPage: tag === "mobile" }));
+    assertNoConsoleErrors(consoleErrors.splice(0, consoleErrors.length), `${tag} landing`);
 
     await page.goto(`${base}case-study/`);
     await page.waitForTimeout(500);
     shots.push(await shot(page, dir, "11-case-study", { fullPage: tag === "mobile" }));
+    assertNoConsoleErrors(consoleErrors.splice(0, consoleErrors.length), `${tag} case-study`);
 
     await openWorkspace(page);
     shots.push(await shot(page, dir, "02-workspace-overview"));
+    assertNoConsoleErrors(consoleErrors.splice(0, consoleErrors.length), `${tag} workspace`);
 
-    await nav(page, "Assistant");
-    await page.getByRole("button", { name: /cold-chain handling/i }).click();
-    await page.waitForTimeout(2500);
+    await openAssistantThread(page, /Cold-chain policy/i);
     shots.push(await shot(page, dir, "03-assistant-recorded"));
 
     await nav(page, "Agent Runs");
-    await page.getByRole("button").filter({ hasText: /awaiting approval|completed|running/i }).first().click();
+    await page.getByRole("heading", { name: "Agent Runs" }).waitFor({ timeout: 20_000 });
+    await page.locator(".operations-drawer").waitFor({ timeout: 20_000 });
     await page.waitForTimeout(500);
     shots.push(await shot(page, dir, "04-agent-execution"));
-    await page.getByRole("complementary").getByRole("button", { name: "Close run details" }).click();
+    await page.locator(".operations-drawer .drawer-header").getByRole("button", { name: "Close run details" }).click();
+    await page.locator(".operations-drawer").waitFor({ state: "hidden", timeout: 10_000 });
 
-    await nav(page, "Automation Studio");
-    await page.getByRole("heading", { name: "Run monitor" }).waitFor({ timeout: 20_000 });
-    const runRow = page.locator(".studio-run-row").first();
-    if (await runRow.isVisible()) await runRow.click();
-    await page.waitForTimeout(400);
-    shots.push(await shot(page, dir, "05-automation-studio-canvas"));
-    if (await page.locator(".studio-step-list .studio-step-row").first().isVisible()) {
-      await page.locator(".studio-step-list .studio-step-row").first().click();
-      await page.waitForTimeout(300);
-    }
-    shots.push(await shot(page, dir, "06-workflow-run-detail"));
+    shots.push(...(await captureAutomationStudio(page, dir, tag)));
 
     await nav(page, "Approvals");
+    await page.getByRole("heading", { name: "Approvals" }).waitFor({ timeout: 15_000 });
     await page.waitForTimeout(400);
     shots.push(await shot(page, dir, "07-approvals"));
 
     await nav(page, "CRM");
+    await page.getByRole("heading", { name: "Companies" }).waitFor({ timeout: 15_000 });
     await page.waitForTimeout(400);
     shots.push(await shot(page, dir, "08-crm"));
 
     await nav(page, "Knowledge");
-    await page.locator(".knowledge-row").first().click({ timeout: 8000 }).catch(() => undefined);
+    await page.locator(".knowledge-row").first().waitFor({ timeout: 15_000 });
+    await page.locator(".knowledge-row").first().click();
     await page.waitForTimeout(400);
     shots.push(await shot(page, dir, "09-knowledge"));
 
     await nav(page, "Intelligence");
+    await page.getByRole("heading", { name: "Intelligence" }).waitFor({ timeout: 15_000 });
     await page.waitForTimeout(400);
     shots.push(await shot(page, dir, "10-intelligence"));
+
+    await nav(page, "Monitoring");
+    await page.getByRole("heading", { name: "Monitoring" }).waitFor({ timeout: 15_000 });
+    await page.waitForTimeout(400);
+    shots.push(await shot(page, dir, "12-monitoring"));
+
+    assertNoConsoleErrors(consoleErrors, `${tag} workspace modules`);
   }
 
   await browser.close();
@@ -159,6 +271,7 @@ try {
     "09-knowledge",
     "10-intelligence",
     "11-case-study",
+    "12-monitoring",
   ];
   const cells = labels
     .map((name) => {

@@ -15,7 +15,8 @@
     "e2e:showcase": "playwright test -c playwright.showcase.config.ts",
     "capture:showcase-screenshots": "node showcase/capture-screenshots.mjs",
     "capture:visual-acceptance": "node showcase/capture-visual-acceptance.mjs",
-    "capture:checkpoint": "node showcase/capture-checkpoint.mjs"
+    "capture:checkpoint": "node showcase/capture-checkpoint.mjs",
+    "capture:portfolio-loom": "node showcase/capture-portfolio-loom.mjs"
   },
   "dependencies": {
     "@xyflow/react": "^12.12.1",

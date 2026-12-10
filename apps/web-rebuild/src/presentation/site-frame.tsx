@@ -25,7 +25,7 @@ export function SiteFrame({ children }: { children: ReactNode }) {
             <a key={link.href} href={publicAssetPath(link.href)}>{link.label}</a>
           ))}
           <a className="site-signin" href={publicAssetPath(showcaseEnabled() ? "/workspace" : "/login")}>
-            {showcaseEnabled() ? "Showcase workspace" : "Sign in"}
+            {showcaseEnabled() ? "Demo workspace" : "Sign in"}
           </a>
         </nav>
       </header>
@@ -38,12 +38,12 @@ export function SiteFrame({ children }: { children: ReactNode }) {
         {children}
       </main>
       <footer className="site-footer">
-        <p>ATLAS is an independently developed product. Showcase workspaces are fictional. Live customer messaging and paid billing stay disabled on this site.</p>
+        <p>ATLAS is an independently developed product. Demo workspaces use fictional business data. Customer messaging and billing are not enabled on this hosted site.</p>
         <nav aria-label="Footer">
           <a href={publicAssetPath("/demo")}>Demo</a>
           <a href={publicAssetPath("/case-study")}>Case study</a>
           <a href={publicAssetPath(showcaseEnabled() ? "/workspace" : "/login")}>
-            {showcaseEnabled() ? "Showcase workspace" : "Sign in"}
+            {showcaseEnabled() ? "Demo workspace" : "Sign in"}
           </a>
         </nav>
       </footer>
