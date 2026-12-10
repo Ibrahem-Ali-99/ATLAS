@@ -70,7 +70,7 @@ test("Intelligence Center refreshes deterministic findings and preserves review 
   try {
   await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("button", { name: "Intelligence" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Intelligence Center" })).toBeVisible();
-  await expect(page.getByText("Deterministic registry")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "What needs attention" })).toBeVisible();
   const refresh = page.waitForResponse((response) => response.url().includes("/insights/refresh") && response.request().method() === "POST");
   await page.getByRole("button", { name: "Refresh detection" }).click();
   expect((await refresh).status()).toBe(202);
