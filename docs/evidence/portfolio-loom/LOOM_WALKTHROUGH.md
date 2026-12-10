@@ -1,8 +1,19 @@
 # ATLAS portfolio Loom walkthrough (3–5 minutes)
 
+**Production (published):** [https://ibrahem-ali-99.github.io/ATLAS/](https://ibrahem-ali-99.github.io/ATLAS/)
+
+| Page | URL |
+|------|-----|
+| Marketing site | https://ibrahem-ali-99.github.io/ATLAS/site/ |
+| Demo overview | https://ibrahem-ali-99.github.io/ATLAS/demo/ |
+| Case study | https://ibrahem-ali-99.github.io/ATLAS/case-study/ |
+| Interactive workspace | https://ibrahem-ali-99.github.io/ATLAS/workspace/ |
+
+**Deployed with:** merge commit `4de2b19` (PR #9, 2026-12-10). Screenshots in this folder were captured from that production build.
+
 **Scenario:** Summit Lane Group operations — a Harborline Holdings expansion inquiry needs a **grounded policy answer**, **governed agent follow-through**, **workflow handoff**, and **human approval** before anything external happens.
 
-**Open:** Hosted showcase → **Open interactive showcase** (or go directly to `/workspace`). Default appearance is **dark**; use the header theme control if you prefer light.
+**Open:** [Demo overview](https://ibrahem-ali-99.github.io/ATLAS/demo/) → **Open interactive showcase**, or go directly to the [workspace](https://ibrahem-ali-99.github.io/ATLAS/workspace/). Default appearance is **dark** for new visitors; use the header theme control if you prefer light or system.
 
 **Disclosure (once):** Expand **About this demo** on the **Demo workspace** banner — pre-recorded responses on this site; approvals update this browser session only.
 

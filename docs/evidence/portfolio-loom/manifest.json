@@ -1,5 +1,7 @@
 {
-  "captured_at": "2026-12-10T20:24:41.785Z",
+  "captured_at": "2026-12-10T21:12:48.709Z",
+  "production_base": "https://ibrahem-ali-99.github.io/ATLAS",
+  "deployed_sha": "4de2b19c628e8a633c80c33f33c838d26bea5d1d",
   "files": [
     "01-overview.png",
     "02-assistant-cold-chain.png",
