@@ -1,5 +1,9 @@
 # ATLAS 2.0
 
+**[Interactive engineering showcase](https://ibrahem-ali-99.github.io/ATLAS/) · [Case study](docs/case-study.md) · [Architecture](docs/architecture.md)**
+
+ATLAS demonstrates how a business can bring customer inquiries, CRM records, documents and operational workflows into one workspace. Teams can investigate requests, retrieve supporting evidence and review proposed actions before authorizing consequential changes. The public showcase uses recorded fictional data and simulated actions; it does not perform live inference or external operations.
+
 ATLAS is a multi-tenant business workspace. It keeps customer records, documents, operational insights, and approved follow-up in one organization so a team can investigate a request and carry the next step through a controlled workflow.
 
 A workspace can receive an inquiry, file it against a company and lead, and ask the Assistant to answer from retrieved documents and CRM rows. The Intelligence Center raises rule-based findings from stored activity. Automation Studio runs a published visual workflow inside ATLAS. A consequential change, customer message, or external action stops for an administrator approval. Industry packs change pipeline labels, typed CRM fields, dashboard calculations, and recommended templates without creating a second product. General Business, Professional Services, Real Estate, and Digital Agency ship in the catalog.
