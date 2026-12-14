@@ -14,7 +14,7 @@ Use a disposable workspace, approved test identities, and an HTTPS origin that t
 | Google Calendar | Follow [Next milestone — Google Calendar OAuth](#next-milestone--google-calendar-oauth). The product already implements the connection, availability check, private event, cancellation, and disconnect. | Connect a dedicated test account from Integrations. Create a busy event in Google, verify ATLAS flags the conflict, then request and approve a free slot from a CRM lead with an inquiry. Confirm the private event, cancel it in ATLAS, and verify removal in Google before disconnecting and revoking the grant. |
 | Stripe | Follow the [staging procedure](staging-readiness.md) with test-mode keys, an approved test price, and a signed webhook. | Complete a test checkout and verify subscription changes after the signed event. Check the customer portal, duplicate webhook handling, and cancellation. |
 
-The [engineering handoff](ATLAS_ENGINEERING_HANDOFF.md) lists the required environment variables and startup commands. The [product backlog](product-completion-backlog.md) tracks which external checks still need evidence.
+[`.env.example`](../.env.example) lists the environment variables, and the [release handoff](release-handoff.md) gives the startup commands. The [product backlog](product-completion-backlog.md) tracks which external checks still need evidence.
 
 ## Customer checklist
 
