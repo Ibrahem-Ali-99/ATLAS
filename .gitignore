@@ -68,3 +68,13 @@ infrastructure/production/backups/
 infrastructure/portfolio/.env
 infrastructure/portfolio/backups/
 infrastructure/portfolio/*.crt
+
+# Local development tooling (kept on disk, not published)
+.cursorrules
+.codex/
+.agents/
+.serena/
+.github/copilot-instructions.md
+docs/superpowers/
+.figma/
+docs/ATLAS_ENGINEERING_HANDOFF.md

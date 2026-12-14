@@ -1,7 +1,5 @@
 # Engineering showcase design
 
-**Status:** Approved 2026-12-10  
-**Branch:** `feature/engineering-showcase` from `fix/product-quality-and-reliability` @ `098a8964`
 
 ## Goal
 
