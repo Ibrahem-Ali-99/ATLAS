@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { Metadata } from "next";
 
 import { LaunchDemo } from "@/presentation/launch-demo";
@@ -34,7 +35,7 @@ export default function DemoPage() {
         </p>
         <div className="site-actions">
           <LaunchDemo label="Open interactive showcase" />
-          <a className="site-button-secondary" href="/case-study">Read the case study</a>
+          <Link className="site-button-secondary" href="/case-study">Read the case study</Link>
         </div>
 
         <h2 id="professional-services">Professional Services</h2>

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { Metadata } from "next";
 import Image from "next/image";
 
@@ -34,7 +35,7 @@ export default function SitePage() {
           </p>
           <div className="site-actions">
             <LaunchDemo label="Open interactive showcase" />
-            <a className="site-button-secondary" href="/case-study">Engineering evidence</a>
+            <Link className="site-button-secondary" href="/case-study">Engineering evidence</Link>
           </div>
           <dl className="site-evidence-strip" aria-label="Verified engineering metrics">
             <div>
@@ -118,7 +119,7 @@ export default function SitePage() {
                 Service notes are stored, split, and searched for that organization only. The assistant answers from the passages and CRM rows that qualify, and it stores a refusal when they do not. The engineering rules for that search are in the case study.
               </p>
               <p className="site-copy">
-                <a href="/case-study">Read how retrieval and approval work.</a>
+                <Link href="/case-study">Read how retrieval and approval work.</Link>
               </p>
             </div>
             <ProductShot
