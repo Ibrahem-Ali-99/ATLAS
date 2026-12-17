@@ -32,10 +32,13 @@ def workspaces(db: Session, tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> d
         SeedSettings(
             seed_admin_email="admin@example.com",
             seed_admin_password="fictional-admin-pw",
+            seed_admin_name="Avery Admin",
             seed_staff_email="staff@example.com",
             seed_staff_password="fictional-staff-pw",
+            seed_staff_name="Sam Staff",
             seed_outsider_email="outsider@example.com",
             seed_outsider_password="fictional-outsider-pw",
+            seed_outsider_name="Olivia Outsider",
         ),
     )
     ids = {o.slug: o.id for o in db.scalars(select(Organization))}

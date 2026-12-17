@@ -219,7 +219,8 @@ test("a provider error and a dropped stream are explained and recoverable", asyn
   await page.route("**/messages/stream", (route) => route.abort("connectionreset"));
   await composer().fill("Who are our contacts?");
   await page.getByRole("button", { name: "Send question" }).click();
-  await expect(page.getByRole("alert")).toBeVisible();
+  // Next.js adds its own alert-role route announcer, so name the one meant.
+  await expect(page.getByRole("alert").filter({ hasText: "The reply did not finish" })).toBeVisible();
   await page.unroute("**/messages/stream");
 });
 
