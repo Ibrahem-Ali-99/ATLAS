@@ -46,6 +46,22 @@ test.describe("GitHub Pages showcase static export", () => {
     expect(api).toEqual([]);
   });
 
+  test("every internal link on the public pages resolves under the base path", async ({ page }) => {
+    const broken: string[] = [];
+    for (const route of ["site/", "demo/", "case-study/"]) {
+      await page.goto(route);
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+      const links = await page.locator("a[href]").evaluateAll((anchors) =>
+        anchors.map((anchor) => (anchor as { href: string }).href));
+      const internal = links.filter((link) => new URL(link).origin === new URL(page.url()).origin);
+      for (const link of new Set(internal)) {
+        const status = (await page.request.get(link)).status();
+        if (status >= 400) broken.push(`${route} -> ${new URL(link).pathname} (${status})`);
+      }
+    }
+    expect(broken).toEqual([]);
+  });
+
   test("direct workspace navigation loads overview", async ({ page }) => {
     const api = trackApi(page);
     await page.goto("workspace/");
