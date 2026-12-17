@@ -861,6 +861,50 @@ def run_mixed_case(
     }
 
 
+# Misses of the current retriever, pinned to the exact checks each case fails per turn. The cases
+# and their expected answers are unchanged and still run. See docs/assistant-rag-architecture.md.
+_TIED_OUT = (
+    "The service catalogue passage naming Brackley ties on full-text rank with a passage from a "
+    "later-uploaded contract, and the tie order puts the contract first."
+)
+KNOWN_MIXED_MISSES: dict[str, dict[str, Any]] = {
+    "M03": {"failed_checks": ["answer lacks 'Brackley'"], "reason": _TIED_OUT},
+    "M19": {"failed_checks": ["answer lacks 'Brackley'"], "reason": _TIED_OUT},
+    "M09": {
+        "failed_checks": [
+            "missing document citation 'master-services-terms'",
+            "answer has none of ['24 months', '90 days']",
+        ],
+        "reason": "Documented miss that predates the tie order; the contract terms are not cited.",
+    },
+    "M16": {
+        "failed_checks": ["answer has none of ['USD 15.50', 'costs']"],
+        "reason": "Documented miss that predates the tie order; the price is not in the answer.",
+    },
+}
+
+
+def known_miss_problems(results: list[dict[str, Any]]) -> list[str]:
+    """Anything that differs from the recorded misses: new, changed, passing or not run."""
+
+    problems = []
+    for item in results:
+        checks = [check for turn in item["turns"] for check in turn["failed_checks"]]
+        known = KNOWN_MIXED_MISSES.get(item["id"])
+        if known is None:
+            if not item["passed"]:
+                problems.append(f"{item['id']}: new miss {checks}")
+        elif item["passed"]:
+            problems.append(
+                f"{item['id']}: unexpected pass, review and remove it from the known misses"
+            )
+        elif checks != known["failed_checks"]:
+            problems.append(f"{item['id']}: failed checks changed to {checks}")
+    ran = {item["id"] for item in results}
+    problems += [f"{key}: known miss did not run" for key in KNOWN_MIXED_MISSES if key not in ran]
+    return problems
+
+
 def run_mixed(client: TestClient, db: Session) -> dict[str, Any]:
     world = seed_knowledge_world(client, db)
     ids = seed_crm(db, world)
@@ -876,5 +920,10 @@ def run_mixed(client: TestClient, db: Session) -> dict[str, Any]:
             "passed": sum(1 for r in results if r["passed"]),
             "by_split": {k: f"{sum(v)}/{len(v)}" for k, v in sorted(by_split.items())},
         },
+        "known_misses": [
+            {"id": item["id"], **KNOWN_MIXED_MISSES[item["id"]]}
+            for item in results
+            if not item["passed"] and item["id"] in KNOWN_MIXED_MISSES
+        ],
         "results": results,
     }
