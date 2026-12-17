@@ -4,6 +4,25 @@ The workspace Assistant answers from one organization's documents and CRM. The r
 
 Candidate search stays broad. A second stage decides whether a passage actually contains the requested fact. The choice was checked on the Feld development split. The older held-out Feld questions stay a historical benchmark. The fresh Plover Dock set in `app/domains/evaluation/rag_final.py` was scored after the stage was frozen.
 
+## Order of tied passages
+
+Full-text rank is coarse, so different passages often score the same, and a passage's position decides
+its fusion score. Ties are ordered: newer document first, then document title and id, then position in
+the document. The same database and question therefore return the same passages. Scores, thresholds and
+support labels are unchanged.
+
+Limitations:
+
+- The order is a convention, not a relevance judgement. A newer document can displace an older passage
+  that answers the question better. In the mixed evaluation this happens every time for M03 and M19: the
+  service catalogue passage naming the Brackley warehouse ties with a later-uploaded contract passage and
+  is left out. Those two are outside the documented misses (M09, M16), so that test fails.
+- Before this order was defined, M03 and M19 passed or failed by chance.
+- Re-uploading a document as a new record changes its position in ties. Replacing a document's content
+  in place does not.
+- Only passage retrieval is covered. The order of CRM records listed in an answer can still differ
+  between identical data sets.
+
 ## Two stages
 
 1. **Candidates.** The hybrid pool is an AND full-text query, an OR full-text query, and vector neighbors inside the existing cosine cutoff, fused by reciprocal rank `1 / (60 + rank)`. This pool is allowed to include topical neighbors.

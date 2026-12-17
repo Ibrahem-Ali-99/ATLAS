@@ -83,12 +83,22 @@ class _Candidate:
         return f"{self.title} {path}" if path else self.title
 
 
+# PostgreSQL returns equal scores in any order, and fusion scores a passage by its
+# position, so ties need a defined order: newer document first, then reading order.
+_TIE_ORDER = (
+    Document.created_at.desc(),
+    Document.title.asc(),
+    Document.id.asc(),
+    Chunk.chunk_index.asc(),
+)
+
+
 def searchable_document(db: Session, organization_id: uuid.UUID) -> ColumnElement[bool]:
     """Indexed documents, including one whose replacement is still being indexed.
 
     Passages change only in the transaction that completes a replacement, so until then
     the stored ones are the previous version. The wider filter is used only while such a
-    document exists: it can change the query plan, and with it the order of equal scores.
+    document exists: it can change the query plan.
     """
 
     ready = Document.status == DocumentStatus.ready
@@ -169,7 +179,7 @@ def search_chunks(
                 column.is_not(None),
                 model_clause(settings),
             )
-            .order_by(distance.asc())
+            .order_by(distance.asc(), *_TIE_ORDER)
             .limit(20)
         ).all()
         if use_vectors
@@ -621,9 +631,10 @@ def search_chunks_multi(
             else:
                 best = prior[0] if prior[0].support == "supported" else row
                 fused[row.chunk_id] = (best, prior[1] + contribution, prior[2] + 1)
+    # The sort is stable: full ties keep the order in which the questions found them.
     ranked = sorted(
         fused.values(),
-        key=lambda item: (item[1] + 0.05 * item[2], item[0].confidence, str(item[0].chunk_id)),
+        key=lambda item: (item[1] + 0.05 * item[2], item[0].confidence),
         reverse=True,
     )
     # A weak passage never outranks or displaces a supported one.
@@ -742,7 +753,7 @@ def _text_rows(db: Session, organization_id: uuid.UUID, tsquery: Any, rank: Any)
             Document.archived_at.is_(None),
             Chunk.search_vector.op("@@")(tsquery),
         )
-        .order_by(rank.desc())
+        .order_by(rank.desc(), *_TIE_ORDER)
         .limit(20)
     ).all()
 
