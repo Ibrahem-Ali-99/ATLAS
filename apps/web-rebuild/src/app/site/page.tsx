@@ -47,7 +47,7 @@ export default function SitePage() {
             </div>
             <div>
               <dt>API tests</dt>
-              <dd>1,052</dd>
+              <dd>1,057</dd>
             </div>
             <div>
               <dt>Migrations</dt>
