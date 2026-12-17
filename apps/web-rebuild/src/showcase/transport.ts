@@ -79,7 +79,7 @@ export async function showcaseApiStream<T>(
         content: unsupported.response,
         sources: [],
         proposals: [],
-        steps: [{ label: "Assistant", status: "completed", detail: "Demonstration response" }],
+        steps: [],
       },
     } as T;
     return simulated;

@@ -19,8 +19,8 @@ const measures = [
 const achievements = [
   "Assistant business tools: 23 typed tools in app/domains/assistant/tools.py",
   "Business capability evaluation pack: 154 frozen cases in evaluation/business-capabilities/",
-  "API pytest collection: 787 tests across 106 modules in apps/api/tests (see release verification for executed counts)",
-  "Database migrations: 67 revisions through 20261206_0067",
+  "API pytest collection: 1,049 tests across 133 modules in apps/api/tests (see release verification for executed counts)",
+  "Database migrations: 68 revisions through 20261216_0068",
   "Plover Dock final Recall@5: 92.86% (45 questions; hash embeddings; target 85%)",
   "Orry Beacon fresh Recall@5: 80.56% (26 questions scored afterward)",
 ];

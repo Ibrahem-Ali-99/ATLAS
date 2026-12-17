@@ -126,3 +126,26 @@ test("detection is labelled read-only instead of offering a run", async ({ page 
   await expect(page.getByText("Read-only demonstration · detection does not run")).toBeVisible();
   await expect(page.getByRole("button", { name: "Run detection" })).toHaveCount(0);
 });
+
+test("answers written for the demonstration say so and claim no timings", async ({ page }) => {
+  await open(page, "Assistant");
+  const label = "Written or edited for this demonstration. Not recorded model output.";
+  for (const title of [/Cold-chain/, /refusal/i]) {
+    await page.locator(".assistant-history-list li").filter({ hasText: title }).getByRole("button").first().click();
+    const answer = page.getByRole("article", { name: "ATLAS Assistant" }).first();
+    await expect(answer.getByText(label)).toBeVisible();
+    await answer.locator("button[aria-expanded]").first().click();
+    await expect(answer).not.toContainText(/\d+ ms\b/);
+  }
+  // The fallback replies the showcase writes itself appear in a new conversation.
+  await page.getByRole("button", { name: "New conversation", exact: true }).click();
+  await page.getByRole("textbox", { name: "Ask ATLAS Assistant" }).fill("What is our Glacier-class satellite uplink policy?");
+  await page.getByRole("button", { name: "Send question" }).click();
+  await expect(page.getByText("That topic is not covered in the Summit Lane demo library").last()).toBeVisible();
+  await expect(page.getByRole("article", { name: "ATLAS Assistant" }).last().getByText(label)).toBeVisible();
+  await healthy(page);
+
+  // A new demo conversation is not stored, so the reload misses once and the reply itself is kept.
+  const misses = await page.evaluate(() => globalThis.window.__ATLAS_SHOWCASE_UNRESOLVED__?.splice(0) ?? []);
+  expect(misses.filter((miss) => !miss.endsWith("/conversations/undefined"))).toEqual([]);
+});

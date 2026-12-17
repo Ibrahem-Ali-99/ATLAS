@@ -902,8 +902,8 @@ function AssistantAnswer({
     <article className="turn turn-assistant" aria-label="ATLAS Assistant">
       <span className="assistant-avatar" aria-hidden="true"><Bot size={16} /></span>
       <div className="turn-body">
-        {steps.length ? <ToolProgress steps={steps} open={stepsOpen} onToggle={() => setStepsOpen((open) => !open)} /> : null}
-        {curatedReplay ? <p className="assistant-curated-note">Demonstration answer aligned to the cited source passages shown alongside.</p> : null}
+        {steps.length ? <ToolProgress steps={steps} timed={!curatedReplay} open={stepsOpen} onToggle={() => setStepsOpen((open) => !open)} /> : null}
+        {curatedReplay ? <p className="assistant-curated-note">Written or edited for this demonstration. Not recorded model output.</p> : null}
         <AnswerBody id={message.id} body={message.body} />
         {cards.length ? (
           <div className="record-row">
@@ -1032,7 +1032,7 @@ function SourceGroup({
   );
 }
 
-function ToolProgress({ steps, open, onToggle }: { steps: AssistantStep[]; open: boolean; onToggle: () => void }) {
+function ToolProgress({ steps, timed, open, onToggle }: { steps: AssistantStep[]; timed: boolean; open: boolean; onToggle: () => void }) {
   const labels = progressLabels(steps);
   return (
     <div className="tool-progress">
@@ -1048,7 +1048,7 @@ function ToolProgress({ steps, open, onToggle }: { steps: AssistantStep[]; open:
             return (
               <li key={`${step.tool_name}-${index}`}>
                 <strong>{toolLabel(step.tool_name)}</strong>
-                <small>{stepStatus(step.status)} · {durationLabel(step.duration_ms)}</small>
+                <small>{stepStatus(step.status)}{timed ? ` · ${durationLabel(step.duration_ms)}` : ""}</small>
                 {note ? <p>{note}</p> : null}
               </li>
             );

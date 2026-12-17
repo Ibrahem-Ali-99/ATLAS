@@ -146,9 +146,16 @@ for (const key of [listKey, listAlt]) {
 
 if (snapshot.scenarios?.catalog) {
   snapshot.scenarios.catalog.primary_conversation_id = coldId;
-  snapshot.scenarios.catalog.curated_replay_message_ids = ["c-asst-1", coldSecond.message.id];
+  snapshot.scenarios.catalog.curated_replay_message_ids = [
+    "c-asst-1",
+    coldSecond.message.id,
+    snapshot.stream_replays[coldFirstKey]?.message?.id,
+    refusalEntry?.body?.messages?.[1]?.id,
+    "showcase-refusal",
+    "showcase-unsupported",
+  ].filter(Boolean);
   snapshot.scenarios.catalog.curated_replay_note =
-    "These assistant turns were aligned to cited warehouse passages where the original recording omitted or truncated text. They are labeled curated replay in the showcase UI.";
+    "These assistant replies were written or edited for the demonstration and are labelled as such in the showcase UI.";
 }
 
 fs.writeFileSync(snapshotPath, `${JSON.stringify(snapshot, null, 2)}\n`);
