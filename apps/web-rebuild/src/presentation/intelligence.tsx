@@ -41,6 +41,7 @@ import {
 import { Badge, Button } from "@/presentation/components";
 import { InsightInspector } from "@/presentation/intelligenceDetail";
 import { DetectionRules } from "@/presentation/intelligenceRules";
+import { showcaseEnabled } from "@/showcase/config.ts";
 
 export type IntelligenceEntry = { nonce: number; insightId: string | null; detector: string | null };
 
@@ -337,9 +338,13 @@ export function IntelligenceWorkspace({
           <p>Business conditions detected by explicit rules over your stored records. Every finding shows the rule, the threshold and the records behind it. No model is called and nothing is sent or executed from this screen.</p>
         </div>
         <div className="page-actions">
-          <Button variant="secondary" disabled={refreshing} onClick={() => void refresh()}>
-            <RefreshCw size={15} className={refreshing ? "ic-spin" : undefined} /> {refreshing ? "Detecting…" : "Run detection"}
-          </Button>
+          {showcaseEnabled() ? (
+            <Badge>Read-only demonstration · detection does not run</Badge>
+          ) : (
+            <Button variant="secondary" disabled={refreshing} onClick={() => void refresh()}>
+              <RefreshCw size={15} className={refreshing ? "ic-spin" : undefined} /> {refreshing ? "Detecting…" : "Run detection"}
+            </Button>
+          )}
         </div>
       </div>
 

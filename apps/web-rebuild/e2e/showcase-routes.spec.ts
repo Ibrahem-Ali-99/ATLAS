@@ -119,3 +119,10 @@ test("detection rules say they were not recorded and offer nothing to change", a
   await expect(page.getByRole("alert").filter({ hasText: "demonstration" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Save settings" })).toHaveCount(0);
 });
+
+test("detection is labelled read-only instead of offering a run", async ({ page }) => {
+  await open(page, "Intelligence");
+  await expect(page.getByRole("heading", { level: 1, name: "Intelligence Center" })).toBeVisible();
+  await expect(page.getByText("Read-only demonstration · detection does not run")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Run detection" })).toHaveCount(0);
+});
