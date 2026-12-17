@@ -2,7 +2,7 @@
 
 The GitHub Pages showcase is a **static export** of the canonical client in `apps/web-rebuild`. It reuses the marketing site, case study, and signed-in workspace UI. It does **not** run the FastAPI backend, PostgreSQL, or any paid inference.
 
-Expected URL (after manual publish): `https://ibrahem-ali-99.github.io/ATLAS/`
+Published URL: `https://ibrahem-ali-99.github.io/ATLAS/`
 
 ## What visitors see
 
@@ -11,7 +11,8 @@ Expected URL (after manual publish): `https://ibrahem-ali-99.github.io/ATLAS/`
 | Product site, demo explainer, case study | Pre-rendered Next.js pages |
 | Summit Lane Group workspace | Recorded API responses in `showcase/fixtures/snapshot.json` |
 | Assistant, CRM, approvals, Studio, Intelligence | Same UI components; data from the snapshot |
-| Approve / reject / publish actions | **Simulated** local state; banner explains this |
+| Approve / reject decisions, Assistant conversations | **Simulated** in this browser session only; lost on reload |
+| Any other change | Refused with a "Nothing was saved" notice |
 
 ## What is not executed on GitHub Pages
 
@@ -78,8 +79,10 @@ Outputs land in `docs/evidence/showcase-screenshots/`.
 ## Publish (owner only)
 
 1. Enable GitHub Pages → source **GitHub Actions**.
-2. Run workflow **showcase-pages** manually (`.github/workflows/showcase-pages.yml`).
-3. Do not deploy until reviewed; workflow is `workflow_dispatch` only.
+2. **A push to `main` publishes the site automatically** (`.github/workflows/showcase-pages.yml`), so
+   review a change before merging it.
+3. Running the workflow by hand on another branch validates and builds without deploying. Run by hand
+   on `main`, it deploys.
 
 ## Evidence and benchmarks
 

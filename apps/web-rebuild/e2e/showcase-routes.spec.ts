@@ -28,6 +28,7 @@ async function open(page: Page, name: string) {
 
 async function healthy(page: Page) {
   await expect(page.getByText(/This page couldn|Something went wrong|No showcase fixture/i)).toHaveCount(0);
+  await expect(page.getByText(/Nothing was saved/)).toHaveCount(0);
 }
 
 test("every navigation route renders", async ({ page }) => {
@@ -145,7 +146,34 @@ test("answers written for the demonstration say so and claim no timings", async 
   await expect(page.getByRole("article", { name: "ATLAS Assistant" }).last().getByText(label)).toBeVisible();
   await healthy(page);
 
-  // A new demo conversation is not stored, so the reload misses once and the reply itself is kept.
+});
+
+test("a typed question and its reply stay in a recorded conversation", async ({ page }) => {
+  await open(page, "Assistant");
+  await page.locator(".assistant-history-list li").filter({ hasText: /Cold-chain/ }).getByRole("button").first().click();
+  const answers = page.getByRole("article", { name: "ATLAS Assistant" });
+  await expect(answers.first()).toBeVisible();
+  const before = await answers.count();
+  const box = page.getByRole("textbox", { name: "Ask ATLAS Assistant" });
+  for (const question of ["Do you ship to the moon?", "And to Mars?"]) {
+    await box.fill(question);
+    await page.getByRole("button", { name: "Send question" }).click();
+    await expect(page.getByText(question, { exact: true })).toBeVisible();
+  }
+  await expect(answers).toHaveCount(before + 2);
+  await expect(page.getByText("Do you ship to the moon?", { exact: true })).toBeVisible();
+
+  // Free-typed questions are logged as outside the recording; nothing else may be.
   const misses = await page.evaluate(() => globalThis.window.__ATLAS_SHOWCASE_UNRESOLVED__?.splice(0) ?? []);
-  expect(misses.filter((miss) => !miss.endsWith("/conversations/undefined"))).toEqual([]);
+  expect(misses.filter((miss) => !miss.includes("/messages/stream"))).toEqual([]);
+});
+
+test("an action the recording cannot perform says nothing was saved", async ({ page }) => {
+  await open(page, "Intelligence");
+  const notice = page.getByRole("status").filter({ hasText: "Nothing was saved" });
+  await expect(notice).toHaveCount(0);
+  await page.locator(".ic-row").first().click();
+  await page.getByRole("button", { name: "Acknowledge", exact: true }).click();
+  await expect(notice).toBeVisible();
+  await expect(page.getByText("Acknowledged. The condition is not marked as fixed.")).toHaveCount(0);
 });

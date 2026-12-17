@@ -2,7 +2,7 @@ import { ApiError } from "@/data/client.ts";
 import { recordShowcaseMiss } from "./diagnostics.ts";
 import { resolveShowcaseGet } from "./fixture-resolve.ts";
 import { loadShowcaseSnapshot } from "./loader.ts";
-import { getShowcaseState, requestKey } from "./state.ts";
+import { getShowcaseState, READ_ONLY_CODE, requestKey } from "./state.ts";
 
 export async function showcaseApiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   const snapshot = await loadShowcaseSnapshot();
@@ -41,6 +41,10 @@ export async function showcaseApiFetch<T>(path: string, init: RequestInit = {}):
   }
   if (entry.status >= 400) {
     const envelope = entry.body as { error?: { code?: string; message?: string } };
+    if (envelope.error?.code === READ_ONLY_CODE && typeof globalThis.window !== "undefined") {
+      // Said by the banner too: some screens clear or swallow their own error.
+      globalThis.window.dispatchEvent(new CustomEvent(READ_ONLY_CODE, { detail: envelope.error.message }));
+    }
     throw new ApiError(
       entry.status,
       envelope.error?.code ?? "showcase_error",
@@ -64,6 +68,11 @@ export async function showcaseApiStream<T>(
   const content = typeof body === "object" && body !== null && "content" in body
     ? String((body as { content: string }).content)
     : "";
+  const conversationId = /\/conversations\/([^/]+)\/messages/.exec(path)?.[1] ?? "";
+  const keep = <R>(reply: R): R => {
+    const { message } = reply as unknown as { message: Parameters<typeof state.appendTurn>[2] };
+    return { ...reply, message: state.appendTurn(conversationId, content, message) };
+  };
   const unsupported = catalog.find(
     (item) => item.kind === "unsupported" && item.prompt === content,
   );
@@ -82,13 +91,13 @@ export async function showcaseApiStream<T>(
         steps: [],
       },
     } as T;
-    return simulated;
+    return keep(simulated);
   }
   if (replay) {
     onPhase?.("checking");
     const text = JSON.stringify(replay);
     onToken(text.slice(0, Math.min(40, text.length)));
-    return replay;
+    return keep(replay);
   }
   state.note(`Question outside the guided demo examples.`);
   recordShowcaseMiss(key);
@@ -113,5 +122,5 @@ export async function showcaseApiStream<T>(
       steps: [],
     },
   } as T;
-  return simulated;
+  return keep(simulated);
 }

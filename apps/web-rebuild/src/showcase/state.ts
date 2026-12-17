@@ -6,6 +6,15 @@ export type SimulatedAction = {
   summary: string;
 };
 
+type StoredMessage = { id: string; role: string; content: string } & Record<string, unknown>;
+type StoredConversation = { id: string; title: string; updated_at: string; messages: StoredMessage[] };
+
+export const READ_ONLY_CODE = "showcase_read_only";
+export const READ_ONLY_MESSAGE = "This recorded demonstration cannot make that change. Nothing was saved.";
+
+// Writes the app makes without the visitor asking for a change.
+const QUIET_WRITES = [/\/inbox\/[^/]+\/read$/, /^\/api\/v1\/auth\/logout$/];
+
 function cloneBody<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
 }
@@ -51,20 +60,58 @@ export class ShowcaseState {
       const [, approvalId, decision] = approvalMatch;
       return this.simulateApprovalDecision(approvalId, decision === "approve", bodyText);
     }
-    if (path.includes("/approvals/") && path.endsWith("/execute") && method === "POST") {
-      const approvalId = path.split("/approvals/")[1]?.split("/")[0] ?? "unknown";
-      this.note(
-        `Approval executed in this demo session (${approvalId.slice(0, 8)}). External delivery is disabled on the hosted site.`,
-      );
-      return { status: 200, body: { status: "executed", simulated: true } };
+    const base = path.split("?")[0] ?? path;
+    if (method === "POST" && base === `/api/v1/organizations/${org}/conversations`) {
+      return this.createConversation();
     }
     if (method !== "GET" && method !== "HEAD") {
-      this.note(`Saved ${method} ${path.split("?")[0]} in this demo session.`);
-      return { status: 200, body: { status: "simulated", simulated: true } };
+      if (QUIET_WRITES.some((pattern) => pattern.test(base))) {
+        return { status: 200, body: { marked: false } };
+      }
+      return { status: 409, body: { error: { code: READ_ONLY_CODE, message: READ_ONLY_MESSAGE } } };
     }
     const existing = this.get(method, path);
     if (existing) return existing;
     return { status: 404, body: { error: { code: "showcase_miss", message: "No recorded response." } } };
+  }
+
+  /** Keep a question and its reply, so reloading the thread shows them. Returns the stored reply. */
+  appendTurn(conversationId: string, question: string, reply: StoredMessage): StoredMessage {
+    const key = this.conversationKey(conversationId);
+    const detail = this.responses[key]?.body as StoredConversation | undefined;
+    if (!detail) return reply;
+    const used = new Set(detail.messages.map((message) => message.id));
+    // "#n" keeps a repeated reply unique while still naming the reply it repeats.
+    let stored = reply;
+    for (let n = 2; used.has(stored.id); n += 1) stored = { ...reply, id: `${reply.id}#${n}` };
+    const asked = {
+      id: `demo-question-${detail.messages.length + 1}`,
+      role: "user",
+      content: question,
+      sources: [],
+      proposals: [],
+      steps: [],
+    };
+    const title = detail.title === "New conversation" ? question.slice(0, 60) : detail.title;
+    this.set(key, { ...detail, title, messages: [...detail.messages, asked, stored] });
+    return stored;
+  }
+
+  private conversationKey(id: string): string {
+    return requestKey("GET", `/api/v1/organizations/${this.snapshot.organization_id}/conversations/${id}`);
+  }
+
+  private createConversation(): ShowcaseResponse {
+    let n = 1;
+    while (this.responses[this.conversationKey(`demo-conversation-${n}`)]) n += 1;
+    const created = {
+      id: `demo-conversation-${n}`,
+      title: "New conversation",
+      updated_at: new Date().toISOString(),
+      archived_at: null,
+    };
+    this.set(this.conversationKey(created.id), { ...created, messages: [] });
+    return { status: 201, body: created };
   }
 
   private simulateApprovalDecision(

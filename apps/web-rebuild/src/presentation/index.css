@@ -2082,6 +2082,12 @@ kbd, .table-head, .menu-label { font-size: var(--fs-2xs); }
   line-height: 1.5;
 }
 
+.showcase-banner-notice:not(:empty) {
+  flex-basis: 100%;
+  color: var(--foreground);
+  font-size: var(--fs-xs);
+}
+
 .showcase-log {
   margin: 8px 16px 0;
   padding: 8px 12px;

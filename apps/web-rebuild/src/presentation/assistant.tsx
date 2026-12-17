@@ -658,7 +658,7 @@ export function AssistantWorkspace({ onToast, initialPrompt = "", launch = null,
               <AssistantAnswer
                 key={message.id}
                 message={message}
-                curatedReplay={curatedIds.has(message.id)}
+                curatedReplay={curatedIds.has(message.id.split("#")[0])}
                 copied={copiedId === message.id}
                 canRetry={!pending && !failure && message.id === lastAssistantId}
                 proposalPending={proposalPending}
