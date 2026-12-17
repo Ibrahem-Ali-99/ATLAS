@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -20,3 +20,11 @@ assert.ok(snapshot.scenarios?.catalog?.visitor_examples?.length >= 5);
 assert.ok(Object.keys(snapshot.stream_replays || {}).length >= 10);
 
 console.log("showcase fixture contract ok");
+
+// A recorded session token must never be published, even when its session is gone.
+for (const name of readdirSync(fixtures)) {
+  const body = readFileSync(path.join(fixtures, name), "utf8");
+  for (const [, value] of body.matchAll(/"csrf_token"\s*:\s*"([^"]*)"/g)) {
+    assert.ok(value === "showcase-recorded-csrf-not-valid", `real CSRF token in ${name}`);
+  }
+}

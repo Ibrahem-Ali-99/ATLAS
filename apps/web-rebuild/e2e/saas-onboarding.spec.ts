@@ -41,7 +41,7 @@ test("a new account verifies, provisions, and reaches its private workspace", as
   await page.getByRole("button", { name: "Review workspace" }).click();
   await expect(page.getByText("Private workspace", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Create workspace" }).click();
-  await expect(page.getByRole("heading", { name: /Good morning/ })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("heading", { name: /^Overview$/ })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByLabel("Breadcrumb")).toContainText("Stage 3.1 Workspace");
   await page.screenshot({ path: testInfo.outputPath("initialized-workspace.png"), fullPage: true });
 });

@@ -2,6 +2,11 @@ import path from "node:path";
 
 import { defineConfig, devices } from "@playwright/test";
 
+import { scrubEnvironment } from "./scripts/safe-env.cjs";
+
+// Before anything is spawned: workers, the API and the web server inherit this.
+scrubEnvironment();
+
 const appRoot = __dirname;
 const webPort = process.env.ATLAS_E2E_WEB_PORT ?? "3012";
 const apiPort = process.env.ATLAS_E2E_API_PORT ?? "8012";
@@ -10,12 +15,10 @@ process.env.ATLAS_E2E_WEB_PORT = webPort;
 process.env.ATLAS_E2E_API_PORT = apiPort;
 process.env.ATLAS_E2E_SKIP_MAILPIT = "1";
 
-function withLocalNode(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  if (process.platform !== "win32" || !env.USERPROFILE) {
-    return env;
-  }
-  const nodeBin = path.join(env.USERPROFILE, ".local", "node");
-  return { ...env, PATH: `${nodeBin}${path.delimiter}${env.PATH ?? ""}` };
+// Changed on the inherited environment so no PATH value is written into reports.
+if (process.platform === "win32" && process.env.USERPROFILE) {
+  const nodeBin = path.join(process.env.USERPROFILE, ".local", "node");
+  process.env.PATH = `${nodeBin}${path.delimiter}${process.env.PATH ?? ""}`;
 }
 
 export default defineConfig({
@@ -37,11 +40,11 @@ export default defineConfig({
   webServer: {
     command: `npm run dev -- --hostname 127.0.0.1 --port ${webPort}`,
     cwd: appRoot,
-    env: withLocalNode({
-      ...process.env,
+    // Only overrides belong here; this block is copied into JSON reports.
+    env: {
       ATLAS_API_URL: `http://127.0.0.1:${apiPort}`,
       NEXT_DIST_DIR: ".next-e2e-rebuild",
-    }),
+    },
     url: `http://127.0.0.1:${webPort}/login`,
     reuseExistingServer: false,
     timeout: 120_000,

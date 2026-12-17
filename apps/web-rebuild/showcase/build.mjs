@@ -1,4 +1,5 @@
 // Static GitHub Pages showcase for ATLAS (see docs/SHOWCASE.md).
+import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -9,6 +10,7 @@ const appDir = path.resolve(here, "..");
 const repoRoot = path.resolve(appDir, "../..");
 const work = path.join(appDir, ".showcase");
 const fixturesSource = path.join(repoRoot, "showcase", "fixtures");
+const { scrubEnvironment } = createRequire(import.meta.url)("../scripts/safe-env.cjs");
 const basePath = (process.env.SHOWCASE_BASE_PATH ?? "/ATLAS").replace(/\/$/, "");
 
 function die(message) {
@@ -71,7 +73,7 @@ if (!fs.existsSync(path.join(work, "node_modules"))) {
 
 const manifest = JSON.parse(fs.readFileSync(path.join(fixturesSource, "manifest.json"), "utf8"));
 const env = {
-  ...process.env,
+  ...scrubEnvironment({ ...process.env }),
   NEXT_PUBLIC_SHOWCASE_MODE: "1",
   NEXT_PUBLIC_SHOWCASE_BASE_PATH: basePath,
   ATLAS_PUBLIC_SITE: "1",

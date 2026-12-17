@@ -1,30 +1,35 @@
 import { apiFetch } from "@/data/client";
-import type { Tone } from "@/presentation/components";
+import {
+  buildAttention,
+  buildPipeline,
+  mergeActivity,
+  type ActivityEvent,
+  type AttentionItem,
+  type OpportunityInput,
+  type PipelineSummary,
+} from "@/data/overviewModel";
 
 type StatusCount = { status: string; count: number };
 type Analytics = {
   companies_total: number;
   leads_total: number;
-  open_inquiries: number;
+  lead_metrics: { total: number; active: number; won: number; lost: number; unqualified: number; converted: number; unassigned_active?: number };
+  executions?: { current_by_state: Record<string, number> };
+  inquiries_total: number;
   lead_status: StatusCount[];
+  failed_runs: number;
   approvals: { pending: number };
+  campaigns: { deliveries: { status: string; count: number }[] };
+  comparison?: { leads_created?: { current: number }; opportunities_created?: { current: number } };
+  sales: { open_opportunities: number; opportunities_total: number; tasks_overdue?: number };
   recent_interactions: { id: string; lead_id: string; kind: string; summary: string; created_at: string }[];
+  recent_agent_activity?: { id: string; status: string; inquiry_id: string; updated_at: string }[];
 };
 type Page<T> = { items: T[]; total: number };
 type Company = { id: string; name: string };
-type Lead = { id: string; company_id: string | null; title: string };
-type Conversation = { unread_count: number };
-type Approval = { id: string; action_type: string; payload: Record<string, unknown> };
-
-export type ActivityItem = {
-  id: string;
-  company: string;
-  initials: string;
-  text: string;
-  detail: string;
-  time: string;
-  tone: Tone;
-};
+type Lead = { id: string; company_id: string | null; title: string; owner_user_id: string | null; status: string };
+type Approval = { id: string; action_type: string; payload: Record<string, unknown>; created_at?: string };
+type OpportunityRecord = OpportunityInput & { id: string };
 
 export type ApprovalItem = {
   id: string;
@@ -33,35 +38,26 @@ export type ApprovalItem = {
   request: string;
 };
 
-export type PipelineRow = { label: string; value: number; tone: Tone; width: string };
-
 export type OverviewSnapshot = {
   companies: number;
   activeLeads: number;
   leadsTotal: number;
-  qualifiedLeads: number;
-  openInquiries: number;
+  inquiriesTotal: number;
+  /** Leads and opportunities created in the selected period; null when the API did not report them. */
+  leadsCreatedInPeriod: number | null;
+  opportunitiesCreatedInPeriod: number | null;
   pendingApprovals: number;
   approvalsTotal: number;
-  pipeline: PipelineRow[];
+  pipeline: PipelineSummary;
+  attention: AttentionItem[];
   approvals: ApprovalItem[];
-  activities: ActivityItem[];
+  events: ActivityEvent[];
   companyNames: string[];
 };
 
 const APPROVAL_PREVIEW_LIMIT = 4;
 
 export type NavCounts = { inbox?: number; approvals?: number; runs?: number };
-
-const stages = [
-  ["new", "New", "blue"],
-  ["contacted", "Contacted", "purple"],
-  ["qualified", "Qualified", "amber"],
-  ["won", "Won", "green"],
-  ["lost", "Lost", "red"],
-] as const;
-
-const tones: Tone[] = ["blue", "purple", "amber", "green"];
 
 function org(id: string, path: string): string {
   return `/api/v1/organizations/${id}${path}`;
@@ -79,16 +75,6 @@ export function initials(name: string): string {
     .slice(0, 2)
     .map((part) => part[0]?.toUpperCase() ?? "");
   return letters.join("") || "•";
-}
-
-function relativeTime(iso: string): string {
-  const minutes = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
-  if (minutes < 1) return "Just now";
-  if (minutes < 60) return `${minutes} min ago`;
-  const hours = Math.round(minutes / 60);
-  if (hours < 24) return hours === 1 ? "1 hr ago" : `${hours} hr ago`;
-  const days = Math.round(hours / 24);
-  return days === 1 ? "1 day ago" : `${days} days ago`;
 }
 
 function approvalTitle(action: string): string {
@@ -228,21 +214,19 @@ function approvalRequest(action: string, payload: Record<string, unknown>, resol
 
 export async function loadOverview(organizationId: string, period: string): Promise<OverviewSnapshot> {
   const query = new URLSearchParams({ scope: "all", period });
-  const [analytics, companies, leads, approvals] = await Promise.all([
+  const [analytics, companies, leads, approvals, opportunities] = await Promise.all([
     apiFetch<Analytics>(org(organizationId, `/analytics?${query.toString()}`)),
     apiFetch<Page<Company>>(org(organizationId, "/companies?page=1&page_size=100")),
     apiFetch<Page<Lead>>(org(organizationId, "/leads?page=1&page_size=100")),
     apiFetch<Page<Approval>>(org(organizationId, "/approvals?page=1&status=pending&page_size=20")),
+    apiFetch<OpportunityRecord[]>(org(organizationId, "/opportunities")),
   ]);
   const companyName = new Map(companies.items.map((company) => [company.id, company.name]));
   const leadById = new Map(leads.items.map((lead) => [lead.id, lead]));
-  const counts = stages.map(([status]) => analytics.lead_status.find((item) => item.status === status)?.count ?? 0);
-  const largest = Math.max(1, ...counts);
-  const activeLeads = analytics.lead_status
-    .filter((item) => item.status === "new" || item.status === "contacted" || item.status === "qualified")
-    .reduce((sum, item) => sum + item.count, 0);
-  const qualifiedLeads = analytics.lead_status.find((item) => item.status === "qualified")?.count ?? 0;
   const approvalsTotal = approvals.total ?? approvals.items.length;
+  const activeStatuses = new Set(["new", "contacted", "qualified"]);
+  const unassigned = leads.items.filter((lead) => lead.owner_user_id === null && activeStatuses.has(lead.status)).length;
+  const failedDeliveries = analytics.campaigns.deliveries.filter((row) => row.status === "failed").reduce((sum, row) => sum + row.count, 0);
   function resolveLead(payload: Record<string, unknown>) {
     const leadId = approvalLeadId(payload);
     const lead = leadId ? leadById.get(leadId) : undefined;
@@ -251,89 +235,82 @@ export async function loadOverview(organizationId: string, period: string): Prom
       company: lead?.company_id ? companyName.get(lead.company_id) ?? null : null,
     };
   }
+  const approvalItems = approvals.items.map((approval) => {
+    const payload = approval.payload ?? {};
+    const resolved = resolveLead(payload);
+    const operation = firstText(payload.operation, nested(payload, "arguments")?.operation);
+    const detail = approvalDetail(payload, resolved);
+    return {
+      id: approval.id,
+      title: operation === "assign_owner" ? "Assign lead owner" : approvalTitle(approval.action_type),
+      detail,
+      request: approvalRequest(approval.action_type, payload, resolved),
+    };
+  });
+  const events: ActivityEvent[] = [
+    ...analytics.recent_interactions.map((item): ActivityEvent => {
+      const lead = leadById.get(item.lead_id);
+      const kind = item.kind.replaceAll("_", " ").replace(/^./, (letter) => letter.toUpperCase());
+      return {
+        id: `interaction-${item.id}`,
+        kind: "interaction",
+        title: lead?.title ?? kind,
+        detail: `${kind}${item.summary ? ` · ${humanizeIsoTimestamps(item.summary)}` : ""}`,
+        at: item.created_at,
+        target: "lead",
+        leadId: item.lead_id,
+        leadTitle: lead?.title,
+      };
+    }),
+    ...(analytics.recent_agent_activity ?? []).map((item): ActivityEvent => ({
+      id: `run-${item.id}`,
+      kind: "agent_run",
+      title: "Agent run",
+      detail: `Status: ${item.status.replaceAll("_", " ")}`,
+      at: item.updated_at,
+      target: "agentRuns",
+    })),
+    ...approvals.items.flatMap((approval): ActivityEvent[] =>
+      approval.created_at
+        ? [{ id: `approval-${approval.id}`, kind: "approval", title: approvalTitle(approval.action_type), detail: "Approval requested", at: approval.created_at, target: "approvals" }]
+        : [],
+    ),
+  ];
   return {
     companies: analytics.companies_total,
-    activeLeads,
-    leadsTotal: analytics.leads_total,
-    qualifiedLeads,
-    openInquiries: analytics.open_inquiries,
+    activeLeads: analytics.lead_metrics.active,
+    leadsTotal: analytics.lead_metrics.total,
+    inquiriesTotal: analytics.inquiries_total,
+    leadsCreatedInPeriod: analytics.comparison?.leads_created?.current ?? null,
+    opportunitiesCreatedInPeriod: analytics.comparison?.opportunities_created?.current ?? null,
     pendingApprovals: analytics.approvals.pending,
     approvalsTotal,
-    pipeline: stages.map(([, label, tone], index) => ({
-      label,
-      value: counts[index] ?? 0,
-      tone,
-      width: `${((counts[index] ?? 0) / largest) * 100}%`,
-    })),
-    approvals: (() => {
-      const mapped = approvals.items.map((approval) => {
-        const payload = approval.payload ?? {};
-        const resolved = resolveLead(payload);
-        const operation = firstText(payload.operation, nested(payload, "arguments")?.operation);
-        const detail = approvalDetail(payload, resolved);
-        const noisy =
-          isQualificationLabel(resolved.title || "") ||
-          isQualificationLabel(resolved.company || "") ||
-          /this lead$/i.test(detail);
-        return {
-          id: approval.id,
-          title: operation === "assign_owner" ? "Assign lead owner" : approvalTitle(approval.action_type),
-          detail,
-          request: approvalRequest(approval.action_type, payload, resolved),
-          noisy,
-        };
-      });
-      const preferred = mapped.filter((item) => !item.noisy);
-      const selected = (preferred.length ? preferred : mapped).slice(0, APPROVAL_PREVIEW_LIMIT);
-      return selected.map(({ noisy, ...item }) => {
-        void noisy;
-        return item;
-      });
-    })(),
-    activities: (() => {
-      const mapped = analytics.recent_interactions.map((item, index) => {
-        const lead = leadById.get(item.lead_id);
-        const rawCompany = (lead?.company_id ? companyName.get(lead.company_id) : undefined) ?? "Customer";
-        const company = displayLabel(rawCompany, "Customer");
-        const rawText = lead?.title ?? item.kind.replaceAll("_", " ").replace(/^./, (letter) => letter.toUpperCase());
-        const detail = humanizeIsoTimestamps(item.summary || "");
-        const qualificationNoise =
-          isQualificationLabel(rawCompany) ||
-          isQualificationLabel(rawText) ||
-          isQualificationLabel(detail) ||
-          company === "Customer" ||
-          /rvw[-_]|qualification of potential lead|no message content provided|^unknown$/i.test(item.summary || "");
-        return {
-          id: item.id,
-          company,
-          initials: initials(company),
-          text: displayLabel(rawText, item.kind.replaceAll("_", " ").replace(/^./, (letter) => letter.toUpperCase())),
-          detail,
-          time: relativeTime(item.created_at),
-          tone: tones[index % tones.length] ?? "blue",
-          qualificationNoise,
-        };
-      });
-      return mapped
-        .filter((item) => !item.qualificationNoise)
-        .slice(0, 8)
-        .map(({ qualificationNoise, ...item }) => {
-          void qualificationNoise;
-          return item;
-        });
-    })(),
+    pipeline: buildPipeline(opportunities),
+    attention: buildAttention({
+      pendingApprovals: analytics.approvals.pending,
+      overdueTasks: analytics.sales.tasks_overdue ?? 0,
+      unassignedActiveLeads: analytics.lead_metrics.unassigned_active ?? unassigned,
+      unassignedPartial: analytics.lead_metrics.unassigned_active === undefined && leads.total > leads.items.length,
+      // Every run source, as it stands now; the older counter covered agent runs only.
+      failedRuns: analytics.executions
+        ? (analytics.executions.current_by_state.failed ?? 0) + (analytics.executions.current_by_state.needs_attention ?? 0)
+        : analytics.failed_runs,
+      failedDeliveries,
+    }),
+    approvals: approvalItems.slice(0, APPROVAL_PREVIEW_LIMIT),
+    events: mergeActivity(events),
     companyNames: companies.items.map((company) => company.name).filter((name) => !isQualificationLabel(name)),
   };
 }
 
 export async function loadNavCounts(organizationId: string): Promise<NavCounts> {
   const [inbox, approvals, runs] = await Promise.allSettled([
-    apiFetch<Conversation[]>(org(organizationId, "/inbox")),
+    apiFetch<{ unread_messages: number }>(org(organizationId, "/inbox/unread-count")),
     apiFetch<Page<unknown>>(org(organizationId, "/approvals?page=1&status=pending")),
     apiFetch<Page<unknown>>(org(organizationId, "/agent-runs?page=1&scope=all&status=running")),
   ]);
   return {
-    inbox: inbox.status === "fulfilled" ? inbox.value.reduce((sum, item) => sum + item.unread_count, 0) : undefined,
+    inbox: inbox.status === "fulfilled" ? inbox.value.unread_messages : undefined,
     approvals: approvals.status === "fulfilled" ? approvals.value.total : undefined,
     runs: runs.status === "fulfilled" ? runs.value.total : undefined,
   };

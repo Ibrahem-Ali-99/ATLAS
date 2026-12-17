@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { ChevronRight, X, type LucideIcon } from "lucide-react";
 
 export type Tone = "neutral" | "blue" | "green" | "amber" | "red" | "purple";
@@ -80,13 +80,17 @@ export function Modal({
   const dialogRef = useRef<HTMLElement>(null);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
+  // Read while rendering: an autoFocus field inside the dialog takes focus before any effect runs.
+  const [opening, setOpening] = useState<{ open: boolean; from: HTMLElement | null }>({ open: false, from: null });
+  if (opening.open !== open) {
+    setOpening({ open, from: open && typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null });
+  }
   useEffect(() => {
     if (!open) return;
-    const previousFocus = document.activeElement as HTMLElement | null;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") onCloseRef.current();
       if (event.key !== "Tab" || !dialogRef.current) return;
-      const focusable = [...dialogRef.current.querySelectorAll<HTMLElement>("button:not(:disabled), input:not(:disabled), select:not(:disabled), [tabindex]:not([tabindex='-1'])")];
+      const focusable = [...dialogRef.current.querySelectorAll<HTMLElement>("button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex]:not([tabindex='-1'])")];
       if (!focusable.length) return;
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
@@ -102,9 +106,9 @@ export function Modal({
     window.setTimeout(() => dialogRef.current?.querySelector<HTMLElement>("[autofocus], input, select, button")?.focus(), 0);
     return () => {
       window.removeEventListener("keydown", handleKeyDown);
-      previousFocus?.focus();
+      opening.from?.focus();
     };
-  }, [open]);
+  }, [open, opening.from]);
   if (!open) return null;
   return (
     <div className="overlay" role="presentation" onMouseDown={onClose}>

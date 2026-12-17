@@ -214,8 +214,8 @@ export type StudioTemplate = {
   graph: StudioGraph;
 };
 export type StudioRegistry = { schema_version: 1; node_types: StudioRegistryNode[]; templates: StudioTemplate[] };
-export type StudioVersion = { id: string; workflow_id: string; version: number; state: string; graph_schema_version: number; graph: StudioGraph; validation: { errors: number; warnings: number; issues: StudioIssue[] }; created_at: string; published_at: string | null };
-export type StudioWorkflow = { id: string; name: string; slug: string; description: string | null; status: string; draft_version: number; published_version: number | null; optimistic_version: number; draft: StudioVersion; issues?: StudioIssue[] };
+export type StudioVersion = { id: string; workflow_id: string; version: number; state: string; graph_schema_version: number; graph: StudioGraph; validation: { errors: number; warnings: number; issues: StudioIssue[] }; created_at: string; published_at: string | null; activation_issues?: StudioIssue[] };
+export type StudioWorkflow = { id: string; name: string; slug: string; description: string | null; status: string; draft_version: number; published_version: number | null; optimistic_version: number; draft: StudioVersion; issues?: StudioIssue[]; updated_at?: string; last_run?: { id: string; state: string; created_at: string } | null };
 export type StudioStep = { id: string; run_id: string; node_id: string; node_type: string; ordinal: number; state: string; attempts: number; input: Record<string, unknown>; output: Record<string, unknown>; error_code: string | null; error_message: string | null; approval_id: string | null; started_at: string | null; finished_at: string | null };
 export type StudioRun = { id: string; workflow_id: string; version_id: string; version: number | null; graph?: StudioGraph | null; trigger_type: string; state: string; current_node_id: string | null; authorization_principal: string; idempotency_key: string; causal_chain_id: string; causal_depth: number; attempt_count: number; error_code: string | null; error_message: string | null; approval_id: string | null; cancellation_requested_at: string | null; created_at: string; started_at: string | null; finished_at: string | null; steps: StudioStep[] };
 
@@ -243,8 +243,8 @@ export function activateAutomationStudioWorkflow(workflowId: string): Promise<St
 export function deactivateAutomationStudioWorkflow(workflowId: string): Promise<StudioWorkflow> {
   return apiFetch<StudioWorkflow>(orgPath(`/automation-studio/workflows/${workflowId}/deactivate`), { method: "POST", body: "{}" });
 }
-export function runAutomationStudioWorkflow(workflowId: string, input: Record<string, unknown>): Promise<StudioRun> {
-  return apiFetch<StudioRun>(orgPath(`/automation-studio/workflows/${workflowId}/runs`), { method: "POST", body: JSON.stringify({ input }) });
+export function runAutomationStudioWorkflow(workflowId: string, input: Record<string, unknown>, idempotencyKey?: string): Promise<StudioRun> {
+  return apiFetch<StudioRun>(orgPath(`/automation-studio/workflows/${workflowId}/runs`), { method: "POST", body: JSON.stringify({ input, idempotency_key: idempotencyKey }) });
 }
 export function listAutomationStudioRuns(workflowId: string, filters: { state?: string; trigger_type?: string } = {}): Promise<{ items: StudioRun[]; total: number }> {
   const params = new URLSearchParams({ page: "1", page_size: "50" });
@@ -572,8 +572,10 @@ export function streamAssistantMessage(
   onToken: (text: string) => void,
   onPhase: (phase: string) => void,
   signal?: AbortSignal,
+  context: { type: string; id: string }[] = [],
 ) {
-  return apiStream<ReplyRow>(orgPath(`/conversations/${id}/messages/stream`), { content }, onToken, onPhase, signal).then((reply) => ({
+  const body = context.length ? { content, context } : { content };
+  return apiStream<ReplyRow>(orgPath(`/conversations/${id}/messages/stream`), body, onToken, onPhase, signal).then((reply) => ({
     conversation_id: reply.conversation_id,
     document_search: reply.document_search,
     message: mapMessage(reply.message),
@@ -591,7 +593,36 @@ export function dismissProposal(conversationId: string, proposalId: string) {
   return apiFetch<AssistantProposal>(orgPath(`/conversations/${conversationId}/proposals/${proposalId}/dismiss`), { method: "POST" });
 }
 
-export type KnowledgeDoc = { id: string; title: string; filename: string; status: string; byte_size: number; error_message: string | null; updated_at: string; media_type: string; archived_at?: string | null };
+export type KnowledgeDoc = {
+  id: string;
+  title: string;
+  filename: string;
+  status: string;
+  byte_size: number;
+  error_message: string | null;
+  created_at?: string;
+  updated_at: string;
+  media_type: string;
+  archived_at?: string | null;
+  document_type?: string;
+  version_number?: number;
+  version_label?: string | null;
+  source_metadata?: Record<string, unknown>;
+};
+
+export type KnowledgeJob = { status: string; attempts?: number; max_attempts?: number; error_message?: string | null; updated_at?: string };
+
+export function jobKnowledge(id: string) {
+  return apiFetch<KnowledgeJob>(orgPath(`/documents/${id}/job`));
+}
+
+export function uploadLimits() {
+  return apiFetch<{ max_bytes: number; extensions: string[] }>(orgPath("/documents/limits"));
+}
+
+export function getKnowledge(id: string) {
+  return apiFetch<KnowledgeDoc>(orgPath(`/documents/${id}`));
+}
 
 export function listKnowledge(includeArchived = false) {
   return page<KnowledgeDoc>(`/documents?page=1&page_size=100&include_archived=${includeArchived ? "true" : "false"}`);
@@ -630,30 +661,87 @@ export function previewKnowledge(id: string) {
   return apiFetch<{ excerpt: string; filename: string }>(orgPath(`/documents/${id}/preview`));
 }
 
+export type KnowledgePassage = { id: string; content: string; page_number: number | null; chunk_index: number; section_path?: string | null; source_locator?: string | null; embedding_model?: string | null };
+
 export function chunksKnowledge(id: string) {
-  return apiFetch<{ items: { content: string; page_number: number | null; chunk_index: number }[] }>(orgPath(`/documents/${id}/chunks`));
+  return apiFetch<{ items: KnowledgePassage[] }>(orgPath(`/documents/${id}/chunks`));
 }
 
 export function searchKnowledge(q: string) {
   return apiFetch<{ items: { document_id: string; document_title: string; page_number: number | null; content: string; score: number }[] }>(orgPath(`/documents/search?q=${encodeURIComponent(q)}`));
 }
 
-export type ApprovalRow = { id: string; status: string; action_type: string; payload: Record<string, unknown>; created_at: string; decision_note: string | null; execution_error: string | null; requested_by: string };
+export type ApprovalRecordState = "available" | "archived" | "unavailable";
+export type ApprovalRecord = { role: string; type: string; id: string; label: string; detail: string | null; state: ApprovalRecordState; status: string | null };
+export type ApprovalField = { key: string; label: string; value: string; kind: "text" | "longtext" | "datetime" | "status" };
+export type ApprovalChange = { field: string; label: string; proposed: string; current: string | null; changed: boolean | null };
+export type ApprovalContext = {
+  operation: string;
+  operation_key: string;
+  effective_status: string;
+  state_label: string;
+  expired: boolean;
+  consequence: { kind: "internal_write" | "external_message" | "external_booking"; irreversible: boolean; summary: string };
+  origin: { kind: "studio" | "assistant" | "inbox" | "calendar" | "agent"; label: string; detail: string | null };
+  requested_by_name: string | null;
+  decided_by_name: string | null;
+  records: ApprovalRecord[];
+  fields: ApprovalField[];
+  changes: ApprovalChange[];
+  drift: { field: string; label: string; at_proposal: string; current: string | null; changed: boolean }[];
+  blockers: { code: string; message: string }[];
+  execution: {
+    kind: "internal" | "external";
+    attempts: number | null;
+    intent_status: string | null;
+    error_code: string | null;
+    error_reason: string | null;
+    executed_at: string | null;
+    result_records: ApprovalRecord[];
+    recovery_available: boolean;
+    guidance: string | null;
+  };
+  can_decide: boolean;
+  can_execute: boolean;
+  justification: string | null;
+  snapshot_note: string;
+};
+export type ApprovalRow = {
+  id: string;
+  status: string;
+  action_type: string;
+  payload: Record<string, unknown>;
+  payload_hash?: string;
+  created_at: string;
+  expires_at?: string;
+  decided_at?: string | null;
+  executed_at?: string | null;
+  decision_note: string | null;
+  execution_error: string | null;
+  execution_result?: Record<string, unknown> | null;
+  requested_by: string;
+  /** Absent in the static demonstration, whose recordings predate server-side context. */
+  context?: ApprovalContext;
+};
+export type ApprovalFacets = { status: Record<string, number>; origin: Record<string, number>; operation: Record<string, number> };
+export type ApprovalPage = { page: number; page_size: number; total: number; items: ApprovalRow[]; facets?: ApprovalFacets };
+export type ApprovalQuery = { statuses: string[]; origins: string[]; operations: string[]; q: string; sort: "newest" | "oldest" | "expiring"; page: number; pageSize: number };
 
-export type ApprovalListSnapshot = { items: ApprovalRow[]; pendingTotal: number };
+export function approvalSearchParams(query: ApprovalQuery): URLSearchParams {
+  const params = new URLSearchParams({ page: String(query.page), page_size: String(query.pageSize), sort: query.sort });
+  for (const value of query.statuses) params.append("status", value);
+  for (const value of query.origins) params.append("origin", value);
+  for (const value of query.operations) params.append("operation", value);
+  if (query.q.trim()) params.set("q", query.q.trim());
+  return params;
+}
 
-export async function listApprovalRows(): Promise<ApprovalListSnapshot> {
-  const pending = await apiFetch<Page<ApprovalRow>>(orgPath("/approvals?page=1&status=pending&page_size=100"));
-  let recentItems: ApprovalRow[] = [];
-  try {
-    const recent = await apiFetch<Page<ApprovalRow>>(orgPath("/approvals?page=1&page_size=20"));
-    recentItems = recent.items || [];
-  } catch {
-    recentItems = [];
-  }
-  const byId = new Map<string, ApprovalRow>();
-  for (const row of [...(pending.items || []), ...recentItems]) byId.set(row.id, row);
-  return { items: [...byId.values()], pendingTotal: pending.total || 0 };
+export function loadApprovals(query: ApprovalQuery, signal?: AbortSignal) {
+  return apiFetch<ApprovalPage>(orgPath(`/approvals?${approvalSearchParams(query).toString()}`), { signal });
+}
+
+export function loadApproval(id: string, signal?: AbortSignal) {
+  return apiFetch<ApprovalRow>(orgPath(`/approvals/${id}`), { signal });
 }
 
 export async function getLeadRecord(id: string) {
@@ -682,11 +770,11 @@ export async function getLeadRecord(id: string) {
 }
 
 export function decideApprovalRow(id: string, decision: "approve" | "reject", note: string) {
-  return apiFetch(orgPath(`/approvals/${id}/${decision}`), { method: "POST", body: JSON.stringify({ note: note.trim() || null }) });
+  return apiFetch<ApprovalRow>(orgPath(`/approvals/${id}/${decision}`), { method: "POST", body: JSON.stringify({ note: note.trim() || null }) });
 }
 
 export function executeApprovalRow(id: string) {
-  return apiFetch(orgPath(`/approvals/${id}/execute`), { method: "POST" });
+  return apiFetch<ApprovalRow>(orgPath(`/approvals/${id}/execute`), { method: "POST" });
 }
 
 export type WorkflowAction = { type: string; title?: string; note?: string; status?: string; priority?: string };
@@ -818,28 +906,73 @@ export function getRun(id: string) {
   return apiFetch<{ run: RunRow; events: { step: string; status: string; error_message: string | null; created_at: string }[]; approvals: { id: string; status: string; action_type: string }[] }>(orgPath(`/agent-runs/${id}`));
 }
 
+export type LeadMetrics = {
+  total: number;
+  active: number;
+  won: number;
+  lost: number;
+  unqualified: number;
+  converted: number;
+  unassigned_active?: number;
+};
+
 export type AnalyticsSnapshot = {
   companies_total: number;
   leads_total: number;
+  lead_metrics: LeadMetrics;
   open_inquiries: number;
   inquiries_total: number;
   lead_status: { status: string; count: number }[];
   recent_interactions: { id: string; summary: string; created_at: string; kind: string }[];
   customer_activity?: { day: string; inquiries: number; interactions: number }[];
-  sales?: { opportunities_total: number; by_stage: { stage: string; count: number }[] };
+  lead_trend?: { day: string; count: number }[];
+  conversion?: { won: number; denominator: number; rate: number | null };
+  period?: { start: string; end: string };
+  sales?: { opportunities_total: number; open_opportunities: number; tasks_completed?: number; tasks_overdue?: number; by_stage: { stage: string; count: number }[] };
+  support?: { average_first_response_seconds: number | null; first_response_sample_size: number };
+  approvals?: { pending: number };
+  comparison?: Partial<Record<"leads_created" | "opportunities_created" | "conversations" | "opportunities_won", { current: number; previous: number; delta: number }>>;
+  pipeline?: PipelineSnapshot;
+  executions?: { period: ExecutionSummary; current_by_state: Record<string, number> };
 };
 
-export function loadAnalytics(period: string, channel: string, ownerId = "") {
+export type PipelineSnapshot = {
+  as_of: string;
+  open: { currency: string; count: number; valued_count: number; value: number | null; weighted_count: number; weighted_value: number | null }[];
+  by_stage: { stage: string; currency: string; count: number; value: number | null; terminal: boolean }[];
+};
+
+export type ExecutionSummary = {
+  studio_included: boolean;
+  total: number;
+  by_state: Record<string, number>;
+  by_source: { source: string; total: number; succeeded: number; failed: number; needs_attention: number; waiting: number }[];
+  success_rate: number | null;
+  completed_sample: number;
+  durations: { sample: number; median_seconds: number | null; average_seconds: number | null };
+  trend: { day: string; succeeded: number; failed: number; needs_attention: number; other: number }[];
+};
+
+export type AnalyticsRange = { start: string; end: string };
+
+export function analyticsQuery(period: string, channel: string, ownerId = "", range?: AnalyticsRange): URLSearchParams {
   const query = new URLSearchParams({ scope: "all", period });
+  if (period === "custom" && range) {
+    query.set("start_date", range.start);
+    query.set("end_date", range.end);
+  }
   if (channel && channel !== "all") query.set("channel", channel);
   if (ownerId) query.set("owner_user_id", ownerId);
-  return apiFetch<AnalyticsSnapshot>(orgPath(`/analytics?${query.toString()}`));
+  return query;
 }
 
-export async function exportAnalytics(period: string, channel: string, report: string, ownerId = ""): Promise<void> {
-  const query = new URLSearchParams({ scope: "all", period, report });
-  if (channel && channel !== "all") query.set("channel", channel);
-  if (ownerId) query.set("owner_user_id", ownerId);
+export function loadAnalytics(period: string, channel: string, ownerId = "", range?: AnalyticsRange) {
+  return apiFetch<AnalyticsSnapshot>(orgPath(`/analytics?${analyticsQuery(period, channel, ownerId, range).toString()}`));
+}
+
+export async function exportAnalytics(period: string, channel: string, report: string, ownerId = "", range?: AnalyticsRange): Promise<void> {
+  const query = analyticsQuery(period, channel, ownerId, range);
+  query.set("report", report);
   const response = await fetch(orgPath(`/analytics/export?${query.toString()}`), { credentials: "include", cache: "no-store" });
   if (!response.ok) {
     const payload = (await response.json().catch(() => null)) as { error?: { message?: string } } | null;
@@ -1060,13 +1193,27 @@ export function resumeBilling() {
   return apiFetch<{ mode: string; status: string; cancels_at_period_end: boolean; scheduled_change_at: string | null }>(orgPath("/billing/resume"), { method: "POST" });
 }
 
+export type Diagnostics = {
+  platform_visible?: boolean;
+  workers: { id: string; kind: string; status: string; generation?: string; heartbeat_at?: string; last_success_at?: string | null; last_error_code: string | null; processed_count: number }[];
+  executions?: {
+    studio_included: boolean;
+    by_state: Record<string, number>;
+    problems_total: number;
+    recent_problems: { id: string; source: string; title: string; state: string; started_at: string; failure_code: string | null; failure_message: string | null }[];
+  };
+  activity?: {
+    knowledge: { ready: number; indexing: number; failed: number };
+    approvals?: { pending: number; delayed: number; oldest_pending_hours: number | null };
+    delivery?: { sent: number; failed: number; needs_attention: number };
+    assistant: { status: string; recent_replies?: number; recent_errors: number; last_error_code: string | null };
+    integrations: { type: string; provider: string; status: string; health?: string; verified_at?: string | null }[];
+    connection_incidents?: { provider: string; operation: string; error_code: string | null; at: string }[];
+  };
+};
+
 export function loadDiagnostics() {
-  return apiFetch<{
-    failed_runs: { id: string; error_code: string | null; hint: string | null }[];
-    integration_failures: { id: string; status: string; error: string | null; hint: string | null }[];
-    workers: { id: string; kind: string; status: string; last_error_code: string | null; processed_count: number }[];
-    activity?: { knowledge: { ready: number; indexing: number; failed: number }; workflows: { running: number; failed: number; needs_attention: number }; assistant: { status: string; recent_errors: number; last_error_code: string | null }; integrations: { type: string; provider: string; status: string; health?: string }[] };
-  }>(orgPath("/diagnostics?scope=all"));
+  return apiFetch<Diagnostics>(orgPath("/diagnostics?scope=all"));
 }
 
 export function loadTeam() {
@@ -1361,22 +1508,27 @@ export function createOrganization(body: NewOrganizationRequest, idempotencyKey:
   });
 }
 
+export type InsightSeverity = "low" | "medium" | "high" | "critical";
+export type InsightState = "active" | "acknowledged" | "dismissed" | "resolved";
+export type InsightCategory = "sales" | "customer" | "operations";
+
 export type IntelligenceInsight = {
   id: string;
   organization_id: string;
   detector_id: string;
-  category: "sales" | "customer" | "operations";
-  severity: "low" | "medium" | "high" | "critical";
+  category: InsightCategory;
+  severity: InsightSeverity;
   title: string;
   description: string;
   evidence: { record_type: string; record_id: string; fields: Record<string, unknown> }[];
   affected_entities: { type: string; id: string | null; label: string }[];
+  affected_record_count: number;
   metrics: Record<string, unknown>;
   currency: string | null;
   detector_version: string;
   first_detected_at: string;
   last_observed_at: string;
-  lifecycle_state: "active" | "acknowledged" | "dismissed" | "resolved";
+  lifecycle_state: InsightState;
   deduplication_key: string;
   suggested_investigation: string;
   proposal_type: string | null;
@@ -1390,28 +1542,144 @@ export type IntelligenceInsight = {
   updated_at: string;
 };
 
-export type IntelligenceDetail = IntelligenceInsight & {
-  lifecycle_events: { id: string; event_type: string; actor_user_id: string | null; detail: Record<string, unknown>; created_at: string }[];
+export type InsightEntity = {
+  type: string;
+  id: string | null;
+  label: string;
+  /** Checked by the server inside the workspace. False when deleted, archived or unknown. */
+  available: boolean;
+  current_status: string | null;
 };
 
-export type IntelligencePage = { page: number; page_size: number; total: number; items: IntelligenceInsight[] };
+export type SeverityBasis = {
+  rule: string;
+  severity: InsightSeverity;
+  base_severity: InsightSeverity;
+  inputs: Record<string, unknown>;
+  adjustments: string[];
+  summary: string;
+  escalates_when: string;
+  deescalates_when: string;
+};
+
+export type InsightRule = {
+  label: string;
+  condition: string;
+  why_it_matters: string;
+  eligible: string;
+  excluded: string;
+  time_semantics: string;
+  evidence: string;
+  resolution: string;
+  identity: string;
+  limitation: string;
+  record_limit: number;
+  thresholds: { key: string; label: string; unit: string; value: number | string; default: number | string }[];
+};
+
+export type IntelligenceDetail = IntelligenceInsight & {
+  lifecycle_events: { id: string; event_type: string; actor_user_id: string | null; detail: Record<string, unknown>; created_at: string }[];
+  rule: InsightRule | null;
+  severity_basis: SeverityBasis | null;
+  entities: InsightEntity[];
+  recurrence_count: number;
+};
+
+export type InsightFacets = Record<"state" | "severity" | "category" | "detector", Record<string, number>>;
+export type IntelligencePage = {
+  page: number;
+  page_size: number;
+  total: number;
+  items: IntelligenceInsight[];
+  facets: InsightFacets;
+  last_run: { status: string; trigger: string; started_at: string; finished_at: string | null } | null;
+};
 export type Investigation = { insight_id: string; question: string; current_state: Record<string, unknown>; evidence: IntelligenceInsight["evidence"] };
 export type InsightProposal = { insight_id: string; supported: boolean; kind?: string; title?: string; summary: string; payload: Record<string, unknown> };
 
-export function loadInsights(filters: { state?: IntelligenceInsight["lifecycle_state"] | "all"; category?: string; severity?: string } = {}) {
-  const params = new URLSearchParams({ page: "1", page_size: "100", sort: "priority" });
-  if (filters.state && filters.state !== "all") params.set("state", filters.state);
-  if (filters.category && filters.category !== "all") params.set("category", filters.category);
-  if (filters.severity && filters.severity !== "all") params.set("severity", filters.severity);
-  return apiFetch<IntelligencePage>(orgPath(`/insights?${params.toString()}`));
+export type InsightQuery = {
+  states?: InsightState[];
+  categories?: InsightCategory[];
+  severities?: InsightSeverity[];
+  detectors?: string[];
+  q?: string;
+  sort?: "priority" | "recent" | "oldest";
+  page?: number;
+  pageSize?: number;
+};
+
+export function insightSearchParams(query: InsightQuery): URLSearchParams {
+  const params = new URLSearchParams({ page: String(query.page ?? 1), page_size: String(query.pageSize ?? 20), sort: query.sort ?? "priority" });
+  for (const value of query.states ?? ["active"]) params.append("state", value);
+  for (const value of query.categories ?? []) params.append("category", value);
+  for (const value of query.severities ?? []) params.append("severity", value);
+  for (const value of query.detectors ?? []) params.append("detector_id", value);
+  if (query.q?.trim()) params.set("q", query.q.trim());
+  return params;
 }
 
-export function loadInsight(id: string) {
-  return apiFetch<IntelligenceDetail>(orgPath(`/insights/${id}`));
+export function loadInsights(query: InsightQuery = {}, signal?: AbortSignal) {
+  return apiFetch<IntelligencePage>(orgPath(`/insights?${insightSearchParams(query).toString()}`), { signal });
 }
+
+export function loadInsight(id: string, signal?: AbortSignal) {
+  return apiFetch<IntelligenceDetail>(orgPath(`/insights/${id}`), { signal });
+}
+
+export type DetectionRunResult = {
+  id: string;
+  status: string;
+  created_insights: number;
+  updated_insights: number;
+  resolved_insights: number;
+  evaluated_records: number;
+  coverage: { detector_id: string; qualifying: number; evaluated: number; truncated: boolean; enabled: boolean }[];
+};
 
 export function refreshInsights() {
-  return apiFetch<{ id: string; status: string; created_insights: number; updated_insights: number; resolved_insights: number }>(orgPath("/insights/refresh"), { method: "POST" });
+  return apiFetch<DetectionRunResult>(orgPath("/insights/refresh"), { method: "POST" });
+}
+
+export type DetectorCoverage = {
+  record_limit: number;
+  partial: boolean;
+  last_run_at: string | null;
+  last_run_trigger: string | null;
+  detectors: { detector_id: string; label: string; category: InsightCategory; enabled: boolean; qualifying: number; limit: number; truncated: boolean; recorded: number; limitation: string | null }[];
+};
+
+export function loadInsightCoverage(signal?: AbortSignal) {
+  return apiFetch<DetectorCoverage>(orgPath("/insights/coverage"), { signal });
+}
+
+export type InsightConfigField = {
+  key: string;
+  label: string;
+  description: string;
+  unit: string;
+  default: number | string;
+  value: number | string;
+  minimum: number | null;
+  maximum: number | null;
+  choices: string[];
+  detectors: string[];
+};
+
+export type InsightConfig = {
+  settings: Record<string, number | string>;
+  fields: InsightConfigField[];
+  detectors: { id: string; label: string; category: InsightCategory; enabled: boolean }[];
+  editable: boolean;
+  required_role: string;
+  effect: string;
+};
+
+export function loadInsightConfig(signal?: AbortSignal) {
+  return apiFetch<InsightConfig>(orgPath("/insight-config"), { signal });
+}
+
+export function saveInsightConfig(values: Record<string, number | string>) {
+  return apiFetch<InsightConfig>(orgPath("/insight-config"), { method: "PATCH", body: JSON.stringify(values) });
 }
 
 export function transitionInsight(id: string, action: "acknowledge" | "dismiss") {
@@ -1424,4 +1692,18 @@ export function investigateInsight(id: string) {
 
 export function prepareInsightProposal(id: string) {
   return apiFetch<InsightProposal>(orgPath(`/insights/${id}/proposal`), { method: "POST" });
+}
+
+export type InsightDetectorInfo = {
+  id: string;
+  purpose: string;
+  category: InsightCategory;
+  label: string;
+  version: string;
+  required_permission: string;
+  rule: InsightRule;
+};
+
+export function loadInsightDetectors(signal?: AbortSignal) {
+  return apiFetch<InsightDetectorInfo[]>(orgPath("/insight-detectors"), { signal });
 }

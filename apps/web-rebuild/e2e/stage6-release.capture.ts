@@ -72,7 +72,7 @@ test("capture the Stage 6 portfolio package from a populated fictional workspace
   await page.getByLabel("Email address").fill("admin@example.com");
   await page.getByLabel("Password").fill("change-me-admin");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page.getByRole("heading", { level: 1, name: /Good morning/ })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: /^Overview$/ })).toBeVisible();
   await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("button", { name: "Billing" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Billing" })).toBeVisible();
   await expect(page.getByText("Loading billing status.")).toHaveCount(0);
@@ -116,7 +116,7 @@ test("capture the Stage 6 portfolio package from a populated fictional workspace
 
   await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("button", { name: "CRM" }).click();
   await page.getByRole("navigation", { name: "CRM sections" }).getByRole("button", { name: "Opportunities" }).click();
-  await page.getByRole("button", { name: "Kanban view" }).click();
+  await page.getByRole("button", { name: "Board", exact: true }).click();
   await expect(page.getByText("Fictional north pier expansion")).toBeVisible();
   await shot(page, "03-crm-pipeline.png");
 
@@ -134,7 +134,7 @@ test("capture the Stage 6 portfolio package from a populated fictional workspace
   const refresh = page.waitForResponse((response) => response.url().includes("/insights/refresh") && response.request().method() === "POST");
   await page.getByRole("button", { name: "Refresh detection" }).click();
   expect((await refresh).ok()).toBeTruthy();
-  await expect(page.locator(".intelligence-card-button").first()).toBeVisible();
+  await expect(page.locator(".ic-row").first()).toBeVisible();
   await shot(page, "05-intelligence-center.png");
   await page.getByText(/Detection completed/).waitFor({ state: "hidden", timeout: 8_000 }).catch(() => undefined);
   await page.getByRole("button", { name: "Open profile menu" }).click();

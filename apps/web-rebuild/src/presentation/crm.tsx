@@ -1,721 +1,480 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  AlertCircle,
   Archive,
-  ArrowDown,
-  ArrowUp,
   Building2,
   CalendarCheck,
   ChevronLeft,
   ChevronRight,
   Columns3,
   Contact,
-  Edit3,
-  Filter,
   Inbox,
   LayoutList,
-  LockKeyhole,
-  Mail,
   MessageSquareText,
-  MoreHorizontal,
   Plus,
-  RotateCcw,
-  Search,
-  Sparkles,
+  RefreshCw,
   Target,
-  Trash2,
-  UserRound,
-  X,
-  Zap,
   type LucideIcon,
 } from "lucide-react";
-import { ApiError } from "@/data/client";
-import { archiveCrm, convertLead, createFollowUp, createLeadPrediction, failureMessage, getLeadPrediction, listCrmFieldDefinitions, listPipelineStages, loadCrm, loadCrmFieldValues, loadTeam, restoreCrm, saveCrm, saveCrmFieldValues, type CrmFieldDefinition, type LeadPredictionResult, type PipelineStage } from "@/data/resources";
-import { Avatar, Badge, Button, Modal, type Tone } from "./components";
+import { archiveCrm, restoreCrm, convertLead, failureMessage, loadTeam, listPipelineStages, createFollowUp, type PipelineStage } from "@/data/resources";
+import {
+  fetchCrmPage,
+  fetchRecord,
+  moveOpportunity,
+  setTaskState,
+  type CrmPage,
+  type CrmRow,
+  type InquiryRow,
+  type LeadRow,
+  type OpportunityRow,
+  type StageTotal,
+  type TaskRow,
+} from "@/data/crmData";
+import {
+  createRequestGate,
+  crmTargets,
+  defaultQuery,
+  filterChips,
+  hasActiveFilters,
+  PAGE_SIZES,
+  PRESETS,
+  queryFromTarget,
+  SORTS,
+  toSearchParams,
+  type CrmFilters,
+  type CrmQuery,
+  type CrmSection,
+  type CrmTarget,
+} from "@/data/crmQuery";
+import { Button, Modal } from "./components";
 import { appConfig } from "./appConfig";
+import type { ContextKind } from "@/data/assistantContext";
+import { RecordDrawer, recordName } from "./crmDetail";
+import { ActiveFilters, FilterPanel, FilterToggle, PresetTabs, SearchBox } from "./crmFilters";
+import { RecordForm, type MemberOption } from "./crmForms";
+import { OpportunityBoard, useStageMover } from "./crmPipeline";
+import { DataTable, type RowAction } from "./crmTable";
 
-export type CRMSection =
-  | "Companies"
-  | "Contacts"
-  | "Leads"
-  | "Customer inquiries"
-  | "Opportunities"
-  | "Tasks"
-  | "Customer interactions";
+export type { CrmSection as CRMSection, CrmTarget };
 
-type CRMRecord = {
-  id: string;
-  name: string;
-  detail: string;
-  status: string;
-  owner: string;
-  ownerId?: string;
-  updated: string;
-  company?: string;
-  contact?: string;
-  stage?: string;
-  stageKey?: string;
-  value?: number | null;
-  currency?: string;
-  expectedCloseDate?: string | null;
-  lossReason?: string | null;
-  score?: number;
-  archived?: boolean;
-  restricted?: boolean;
-};
+/** What the workspace remembers per section so returning to the CRM restores the same view. */
+export type CrmViewState = { query: CrmQuery; view: "table" | "board" };
+export type CrmEntry = { section: CrmSection; target: CrmTarget | null; nonce: number };
 
-const sections: { label: CRMSection; short: string; icon: LucideIcon }[] = [
-  { label: "Companies", short: "Companies", icon: Building2 },
-  { label: "Contacts", short: "Contacts", icon: Contact },
-  { label: "Leads", short: "Leads", icon: Target },
-  { label: "Customer inquiries", short: "Inquiries", icon: Inbox },
-  { label: "Opportunities", short: "Opportunities", icon: Columns3 },
-  { label: "Tasks", short: "Tasks", icon: CalendarCheck },
-  { label: "Customer interactions", short: "Interactions", icon: MessageSquareText },
+const SECTIONS: { label: CrmSection; short: string; icon: LucideIcon; singular: string; blurb: string }[] = [
+  { label: "Companies", short: "Companies", icon: Building2, singular: "company", blurb: "Organizations, their people and the work connected to them." },
+  { label: "Contacts", short: "Contacts", icon: Contact, singular: "contact", blurb: "People, roles and how to reach them." },
+  { label: "Leads", short: "Leads", icon: Target, singular: "lead", blurb: "Qualify prospects and keep every lead owned and moving." },
+  { label: "Opportunities", short: "Opportunities", icon: Columns3, singular: "opportunity", blurb: "Deals in flight, by stage, value and expected close." },
+  { label: "Tasks", short: "Tasks", icon: CalendarCheck, singular: "task", blurb: "Customer-related work with owners and deadlines." },
+  { label: "Customer inquiries", short: "Inquiries", icon: Inbox, singular: "inquiry", blurb: "Questions received from customers." },
+  { label: "Customer interactions", short: "Interactions", icon: MessageSquareText, singular: "interaction", blurb: "Calls, emails and notes recorded against leads." },
 ];
 
-const sectionContent: Record<CRMSection, { singular: string; description: string }> = {
-  Companies: { singular: "company", description: "Manage organizations, account ownership, and connected customer records." },
-  Contacts: { singular: "contact", description: "Manage people, roles, communication details, and account relationships." },
-  Leads: { singular: "lead", description: "Qualify prospective customers with engagement context and predictive scoring." },
-  "Customer inquiries": { singular: "inquiry", description: "Review incoming questions, coordinate responses, and schedule follow-up." },
-  Opportunities: { singular: "opportunity", description: "Track qualified customer work through each stage of the opportunity pipeline." },
-  Tasks: { singular: "task", description: "Coordinate customer-related work, due dates, ownership, and completion." },
-  "Customer interactions": { singular: "interaction", description: "Review calls, messages, meetings, and system-recorded customer activity." },
-};
+const ARCHIVABLE: CrmSection[] = ["Companies", "Contacts", "Leads", "Opportunities", "Customer inquiries"];
 
-const emptyCrm = (): Record<CRMSection, CRMRecord[]> => ({
-  Companies: [],
-  Contacts: [],
-  Leads: [],
-  "Customer inquiries": [],
-  Opportunities: [],
-  Tasks: [],
-  "Customer interactions": [],
-});
-
-const toneFor = (status: string): Tone => {
-  if (["Customer", "Qualified", "Won", "Resolved", "Complete", "Champion"].includes(status)) return "green";
-  if (["Open", "New", "Email", "Decision maker"].includes(status)) return "blue";
-  if (["Waiting", "Contacted", "In progress", "Evaluator"].includes(status)) return "amber";
-  if (["Archived", "Lost"].includes(status)) return "red";
-  if (["Call", "Stakeholder"].includes(status)) return "purple";
-  return "neutral";
-};
-
-const initials = (name: string) =>
-  name
-    .split(" ")
-    .map((part) => part[0])
-    .join("")
-    .slice(0, 2)
-    .toUpperCase();
+type Opened = { section: CrmSection; row: CrmRow };
+type FormState = { section: CrmSection; record: CrmRow | null; defaults: Record<string, unknown> };
 
 export function CRMWorkspace({
-  section,
+  organizationId,
+  entry,
+  views,
+  onViewChange,
   onSectionChange,
   onToast,
-  focusQuery = "",
-  onOpenInbox,
+  onAskAssistant,
 }: {
-  section: CRMSection;
-  onSectionChange: (section: CRMSection) => void;
+  onAskAssistant?: (kind: ContextKind, id: string, label: string, section: CrmSection) => void;
+  organizationId: string;
+  entry: CrmEntry;
+  views: Partial<Record<CrmSection, CrmViewState>>;
+  onViewChange: (section: CrmSection, state: CrmViewState) => void;
+  onSectionChange: (section: CrmSection) => void;
   onToast: (message: string) => void;
-  focusQuery?: string;
-  onOpenInbox?: () => void;
+  onOpenInbox?: () => void; // kept for the workspace contract; inquiries open in the CRM drawer
 }) {
-  const [data, setData] = useState(emptyCrm);
+  const initial = (): CrmViewState => {
+    if (entry.target && entry.target.section === entry.section) return { query: queryFromTarget(entry.target), view: "table" };
+    return views[entry.section] ?? { query: defaultQuery(entry.section), view: "table" };
+  };
+  const [state, setState] = useState<CrmViewState>(initial);
+  const { query, view } = state;
+  const section = query.section;
+  const meta = SECTIONS.find((item) => item.label === section) ?? SECTIONS[0];
+  const [result, setResult] = useState<{ key: string; section: CrmSection; page: CrmPage } | null>(null);
+  const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState("All statuses");
-  const [ownerFilter, setOwnerFilter] = useState("All owners");
-  const pendingQuery = useRef("");
-  const appliedFocus = useRef("");
-  const [showArchived, setShowArchived] = useState(false);
-  const [sort, setSort] = useState<"name" | "updated" | "status">("updated");
-  const [sortAsc, setSortAsc] = useState(false);
-  const [page, setPage] = useState(1);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
-  const [detail, setDetail] = useState<CRMRecord | null>(null);
-  const [editing, setEditing] = useState<CRMRecord | null>(null);
-  const [creating, setCreating] = useState(false);
-  const [formName, setFormName] = useState("");
-  const [formCompany, setFormCompany] = useState("");
-  const [formStatus, setFormStatus] = useState("New");
-  const [formOwner, setFormOwner] = useState("");
-  const [formValue, setFormValue] = useState("");
-  const [formCurrency, setFormCurrency] = useState("USD");
-  const [formCloseDate, setFormCloseDate] = useState("");
-  const [formLossReason, setFormLossReason] = useState("");
-  const [pipelineStages, setPipelineStages] = useState<PipelineStage[]>([]);
-  const [members, setMembers] = useState<{ user_id: string; full_name: string }[]>([]);
-  const [view, setView] = useState<"table" | "kanban">("table");
-  const [loading, setLoading] = useState(false);
-  const [filterOpen, setFilterOpen] = useState(false);
-  const [confirmArchive, setConfirmArchive] = useState<CRMRecord | null>(null);
-  const [confirmConvert, setConfirmConvert] = useState<CRMRecord | null>(null);
-  const [rowMenuId, setRowMenuId] = useState<string | null>(null);
-  const pageSize = 10;
-  useEffect(() => {
-    loadTeam().then((rows) => setMembers(rows.map((member) => ({ user_id: member.user_id, full_name: member.full_name })))).catch(() => undefined);
-    listPipelineStages().then(setPipelineStages).catch(() => undefined);
-  }, []);
-  useEffect(() => {
-    if (creating && !editing && section === "Opportunities" && pipelineStages.length && formStatus === "new") {
-      setFormStatus(pipelineStages[0].key);
-    }
-  }, [creating, editing, formStatus, pipelineStages, section]);
-  useEffect(() => {
-    if (!filterOpen) return;
-    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") setFilterOpen(false); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [filterOpen]);
-  useEffect(() => {
-    if (!rowMenuId) return;
-    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") setRowMenuId(null); };
-    const onPointer = () => setRowMenuId(null);
-    window.addEventListener("keydown", onKey);
-    window.addEventListener("pointerdown", onPointer);
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      window.removeEventListener("pointerdown", onPointer);
-    };
-  }, [rowMenuId]);
+  const [stack, setStack] = useState<Opened[]>([]);
+  const [form, setForm] = useState<FormState | null>(null);
+  const [confirmArchive, setConfirmArchive] = useState<{ section: CrmSection; row: CrmRow } | null>(null);
+  const [confirmConvert, setConfirmConvert] = useState<LeadRow | null>(null);
+  const [members, setMembers] = useState<MemberOption[]>([]);
+  const [stages, setStages] = useState<PipelineStage[]>([]);
+  const [refresh, setRefresh] = useState(0);
+  const [busyTask, setBusyTask] = useState<string | null>(null);
+  const gate = useRef(createRequestGate());
+  const appliedEntry = useRef("");
 
+  const effectiveQuery = useMemo<CrmQuery>(() => (view === "board" && section === "Opportunities" ? { ...query, page: 1, pageSize: 100 } : query), [query, view, section]);
+
+  // Reference data for owners and stages. Scoped to this mount, which is scoped to one workspace.
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
-    const queued = pendingQuery.current;
-    pendingQuery.current = "";
-    if (queued) setSearch(queued);
-    else if (focusQuery && focusQuery !== appliedFocus.current) {
-      appliedFocus.current = focusQuery;
-      setSearch(focusQuery);
-    } else setSearch("");
-    setStatusFilter("All statuses");
+    loadTeam().then((rows) => { if (!cancelled) setMembers(rows.map((row) => ({ user_id: row.user_id, full_name: row.full_name, email: row.email }))); }).catch(() => undefined);
+    listPipelineStages().then((rows) => { if (!cancelled) setStages(rows); }).catch(() => undefined);
+    return () => { cancelled = true; };
+  }, [organizationId]);
+  const currentUserId = members.find((member) => member.email?.toLowerCase() === appConfig.user.email.toLowerCase())?.user_id ?? null;
+
+  // Apply a new deep link or a section change coming from the workspace.
+  useEffect(() => {
+    const key = `${entry.section}:${entry.nonce}`;
+    if (appliedEntry.current === key) return;
+    appliedEntry.current = key;
+    const next = entry.target && entry.target.section === entry.section ? { query: queryFromTarget(entry.target), view: "table" as const } : (views[entry.section] ?? { query: defaultQuery(entry.section), view: "table" as const });
+    setState(next);
     setSelected([]);
-    setPage(1);
-    setDetail(null);
-    loadCrm()
-      .then((next) => {
-        if (!cancelled) {
-          setData(next);
-          setLoadError(null);
-        }
-      })
-      .catch((error: unknown) => {
-        if (!cancelled) setLoadError(failureMessage(error));
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [section, focusQuery]);
+    setStack([]);
+    setFiltersOpen(false);
+    if (entry.target?.recordId) void openRecord(entry.target.section, entry.target.recordId, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [entry]);
+  useEffect(() => {
+    if (entry.target?.recordId && stack.length === 0 && appliedEntry.current === `${entry.section}:${entry.nonce}`) return;
+  }, [entry, stack.length]);
 
-  const records = data[section];
-  const statuses = [...new Set(records.map((record) => record.status))];
-  const visible = useMemo(() => {
-    const filtered = records
-      .filter((record) => (showArchived ? record.archived : !record.archived))
-      .filter((record) => statusFilter === "All statuses" || record.status === statusFilter)
-      .filter((record) => ownerFilter === "All owners" || record.owner === ownerFilter)
-      .filter((record) => `${record.name} ${record.detail} ${record.company || ""} ${record.owner}`.toLowerCase().includes(search.toLowerCase()));
-    return [...filtered].sort((a, b) => {
-      const comparison = String(a[sort]).localeCompare(String(b[sort]));
-      return sortAsc ? comparison : -comparison;
-    });
-  }, [records, showArchived, statusFilter, ownerFilter, search, sort, sortAsc]);
-  const pageCount = Math.max(1, Math.ceil(visible.length / pageSize));
-  const pageRows = visible.slice((page - 1) * pageSize, page * pageSize);
+  // Remember the view so the CRM reopens as the user left it.
+  useEffect(() => { onViewChange(section, state); }, [state, section, onViewChange]);
 
-  const changeSort = (next: typeof sort) => {
-    if (sort === next) setSortAsc(!sortAsc);
-    else {
-      setSort(next);
-      setSortAsc(true);
+  // Fetch. Only the newest request for this workspace and query may update the screen.
+  useEffect(() => {
+    const scope = `${organizationId}|${effectiveQuery.section}|${toSearchParams(effectiveQuery).toString()}|${refresh}`;
+    const ticket = gate.current.begin(scope);
+    setLoading(true);
+    setLoadError(null);
+    fetchCrmPage(effectiveQuery)
+      .then((page) => {
+        if (!gate.current.accepts(ticket, scope)) return;
+        setResult({ key: scope, section: effectiveQuery.section, page });
+        // A page past the end (rows were archived or filters changed elsewhere) falls back to the last page.
+        const lastPage = Math.max(1, Math.ceil(page.total / effectiveQuery.pageSize));
+        if (effectiveQuery.page > lastPage) setState((current) => ({ ...current, query: { ...current.query, page: lastPage } }));
+      })
+      .catch((caught: unknown) => { if (gate.current.accepts(ticket, scope)) setLoadError(failureMessage(caught)); })
+      .finally(() => { if (gate.current.accepts(ticket, scope)) setLoading(false); });
+  }, [organizationId, effectiveQuery, refresh]);
+  useEffect(() => () => gate.current.invalidate(), []);
+
+  const page = result && result.section === section ? result.page : null;
+  const rows = page?.items ?? [];
+  const total = page?.total ?? 0;
+  const pageCount = Math.max(1, Math.ceil(total / query.pageSize));
+
+  const update = useCallback((patch: Partial<CrmQuery>, resetPage = true) => {
+    setSelected([]);
+    setState((current) => ({ ...current, query: { ...current.query, ...patch, page: resetPage ? 1 : (patch.page ?? current.query.page) } }));
+  }, []);
+  const setFilters = (filters: CrmFilters) => update({ filters });
+  const reset = () => update({ search: "", filters: defaultQuery(section).filters });
+  const onSort = (key: string) => {
+    const base = SORTS[section].find((item) => item.key === key);
+    if (query.sort === key) update({ direction: query.direction === "asc" ? "desc" : "asc" });
+    else update({ sort: key, direction: base?.defaultDirection ?? "asc" });
+  };
+  const pickPreset = (id: string) => {
+    const preset = PRESETS[section].find((item) => item.id === id);
+    if (preset) update({ filters: { ...defaultQuery(section).filters, ...preset.filters } });
+  };
+  const memberName = (id: string) => members.find((member) => member.user_id === id)?.full_name;
+  const stageLabel = (key: string) => stages.find((stage) => stage.key === key)?.label;
+  const chipCount = filterChips(section, query.filters).length;
+  const filtered = hasActiveFilters(query);
+
+  // --- Records and the detail drawer ------------------------------------------------------
+
+  const current = stack[stack.length - 1] ?? null;
+  async function openRecord(target: CrmSection, id: string, replace = false) {
+    try {
+      const row = await fetchRecord(target, id);
+      if (!row) { onToast("That record no longer exists."); return; }
+      setStack((existing) => (replace ? [{ section: target, row }] : [...existing, { section: target, row }]));
+    } catch (caught) {
+      onToast(failureMessage(caught));
     }
+  }
+  const refreshAll = useCallback(async () => {
+    setRefresh((value) => value + 1);
+    setStack((existing) => existing);
+    const top = stack[stack.length - 1];
+    if (top) {
+      try {
+        const fresh = await fetchRecord(top.section, top.row.id);
+        setStack((existing) => existing.map((item, index) => (index === existing.length - 1 ? (fresh ? { ...item, row: fresh } : item) : item)));
+      } catch {
+        /* the list refresh already reports failures */
+      }
+    }
+  }, [stack]);
+
+  const openFromList = (row: CrmRow) => setStack([{ section, row }]);
+  const viewAll = (target: CrmTarget) => {
+    setStack([]);
+    setState({ query: queryFromTarget(target), view: "table" });
+    setSelected([]);
+    onSectionChange(target.section);
   };
 
-  const openCreate = () => {
-    setEditing(null);
-    setFormName("");
-    setFormCompany("");
-    setFormStatus(section === "Opportunities" ? pipelineStages[0]?.key || "new" : section === "Leads" ? "New" : section === "Tasks" ? "Open" : "");
-    setFormOwner("");
-    setFormValue("");
-    setFormCurrency("USD");
-    setFormCloseDate("");
-    setFormLossReason("");
-    setCreating(true);
+  const mover = useStageMover(stages, async (row, stageKey, lossReason) => {
+    try {
+      await moveOpportunity(row.id, stageKey, lossReason);
+    } catch (caught) {
+      throw new Error(failureMessage(caught));
+    }
+    onToast(`${row.title} moved to ${stages.find((stage) => stage.key === stageKey)?.label ?? stageKey}`);
+    await refreshAll();
+  });
+
+  const openForm = (target: CrmSection, record: CrmRow | null) => {
+    const defaults: Record<string, unknown> = {};
+    if (!record) {
+      if (query.filters.company) defaults.company = query.filters.company;
+      if (query.filters.contact) defaults.contact = query.filters.contact;
+      if (query.filters.lead) defaults.lead = query.filters.lead;
+    }
+    setForm({ section: target, record, defaults });
   };
 
-  const openEdit = (record: CRMRecord) => {
-    setEditing(record);
-    setFormName(record.name);
-    setFormCompany(record.company || "");
-    setFormStatus(section === "Opportunities" ? record.stageKey || record.status.toLowerCase().replaceAll(" ", "-") : record.status);
-    setFormOwner(record.ownerId || "");
-    setFormValue(record.value == null ? "" : String(record.value));
-    setFormCurrency(record.currency || "USD");
-    setFormCloseDate(record.expectedCloseDate ? record.expectedCloseDate.slice(0, 10) : "");
-    setFormLossReason(record.lossReason || "");
-    setCreating(true);
+  async function archive(target: CrmSection, row: CrmRow) {
+    try {
+      await archiveCrm(target, row.id);
+      setConfirmArchive(null);
+      setStack([]);
+      onToast(`${recordName(target, row)} was archived`);
+      setRefresh((value) => value + 1);
+    } catch (caught) {
+      setConfirmArchive(null);
+      onToast(failureMessage(caught));
+    }
+  }
+  async function restore(target: CrmSection, row: CrmRow) {
+    try {
+      await restoreCrm(target, row.id);
+      onToast(`${recordName(target, row)} was restored`);
+      setStack([]);
+      setRefresh((value) => value + 1);
+    } catch (caught) {
+      onToast(failureMessage(caught));
+    }
+  }
+  async function convert(lead: LeadRow) {
+    try {
+      const outcome = await convertLead(lead.id);
+      setConfirmConvert(null);
+      onToast(outcome.created ? `${lead.title} was converted to an opportunity` : `${lead.title} already has an opportunity`);
+      await refreshAll();
+    } catch (caught) {
+      setConfirmConvert(null);
+      onToast(failureMessage(caught));
+    }
+  }
+  async function archiveSelected() {
+    const ids = [...selected];
+    const outcomes = await Promise.allSettled(ids.map((id) => archiveCrm(section, id)));
+    const failed = outcomes.filter((outcome) => outcome.status === "rejected").length;
+    setSelected([]);
+    onToast(failed ? `${ids.length - failed} archived, ${failed} could not be archived` : `${ids.length} ${ids.length === 1 ? "record" : "records"} archived`);
+    setRefresh((value) => value + 1);
+  }
+  async function toggleTask(task: TaskRow) {
+    if (busyTask) return;
+    setBusyTask(task.id);
+    try {
+      await setTaskState(task.id, { status: task.status === "completed" ? "open" : "completed" });
+      setRefresh((value) => value + 1);
+    } catch (caught) {
+      onToast(failureMessage(caught));
+    } finally {
+      setBusyTask(null);
+    }
+  }
+
+  const convertBlocked = (lead: LeadRow): string | null =>
+    lead.archived_at ? "Restore this lead before converting it"
+      : ["lost", "unqualified"].includes(lead.status) ? "Qualify this lead before converting it"
+      : !lead.owner_user_id ? "Assign the lead before converting it" : null;
+
+  const actionsFor = (row: CrmRow): RowAction[] => {
+    const archived = Boolean((row as { archived_at?: string | null }).archived_at);
+    const items: RowAction[] = [{ label: "Open details", onSelect: () => openFromList(row) }];
+    if (section !== "Customer interactions" && !archived) items.push({ label: "Edit", onSelect: () => openForm(section, row) });
+    if (section === "Leads") {
+      const blocked = convertBlocked(row as LeadRow);
+      items.push({ label: "Convert to opportunity", disabled: Boolean(blocked), title: blocked ?? undefined, onSelect: () => setConfirmConvert(row as LeadRow) });
+    }
+    if (section === "Tasks") items.push({ label: (row as TaskRow).status === "completed" ? "Reopen" : "Mark complete", onSelect: () => void toggleTask(row as TaskRow) });
+    if (section === "Customer inquiries" && !archived) {
+      items.push({ label: "Create follow-up task", onSelect: () => { void createFollowUp(`Follow up: ${(row as InquiryRow).subject}`, (row as InquiryRow).body).then(() => { onToast("Follow-up task created"); setRefresh((value) => value + 1); }).catch((error: unknown) => onToast(failureMessage(error))); } });
+    }
+    if (ARCHIVABLE.includes(section)) items.push(archived ? { label: "Restore", onSelect: () => void restore(section, row) } : { label: "Archive", danger: true, onSelect: () => setConfirmArchive({ section, row }) });
+    return items;
   };
 
-  const refresh = () => loadCrm().then(setData).catch((error: unknown) => onToast(failureMessage(error)));
-
-  const saveRecord = () => {
-    const selectedStage = pipelineStages.find((stage) => stage.key === formStatus);
-    void saveCrm(section, { id: editing?.id, name: formName, company: formCompany, status: selectedStage?.label || formStatus, stageKey: section === "Opportunities" ? formStatus : undefined, ownerId: formOwner, value: formValue.trim() ? Number(formValue) : null, currency: formCurrency, expectedCloseDate: formCloseDate ? `${formCloseDate}T00:00:00Z` : null, lossReason: formLossReason.trim() || null }, data.Companies, data.Leads)
-      .then(() => {
-        setCreating(false);
-        onToast(editing ? `${formName} was updated` : `${formName} was created`);
-        return refresh();
-      })
-      .catch((error: unknown) => onToast(failureMessage(error)));
-  };
-
-  const archiveRecord = (record: CRMRecord) => {
-    void archiveCrm(section, record.id)
-      .then(() => {
-        setDetail(null);
-        setConfirmArchive(null);
-        onToast(`${record.name} was archived`);
-        return refresh();
-      })
-      .catch((error: unknown) => onToast(failureMessage(error)));
-  };
-
-  const restoreRecord = (record: CRMRecord) => {
-    void restoreCrm(section, record.id)
-      .then(() => {
-        setDetail(null);
-        onToast(`${record.name} was restored`);
-        return refresh();
-      })
-      .catch((error: unknown) => onToast(failureMessage(error)));
-  };
-
-  const convertBlockedReason = (record: CRMRecord) => {
-    if (record.restricted) return "Administrator permission required";
-    if (record.archived) return "Restore this lead before converting it";
-    if (["Lost", "Unqualified"].includes(record.status)) return "Qualify this lead before converting it";
-    if (!record.ownerId) return "Assign the lead before converting it";
-    return null;
-  };
-
-  const convertRecord = (record: CRMRecord) => {
-    void convertLead(record.id)
-      .then((result) => {
-        setConfirmConvert(null);
-        setRowMenuId(null);
-        onToast(result.created ? `${record.name} was converted to an opportunity` : `${record.name} already has an opportunity`);
-        return loadCrm().then((next) => {
-          setData(next);
-          const updated = next.Leads.find((item) => item.id === record.id) || null;
-          if (detail?.id === record.id) setDetail(updated);
-        });
-      })
-      .catch((error: unknown) => onToast(failureMessage(error)));
-  };
-
-  const updateStage = (record: CRMRecord, stage: string) => {
-    const selectedStage = pipelineStages.find((item) => item.key === stage);
-    void saveCrm("Opportunities", { id: record.id, name: record.name, company: record.company, status: selectedStage?.label || stage, stageKey: stage, value: record.value, currency: record.currency, expectedCloseDate: record.expectedCloseDate, lossReason: record.lossReason }, data.Companies, data.Leads)
-      .then(() => {
-        onToast(`${record.name} moved to ${stage}`);
-        return refresh();
-      })
-      .catch((error: unknown) => onToast(failureMessage(error)));
-  };
-
-  const currentMeta = sections.find((item) => item.label === section)!;
-  const currentContent = sectionContent[section];
-  const CurrentIcon = currentMeta.icon;
+  const overdue = page?.summary?.overdue ?? 0;
+  const boardTotals: StageTotal[] = page?.summary?.by_stage ?? [];
+  const showBoard = section === "Opportunities" && view === "board";
+  const from = total === 0 ? 0 : (query.page - 1) * query.pageSize + 1;
+  const to = Math.min(query.page * query.pageSize, total);
+  const noRecordsAtAll = !loading && !loadError && total === 0 && !filtered && !(query.filters.archived !== "exclude");
 
   return (
     <main className="crm-main">
       <div className="page-heading crm-heading">
         <div>
           <div className="eyebrow"><span className="live-dot" /> {appConfig.organization.name} · CRM</div>
-          <h1>{section}</h1>
-          <p>{currentContent.description}</p>
+          <h1>{section === "Customer inquiries" ? "Inquiries" : section === "Customer interactions" ? "Interactions" : section}</h1>
+          <p>{meta.blurb}</p>
         </div>
         <div className="page-actions">
-          {section === "Opportunities" && (
-            <div className="view-switch" aria-label="Opportunity view">
-              <button className={view === "table" ? "active" : ""} onClick={() => setView("table")} aria-label="Table view"><LayoutList size={15} /></button>
-              <button className={view === "kanban" ? "active" : ""} onClick={() => setView("kanban")} aria-label="Kanban view"><Columns3 size={15} /></button>
+          {section === "Opportunities" ? (
+            <div className="view-switch" role="group" aria-label="Opportunity view">
+              <button type="button" className={view === "table" ? "active" : ""} aria-pressed={view === "table"} onClick={() => setState((c) => ({ ...c, view: "table" }))}><LayoutList size={15} aria-hidden="true" /> Table</button>
+              <button type="button" className={view === "board" ? "active" : ""} aria-pressed={view === "board"} onClick={() => setState((c) => ({ ...c, view: "board" }))}><Columns3 size={15} aria-hidden="true" /> Board</button>
             </div>
-          )}
-          <Button variant="primary" onClick={openCreate}><Plus size={16} /> New {currentContent.singular}</Button>
+          ) : null}
+          <Button variant="primary" onClick={() => openForm(section, null)}><Plus size={16} /> New {meta.singular}</Button>
         </div>
       </div>
 
-      {loadError ? <div className="auth-error" role="alert">{loadError}</div> : null}
       <nav className="crm-tabs" aria-label="CRM sections">
-        {sections.map(({ label, short, icon: Icon }) => (
-          <button className={section === label ? "active" : ""} aria-current={section === label ? "page" : undefined} key={label} onClick={() => onSectionChange(label)}>
-            <Icon size={15} /><span>{short}</span>
+        {SECTIONS.map(({ label, short, icon: Icon }) => (
+          <button type="button" className={section === label ? "active" : ""} aria-current={section === label ? "page" : undefined} key={label} onClick={() => { if (label !== section) { setStack([]); onSectionChange(label); } }}>
+            <Icon size={15} aria-hidden="true" /><span>{short}</span>
           </button>
         ))}
       </nav>
 
-      {section === "Opportunities" && view === "kanban" ? (
-        <OpportunityKanban records={records.filter((record) => !record.archived)} stages={pipelineStages} onOpen={setDetail} onStageChange={updateStage} />
-      ) : (
-        <section className="panel crm-table-panel">
-          <div className="crm-toolbar">
-            <label className="crm-search">
-              <Search size={15} />
-              <input
-                value={search}
-                onChange={(event) => { setSearch(event.target.value); setPage(1); }}
-                placeholder={`Search ${currentMeta.short.toLowerCase()}`}
-                aria-label={`Search ${currentMeta.short.toLowerCase()}`}
+      <section className="panel crm-table-panel" aria-label={`${meta.short} list`}>
+        <div className="crm-toolbar">
+          <PresetTabs section={section} filters={query.filters} onPick={pickPreset} />
+          <div className="crm-toolbar-actions">
+            <SearchBox value={query.search} onCommit={(search) => update({ search })} label={`Search ${meta.short.toLowerCase()}`} />
+            <FilterToggle open={filtersOpen} count={chipCount} onClick={() => setFiltersOpen((open) => !open)} />
+            {selected.length > 0 && ARCHIVABLE.includes(section) ? <Button size="sm" variant="secondary" onClick={() => void archiveSelected()}><Archive size={14} /> Archive {selected.length}</Button> : null}
+          </div>
+        </div>
+        {filtersOpen ? (
+          <div id="crm-filter-region">
+            <FilterPanel section={section} filters={query.filters} onChange={setFilters} members={members} stages={stages} knownStages={boardTotals.map((item) => item.stage)} />
+          </div>
+        ) : null}
+        <ActiveFilters section={section} filters={query.filters} search={query.search} onChange={setFilters} onClearSearch={() => update({ search: "" })} onReset={reset} context={{ memberName, stageLabel }} />
+        {section === "Tasks" && overdue > 0 && !query.filters.overdue ? (
+          <div className="crm-note-bar"><AlertCircle size={14} aria-hidden="true" /> {overdue} {overdue === 1 ? "task is" : "tasks are"} overdue in this view. <button type="button" className="text-button" onClick={() => update({ filters: { ...query.filters, overdue: true } })}>Show only overdue</button></div>
+        ) : null}
+
+        {loadError ? (
+          <div className="crm-empty" role="alert">
+            <AlertCircle size={24} />
+            <strong>These records could not be loaded</strong>
+            <p>{loadError}</p>
+            <Button size="sm" onClick={() => setRefresh((value) => value + 1)}><RefreshCw size={14} /> Try again</Button>
+          </div>
+        ) : showBoard ? (
+          loading && !page ? <div className="crm-empty" role="status"><strong>Loading the pipeline…</strong></div> : (
+            <OpportunityBoard rows={rows as OpportunityRow[]} summary={boardTotals} stages={stages} hideTerminal={query.filters.open === true} mover={mover} onOpen={(row) => openFromList(row)} />
+          )
+        ) : (
+          <>
+            {total === 0 && !loading ? (
+              <div className="crm-empty">
+                <meta.icon size={24} />
+                <strong>{noRecordsAtAll ? `No ${meta.short.toLowerCase()} yet` : "Nothing matches these filters"}</strong>
+                <p>{noRecordsAtAll ? `Records you add appear here. Nothing is pre-filled with sample customers.` : "Remove a filter or change the search to see more records."}</p>
+                {noRecordsAtAll ? <Button size="sm" variant="primary" onClick={() => openForm(section, null)}><Plus size={14} /> New {meta.singular}</Button> : <Button size="sm" onClick={reset}>Reset filters</Button>}
+              </div>
+            ) : (
+              <DataTable
+                section={section}
+                rows={rows}
+                loading={loading}
+                sort={query.sort}
+                direction={query.direction}
+                onSort={onSort}
+                openId={current?.section === section ? current.row.id : null}
+                onOpen={openFromList}
+                selectable={ARCHIVABLE.includes(section)}
+                selected={selected}
+                onSelect={setSelected}
+                actions={actionsFor}
+                label={`${meta.short} records`}
+                leading={section === "Tasks" ? (row) => (
+                  <input type="checkbox" aria-label={`${(row as TaskRow).status === "completed" ? "Reopen" : "Complete"} ${(row as TaskRow).title}`} checked={(row as TaskRow).status === "completed"} disabled={busyTask === row.id} onChange={() => void toggleTask(row as TaskRow)} />
+                ) : undefined}
               />
-              {search && <button aria-label="Clear search" onClick={() => setSearch("")}><X size={14} /></button>}
-            </label>
-            <div className="crm-toolbar-actions">
-              <Button size="sm" variant={statusFilter !== "All statuses" || ownerFilter !== "All owners" || showArchived ? "primary" : "secondary"} onClick={() => setFilterOpen(true)}>
-                <Filter size={14} /> Filters{statusFilter !== "All statuses" || ownerFilter !== "All owners" || showArchived ? " · 1" : ""}
-              </Button>
-              {selected.length > 0 && (
-                <Button size="sm" variant="secondary" onClick={() => {
-                  void Promise.all(selected.map((id) => archiveCrm(section, id)))
-                    .then(() => {
-                      setSelected([]);
-                      onToast("Selected records were archived");
-                      return loadCrm().then(setData);
-                    })
-                    .catch((error: unknown) => onToast(failureMessage(error)));
-                }}><Archive size={14} /> Archive {selected.length}</Button>
-              )}
-            </div>
-          </div>
-
-          <div className="crm-table-scroll">
-            <div className="crm-table" aria-label={`${section} records`}>
-              <div className="crm-table-row crm-table-head">
-                <span><input type="checkbox" aria-label="Select all visible records" checked={pageRows.length > 0 && pageRows.every((record) => selected.includes(record.id))} onChange={(event) => setSelected(event.target.checked ? [...new Set([...selected, ...pageRows.map((record) => record.id)])] : selected.filter((id) => !pageRows.some((record) => record.id === id)))} /></span>
-                <button onClick={() => changeSort("name")}>Name {sort === "name" && (sortAsc ? <ArrowUp size={12} /> : <ArrowDown size={12} />)}</button>
-                <span>{section === "Companies" ? "Account detail" : section === "Contacts" ? "Company" : "Context"}</span>
-                <button onClick={() => changeSort("status")}>Status {sort === "status" && (sortAsc ? <ArrowUp size={12} /> : <ArrowDown size={12} />)}</button>
-                <span>Owner</span>
-                <button onClick={() => changeSort("updated")}>Updated {sort === "updated" && (sortAsc ? <ArrowUp size={12} /> : <ArrowDown size={12} />)}</button>
-                <span />
+            )}
+            <div className="crm-pagination">
+              <span aria-live="polite">{total ? `${from.toLocaleString("en-US")}–${to.toLocaleString("en-US")} of ${total.toLocaleString("en-US")}` : "0 records"}{loading && page ? " · updating" : ""}</span>
+              <div>
+                <label className="crm-pagesize"><span className="sr-only">Rows per page</span><select value={query.pageSize} onChange={(event) => update({ pageSize: Number(event.target.value) })}>{PAGE_SIZES.map((size) => <option key={size} value={size}>{size} per page</option>)}</select></label>
+                <Button size="icon" variant="ghost" disabled={query.page <= 1} aria-label="Previous page" onClick={() => update({ page: query.page - 1 }, false)}><ChevronLeft size={15} /></Button>
+                <span>Page {query.page} of {pageCount}</span>
+                <Button size="icon" variant="ghost" disabled={query.page >= pageCount} aria-label="Next page" onClick={() => update({ page: query.page + 1 }, false)}><ChevronRight size={15} /></Button>
               </div>
-              {loading ? (
-                <TableLoading />
-              ) : pageRows.length ? (
-                pageRows.map((record) => (
-                  <div className="crm-table-row" key={record.id}>
-                    <span><input type="checkbox" aria-label={`Select ${record.name}`} checked={selected.includes(record.id)} onChange={(event) => setSelected(event.target.checked ? [...selected, record.id] : selected.filter((id) => id !== record.id))} /></span>
-                    <button className="crm-primary-cell" onClick={() => setDetail(record)}>
-                      <Avatar initials={initials(record.name)} tone={toneFor(record.status)} size="sm" />
-                      <span><strong>{record.name}</strong>{record.archived && <small>Archived record</small>}</span>
-                    </button>
-                    <span className="crm-secondary-cell">{record.company || record.detail}</span>
-                    <span><Badge tone={toneFor(record.status)}>{record.status}</Badge></span>
-                    <span className="crm-owner"><Avatar initials={initials(record.owner)} size="sm" />{record.owner}</span>
-                    <span className="crm-updated">{record.updated}</span>
-                    <span className="crm-row-actions" onPointerDown={(event) => event.stopPropagation()}>
-                      <button
-                        className="crm-more"
-                        aria-label={section === "Leads" ? `Actions for ${record.name}` : `Open ${record.name}`}
-                        aria-expanded={section === "Leads" ? rowMenuId === record.id : undefined}
-                        onClick={() => {
-                          if (section !== "Leads") {
-                            setDetail(record);
-                            return;
-                          }
-                          setRowMenuId((current) => (current === record.id ? null : record.id));
-                        }}
-                      >
-                        <MoreHorizontal size={16} />
-                      </button>
-                      {section === "Leads" && rowMenuId === record.id && (
-                        <div className="menu crm-row-menu" role="menu">
-                          <button type="button" role="menuitem" onClick={() => { setRowMenuId(null); setDetail(record); }}><Target size={14} /><span>Open details</span></button>
-                          <button
-                            type="button"
-                            role="menuitem"
-                            disabled={!!convertBlockedReason(record)}
-                            title={convertBlockedReason(record) || undefined}
-                            onClick={() => { setRowMenuId(null); setConfirmConvert(record); }}
-                          >
-                            <Columns3 size={14} /><span>Convert lead</span>
-                          </button>
-                        </div>
-                      )}
-                    </span>
-                  </div>
-                ))
-              ) : (
-                <div className="crm-empty">
-                  <CurrentIcon size={24} />
-                  <strong>{search || statusFilter !== "All statuses" ? "No matching records" : `No ${currentMeta.short.toLowerCase()} yet`}</strong>
-                  <p>{search || statusFilter !== "All statuses" ? "Change your search or filters and try again." : `Create the first ${currentMeta.short.toLowerCase()} record. Empty lists do not show sample customers.`}</p>
-                  {(search || statusFilter !== "All statuses") ? <Button size="sm" onClick={() => { setSearch(""); setStatusFilter("All statuses"); }}>Clear filters</Button> : <Button size="sm" variant="primary" onClick={openCreate}><Plus size={14} /> Create record</Button>}
-                </div>
-              )}
             </div>
-          </div>
-          <div className="crm-pagination">
-            <span>{visible.length ? `${(page - 1) * pageSize + 1}–${Math.min(page * pageSize, visible.length)} of ${visible.length}` : "0 records"}</span>
-            <div><Button size="icon" variant="ghost" disabled={page === 1} aria-label="Previous page" onClick={() => setPage(page - 1)}><ChevronLeft size={15} /></Button><span>Page {page} of {pageCount}</span><Button size="icon" variant="ghost" disabled={page === pageCount} aria-label="Next page" onClick={() => setPage(page + 1)}><ChevronRight size={15} /></Button></div>
-          </div>
-        </section>
-      )}
+          </>
+        )}
+      </section>
 
-      {filterOpen && (
-        <>
-          <button className="drawer-backdrop" aria-label="Close filters" onClick={() => setFilterOpen(false)} />
-          <aside className="drawer" aria-label={`${section} filters`}>
-            <div className="drawer-header"><div><h2>Filter {currentMeta.short.toLowerCase()}</h2><p>Refine the records shown in this view.</p></div><Button size="icon" variant="ghost" aria-label="Close filters" onClick={() => setFilterOpen(false)}><X size={17} /></Button></div>
-            <div className="drawer-content">
-              <label className="field"><span>Status</span><select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPage(1); }}><option>All statuses</option>{statuses.map((status) => <option key={status}>{status}</option>)}</select></label>
-              <label className="field"><span>Owner</span><select value={ownerFilter} onChange={(event) => { setOwnerFilter(event.target.value); setPage(1); }}><option>All owners</option>{[...new Set(records.map((record) => record.owner).filter(Boolean))].map((owner) => <option key={owner}>{owner}</option>)}</select></label>
-              <label className="toggle-row"><span><strong>Archived records</strong><small>Show archived records instead of active records.</small></span><input type="checkbox" checked={showArchived} onChange={(event) => { setShowArchived(event.target.checked); setPage(1); }} /></label>
-            </div>
-            <div className="drawer-footer"><Button variant="ghost" onClick={() => { setStatusFilter("All statuses"); setOwnerFilter("All owners"); setShowArchived(false); }}>Reset</Button><Button variant="primary" onClick={() => setFilterOpen(false)}>Apply filters</Button></div>
-          </aside>
-        </>
-      )}
+      {current ? (
+        <RecordDrawer
+          section={current.section}
+          row={current.row}
+          canGoBack={stack.length > 1}
+          stages={stages}
+          mover={mover}
+          onBack={() => setStack((existing) => existing.slice(0, -1))}
+          onClose={() => setStack([])}
+          onOpenRelated={(target, id) => void openRecord(target, id)}
+          onViewAll={viewAll}
+          onEdit={() => openForm(current.section, current.row)}
+          onArchive={() => setConfirmArchive({ section: current.section, row: current.row })}
+          onRestore={() => void restore(current.section, current.row)}
+          onConvert={() => setConfirmConvert(current.row as LeadRow)}
+          onChanged={() => setRefresh((value) => value + 1)}
+          onToast={onToast}
+          onAskAssistant={onAskAssistant ? (kind, id, label) => onAskAssistant(kind, id, label, current.section) : undefined}
+        />
+      ) : null}
+      {mover.dialog}
 
-      {detail && (
-        <>
-          <button className="drawer-backdrop" aria-label="Close record details" onClick={() => setDetail(null)} />
-          <aside className="drawer crm-detail-drawer" aria-label={`${detail.name} details`}>
-            <div className="drawer-header">
-              <div className="drawer-title-with-avatar"><Avatar initials={initials(detail.name)} tone={toneFor(detail.status)} /><div><h2>{detail.name}</h2><p>{section.replace("Customer ", "")} record</p></div></div>
-              <Button size="icon" variant="ghost" aria-label="Close record details" onClick={() => setDetail(null)}><X size={17} /></Button>
-            </div>
-            <div className="drawer-content">
-              <div className="detail-status"><Badge tone={toneFor(detail.status)}>{detail.status}</Badge><span>Updated {detail.updated}</span></div>
-              <div className="record-properties">
-                <div><span>Owner</span><strong><Avatar initials={initials(detail.owner)} size="sm" />{detail.owner}</strong></div>
-                {detail.company && <div><span>Company</span><strong><Building2 size={14} />{detail.company}</strong></div>}
-                {detail.contact && <div><span>Contact</span><strong><UserRound size={14} />{detail.contact}</strong></div>}
-                <div><span>Record ID</span><strong>AT-{detail.id}</strong></div>
-              </div>
+      {form ? (
+        <RecordForm
+          key={`${form.section}:${form.record?.id ?? "new"}`}
+          section={form.section}
+          record={form.record}
+          defaults={form.defaults}
+          members={members}
+          stages={stages}
+          currentUserId={currentUserId}
+          singular={SECTIONS.find((item) => item.label === form.section)?.singular ?? "record"}
+          onClose={() => setForm(null)}
+          onSaved={(message) => { setForm(null); onToast(message); void refreshAll(); }}
+        />
+      ) : null}
 
-              {section === "Leads" && <LeadPrediction record={detail} />}
-              {section === "Customer inquiries" && (
-                <section className="drawer-section">
-                  <div className="drawer-section-title"><h3>Inquiry</h3><Badge tone="blue">{detail.status}</Badge></div>
-                  <p className="detail-copy">{detail.detail}</p>
-                  <div className="inquiry-actions"><Button size="sm" onClick={() => { void createFollowUp(`Follow up: ${detail.name}`, detail.detail).then(() => refresh()).then(() => onToast("Follow-up task created")).catch((error: unknown) => onToast(failureMessage(error))); }}><CalendarCheck size={14} /> Create follow-up</Button>{onOpenInbox && <Button size="sm" onClick={onOpenInbox}><Mail size={14} /> Open inbox</Button>}</div>
-                </section>
-              )}
-              {section === "Opportunities" && (
-                <section className="drawer-section">
-                  <h3>Opportunity stage</h3>
-                  <label className="field"><span>Current stage</span><select value={detail.stageKey || detail.stage?.toLowerCase().replaceAll(" ", "-")} onChange={(event) => { const next = pipelineStages.find((item) => item.key === event.target.value); updateStage(detail, event.target.value); setDetail({ ...detail, stage: next?.label || event.target.value, stageKey: event.target.value, status: next?.label || event.target.value }); }}>{pipelineStages.filter((stage) => stage.active !== false).map((stage) => <option key={stage.key} value={stage.key}>{stage.label}</option>)}{!pipelineStages.length && ["New", "Contacted", "Qualified", "Won", "Lost"].map((stage) => <option key={stage} value={stage.toLowerCase()}>{stage}</option>)}</select></label>
-                  <div className="record-properties"><div><span>Value</span><strong>{detail.value == null ? "Not set" : `${detail.currency || "USD"} ${detail.value.toLocaleString()}`}</strong></div>{detail.expectedCloseDate && <div><span>Expected close</span><strong>{detail.expectedCloseDate.slice(0, 10)}</strong></div>}{detail.lossReason && <div><span>Loss reason</span><strong>{detail.lossReason}</strong></div>}</div>
-                  <div className="linked-records"><span>Linked records</span><button><Target size={14} /> Lead · {detail.contact || "Unassigned"}<ChevronRight size={14} /></button><button><Building2 size={14} /> Company · {detail.company}<ChevronRight size={14} /></button></div>
-                </section>
-              )}
-              {(section === "Leads" || section === "Opportunities" || section === "Companies") && <IndustryFields section={section} recordId={detail.id} onToast={onToast} />}
-              {(section === "Companies" || section === "Contacts") && (
-                <section className="drawer-section">
-                  <div className="drawer-section-title"><h3>Related records</h3></div>
-                  <RelatedRecords section={section} detail={detail} data={data} onOpen={(next, query) => { pendingQuery.current = query; setDetail(null); onSectionChange(next); }} />
-                </section>
-              )}
-              <section className="drawer-section">
-                <div className="drawer-section-title"><h3>Recent activity</h3></div>
-                <div className="mini-timeline"><div><span /><p><strong>Record updated</strong><small>{detail.updated || "Stored record"}</small></p></div></div>
-              </section>
-              {detail.restricted && <div className="permission-state"><LockKeyhole size={18} /><span><strong>System-managed record</strong><small>You can view this interaction, but editing requires administrator permission.</small></span></div>}
-            </div>
-            <div className="drawer-footer">
-              {detail.archived ? <Button variant="secondary" onClick={() => restoreRecord(detail)}><RotateCcw size={14} /> Restore</Button> : <Button variant="ghost" disabled={detail.restricted} title={detail.restricted ? "Administrator permission required" : undefined} onClick={() => setConfirmArchive(detail)}><Archive size={14} /> Archive</Button>}
-              {section === "Leads" && (
-                <Button
-                  variant="secondary"
-                  disabled={!!convertBlockedReason(detail)}
-                  title={convertBlockedReason(detail) || undefined}
-                  onClick={() => setConfirmConvert(detail)}
-                >
-                  <Columns3 size={14} /> Convert lead
-                </Button>
-              )}
-              <Button variant="primary" disabled={detail.restricted || detail.archived || section === "Customer interactions"} onClick={() => openEdit(detail)}><Edit3 size={14} /> Edit record</Button>
-            </div>
-          </aside>
-        </>
-      )}
-
-      <Modal open={creating} title={editing ? `Edit ${currentContent.singular}` : `New ${currentContent.singular}`} description={editing ? "Update this record in ATLAS." : `Create a connected ${currentContent.singular} record.`} onClose={() => setCreating(false)}>
-        <form onSubmit={(event) => { event.preventDefault(); saveRecord(); }}>
-          <div className="dialog-body">
-            <label className="field"><span>Name</span><input autoFocus readOnly={section === "Tasks" && !!editing} value={formName} onChange={(event) => setFormName(event.target.value)} placeholder={`Enter ${currentContent.singular} name`} aria-invalid={formName.length > 0 && formName.trim().length < 2} /><small className="field-help">{section === "Tasks" && editing ? "Task edits store the status. Create a new task to change the title." : formName.length > 0 && formName.trim().length < 2 ? "Use at least two characters." : "Required"}</small></label>
-            {section !== "Companies" && <label className="field"><span>{section === "Customer inquiries" ? "Message" : "Company"}</span><input value={formCompany} onChange={(event) => setFormCompany(event.target.value)} placeholder={section === "Customer inquiries" ? "Stored inquiry message" : "Link a company"} /></label>}
-            {section === "Contacts" && <label className="field"><span>Title</span><input value={formStatus} onChange={(event) => setFormStatus(event.target.value)} placeholder="Role" /></label>}
-            {(section === "Leads" || section === "Opportunities" || section === "Tasks") && <label className="field"><span>Status</span><select value={formStatus} onChange={(event) => setFormStatus(event.target.value)}>{section === "Opportunities" ? <>{pipelineStages.filter((stage) => stage.active !== false).map((stage) => <option key={stage.key} value={stage.key}>{stage.label}</option>)}{!pipelineStages.length && ["New", "Contacted", "Qualified", "Won", "Lost"].map((stage) => <option key={stage} value={stage.toLowerCase()}>{stage}</option>)}</> : section === "Tasks" ? <><option>Open</option><option>In progress</option><option>Complete</option></> : <><option>New</option><option>Contacted</option><option>Qualified</option><option>Unqualified</option><option>Won</option><option>Lost</option></>}</select></label>}
-            {section === "Opportunities" && <><div className="field-row"><label className="field"><span>Value</span><input type="number" min="0" step="0.01" value={formValue} onChange={(event) => setFormValue(event.target.value)} placeholder="Optional" /></label><label className="field"><span>Currency</span><input value={formCurrency} maxLength={3} onChange={(event) => setFormCurrency(event.target.value.toUpperCase())} /></label></div><label className="field"><span>Expected close</span><input type="date" value={formCloseDate} onChange={(event) => setFormCloseDate(event.target.value)} /></label><label className="field"><span>Loss reason</span><input value={formLossReason} onChange={(event) => setFormLossReason(event.target.value)} maxLength={240} placeholder="Optional until an opportunity is lost" /></label></>}
-            {(section === "Leads" || section === "Opportunities") && <label className="field"><span>Owner</span><select aria-label="Record owner" value={formOwner} onChange={(event) => setFormOwner(event.target.value)}><option value="">Unassigned</option>{members.map((member) => <option key={member.user_id} value={member.user_id}>{member.full_name}</option>)}</select></label>}
-          </div>
-          <div className="dialog-footer"><Button type="button" onClick={() => setCreating(false)}>Cancel</Button><Button type="submit" variant="primary" disabled={formName.trim().length < 2}>{editing ? "Save changes" : "Create record"}</Button></div>
-        </form>
+      <Modal open={confirmArchive !== null} title="Archive this record?" description="Archived records leave active views and can be restored later." onClose={() => setConfirmArchive(null)}>
+        <div className="confirm-content"><Archive size={20} /><p><strong>{confirmArchive ? recordName(confirmArchive.section, confirmArchive.row) : ""}</strong> and its history stay available under archived records.</p></div>
+        <div className="dialog-footer"><Button onClick={() => setConfirmArchive(null)}>Cancel</Button><Button variant="danger" onClick={() => confirmArchive && void archive(confirmArchive.section, confirmArchive.row)}>Archive</Button></div>
       </Modal>
-
-      <Modal open={!!confirmArchive} title="Archive record?" description="Archived records are hidden from active views but can be restored later." onClose={() => setConfirmArchive(null)}>
-        <div className="confirm-content"><Archive size={20} /><p><strong>{confirmArchive?.name}</strong> and its history will remain available in archived records.</p></div>
-        <div className="dialog-footer"><Button onClick={() => setConfirmArchive(null)}>Cancel</Button><Button variant="danger" onClick={() => confirmArchive && archiveRecord(confirmArchive)}><Trash2 size={14} /> Archive record</Button></div>
-      </Modal>
-
-      <Modal open={!!confirmConvert} title="Convert lead?" description="Create an opportunity from this lead and add it to the pipeline." onClose={() => setConfirmConvert(null)}>
-        <div className="confirm-content"><Columns3 size={20} /><p><strong>{confirmConvert?.name}</strong> will be converted into a pipeline opportunity. Existing linked company and contact stay attached.</p></div>
-        <div className="dialog-footer"><Button onClick={() => setConfirmConvert(null)}>Cancel</Button><Button variant="primary" onClick={() => confirmConvert && convertRecord(confirmConvert)}><Columns3 size={14} /> Convert lead</Button></div>
+      <Modal open={confirmConvert !== null} title="Convert this lead?" description="Creates an opportunity from the lead. Its company and contact stay attached." onClose={() => setConfirmConvert(null)}>
+        <div className="confirm-content"><Columns3 size={20} /><p><strong>{confirmConvert?.title}</strong> becomes a pipeline opportunity. If one already exists, it is reused.</p></div>
+        <div className="dialog-footer"><Button onClick={() => setConfirmConvert(null)}>Cancel</Button><Button variant="primary" onClick={() => confirmConvert && void convert(confirmConvert)}>Convert</Button></div>
       </Modal>
     </main>
   );
 }
 
-function RelatedRecords({ section, detail, data, onOpen }: { section: CRMSection; detail: CRMRecord; data: Record<CRMSection, CRMRecord[]>; onOpen: (section: CRMSection, query: string) => void }) {
-  const company = section === "Companies" ? detail.name : detail.company;
-  const related = [
-    ...data.Leads.filter((record) => record.company === company).map((record) => ({ record, section: "Leads" as CRMSection, icon: Target })),
-    ...data.Opportunities.filter((record) => record.company === company).map((record) => ({ record, section: "Opportunities" as CRMSection, icon: Columns3 })),
-    ...data.Contacts.filter((record) => record.company === company && record.id !== detail.id).map((record) => ({ record, section: "Contacts" as CRMSection, icon: Contact })),
-  ].slice(0, 6);
-  if (!related.length) return <p className="detail-copy">No related records are stored for this account.</p>;
-  return <div className="related-list">{related.map(({ record, section: next, icon: Icon }) => <button key={`${next}-${record.id}`} onClick={() => onOpen(next, record.name)}><Icon size={14} /><span><strong>{record.name}</strong><small>{record.status}</small></span><ChevronRight size={14} /></button>)}</div>;
-}
-
-function TableLoading() {
-  return (
-    <div aria-label="Loading records" role="status">
-      {[1, 2, 3, 4].map((item) => <div className="crm-table-row skeleton-row" key={item}><span /><i /><i /><i /><i /><i /></div>)}
-    </div>
-  );
-}
-
-function LeadPrediction({ record }: { record: CRMRecord }) {
-  const [prediction, setPrediction] = useState<LeadPredictionResult | null>(null);
-  const [missing, setMissing] = useState(false);
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    let cancelled = false;
-    setPrediction(null);
-    setMissing(false);
-    setError("");
-    getLeadPrediction(record.id)
-      .then((next) => { if (!cancelled) setPrediction(next); })
-      .catch((cause: unknown) => {
-        if (cancelled) return;
-        if (cause instanceof ApiError && cause.status === 404) setMissing(true);
-        else setError(failureMessage(cause));
-      });
-    return () => { cancelled = true; };
-  }, [record.id]);
-  function generate() {
-    setBusy(true);
-    setError("");
-    createLeadPrediction(record.id)
-      .then((next) => { setPrediction(next); setMissing(false); })
-      .catch((cause: unknown) => setError(failureMessage(cause)))
-      .finally(() => setBusy(false));
-  }
-  const percent = prediction ? Math.round(Math.min(1, Math.max(0, prediction.probability)) * 100) : 0;
-  return (
-    <section className="drawer-section prediction-section">
-      <div className="drawer-section-title"><h3>Lead prediction</h3>{prediction && <Badge tone={percent >= 75 ? "green" : "amber"}>{percent}/100</Badge>}</div>
-      {prediction ? (
-        <>
-          <div className="score-gauge"><span style={{ width: `${percent}%` }} /></div>
-          <div className="prediction-grid"><div><span>Label</span><strong>{prediction.label}</strong></div><div><span>Confidence</span><strong>{prediction.confidence == null ? "Not stored" : prediction.confidence.toFixed(2)}</strong></div><div><span>Model</span><strong>{prediction.model_version}</strong></div></div>
-          <div className="prediction-note"><Sparkles size={15} /><p><strong>{prediction.explanation}</strong><small>{prediction.notice}</small></p></div>
-          <Button size="sm" disabled={busy} onClick={generate}>{busy ? "Generating" : "Generate prediction"}</Button>
-        </>
-      ) : (
-        <div className="prediction-unavailable"><Zap size={18} /><strong>{error ? "Prediction failed" : "Prediction unavailable"}</strong><p>{error || (missing ? "No prediction is stored for this lead yet." : "Loading the stored prediction.")}</p><Button size="sm" disabled={busy || (!missing && !error)} onClick={generate}>{busy ? "Generating" : "Generate prediction"}</Button></div>
-      )}
-    </section>
-  );
-}
-
-function OpportunityKanban({
-  records,
-  onOpen,
-  onStageChange,
-  stages,
-}: {
-  records: CRMRecord[];
-  onOpen: (record: CRMRecord) => void;
-  onStageChange: (record: CRMRecord, stage: string) => void;
-  stages: PipelineStage[];
-}) {
-  const options = stages.length ? stages.filter((stage) => stage.active !== false) : ["New", "Contacted", "Qualified", "Won", "Lost"].map((label, position) => ({ key: label.toLowerCase(), label, position, probability: null, active: true }));
-  return (
-    <div className="kanban-board" aria-label="Opportunity pipeline">
-      {options.map((stage) => {
-        const stageRecords = records.filter((record) => record.stageKey === stage.key || record.stage === stage.label);
-        return (
-          <section className="kanban-column" key={stage.key}>
-            <header><span className={`status-dot dot-${toneFor(stage.label)}`} /><strong>{stage.label}</strong><Badge>{stageRecords.length}</Badge></header>
-            <div className="kanban-stack">
-              {stageRecords.map((record) => (
-                <article className="kanban-card" key={record.id}>
-                  <button className="kanban-card-title" onClick={() => onOpen(record)}><strong>{record.name}</strong><MoreHorizontal size={15} /></button>
-                  <p>{record.company} · {record.contact}</p>
-                  <div><Avatar initials={initials(record.owner)} size="sm" /><select value={record.stageKey || record.stage?.toLowerCase().replaceAll(" ", "-")} aria-label={`Move ${record.name}`} onChange={(event) => onStageChange(record, event.target.value)}>{options.map((nextStage) => <option key={nextStage.key} value={nextStage.key}>{nextStage.label}</option>)}</select></div>
-                </article>
-              ))}
-              {!stageRecords.length && <div className="kanban-empty">No opportunities</div>}
-            </div>
-          </section>
-        );
-      })}
-    </div>
-  );
-}
-
-function industryEntity(section: CRMSection): "lead" | "opportunity" | "company" | null {
-  if (section === "Leads") return "lead";
-  if (section === "Opportunities") return "opportunity";
-  if (section === "Companies") return "company";
-  return null;
-}
-
-function IndustryFields({ section, recordId, onToast }: { section: CRMSection; recordId: string; onToast: (message: string) => void }) {
-  const entity = industryEntity(section);
-  const [definitions, setDefinitions] = useState<CrmFieldDefinition[]>([]);
-  const [values, setValues] = useState<Record<string, unknown>>({});
-  useEffect(() => {
-    if (!entity) return;
-    listCrmFieldDefinitions(entity).then((payload) => setDefinitions(payload.items)).catch(() => setDefinitions([]));
-    loadCrmFieldValues(entity, recordId).then((payload) => setValues(payload.values)).catch(() => setValues({}));
-  }, [entity, recordId]);
-  if (!entity || !definitions.length) return null;
-  return (
-    <section className="drawer-section">
-      <div className="drawer-section-title"><h3>Industry fields</h3></div>
-      {definitions.map((field) => {
-        const current = values[field.key];
-        const text = current == null ? "" : String(current);
-        return (
-          <label className="field" key={field.key}>
-            <span>{field.label}</span>
-            {field.field_type === "select" ? (
-              <select value={text} onChange={(event) => setValues((existing) => ({ ...existing, [field.key]: event.target.value }))}>
-                <option value="">Not set</option>
-                {field.options.map((option) => <option key={option} value={option}>{option}</option>)}
-              </select>
-            ) : field.field_type === "boolean" ? (
-              <input type="checkbox" checked={Boolean(current)} onChange={(event) => setValues((existing) => ({ ...existing, [field.key]: event.target.checked }))} />
-            ) : (
-              <input type={field.field_type === "number" ? "number" : field.field_type === "date" ? "date" : "text"} value={text} onChange={(event) => setValues((existing) => ({ ...existing, [field.key]: field.field_type === "number" ? Number(event.target.value) : event.target.value }))} />
-            )}
-          </label>
-        );
-      })}
-      <Button size="sm" onClick={() => { if (!entity) return; void saveCrmFieldValues(entity, recordId, values).then(() => onToast("Industry fields saved")).catch((error: unknown) => onToast(failureMessage(error))); }}>Save industry fields</Button>
-    </section>
-  );
-}
+export { crmTargets };

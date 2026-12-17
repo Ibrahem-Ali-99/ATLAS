@@ -1,344 +1,809 @@
-import { useEffect, useMemo, useState } from "react";
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AlertTriangle, Check, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, Code2, Info, LoaderCircle, LockKeyhole, Search, X } from "lucide-react";
+import type { CrmTarget } from "@/data/crmQuery";
+import { crmTargets } from "@/data/crmQuery";
+import { ApiError } from "@/data/client";
 import {
-  ArrowRight,
-  BadgeCheck,
-  Ban,
-  Building2,
-  Check,
-  CheckCircle2,
-  ChevronDown,
-  ChevronRight,
-  CircleAlert,
-  Code2,
-  FileCheck2,
-  Filter,
-  LoaderCircle,
-  LockKeyhole,
-  Search,
-  ShieldCheck,
-  Target,
-  X,
-  XCircle,
-} from "lucide-react";
-import { decideApprovalRow, executeApprovalRow, failureMessage, listApprovalRows, loadTeam } from "@/data/resources";
-import { Badge, Button, Modal, type Tone } from "./components";
-import { formatActionType as actionLabel } from "./actionLabels";
+  ORIGIN_LABEL,
+  OPERATION_LABEL,
+  ROLE_LABEL,
+  STATUSES,
+  STATUS_LABEL,
+  STATUS_MEANING,
+  STATUS_SHORT,
+  contextFor,
+  deadlineText,
+  decisionCopy,
+  emptyMessage,
+  executeCopy,
+  formatWhen,
+  nextAction,
+  recordAction,
+  recordStateNote,
+  relativeAge,
+  rowSummary,
+  statusTone,
+  type RecordAction,
+} from "@/data/approvalsModel";
+import {
+  decideApprovalRow,
+  executeApprovalRow,
+  failureMessage,
+  loadApproval,
+  loadApprovals,
+  type ApprovalPage,
+  type ApprovalQuery,
+  type ApprovalRecord,
+  type ApprovalRow,
+} from "@/data/resources";
+import { Badge, Button, Modal } from "./components";
 
-type ApprovalStatus = "Pending" | "Approved" | "Rejected" | "Executed" | "Failed" | "Executing";
-type SummaryRow = { label: string; value: string };
-type Approval = {
-  id: string;
-  title: string;
-  action: string;
-  requester: string;
-  company: string;
-  status: ApprovalStatus;
-  created: string;
-  destination: string;
-  actionType: string;
-  rationale: string;
-  restricted?: boolean;
-  payload: Record<string, unknown>;
-  summary: SummaryRow[];
-  outcome: string;
+const PAGE_SIZE = 12;
+const ORIGINS = ["agent", "assistant", "inbox", "calendar", "studio"] as const;
+const DEFAULT_QUERY: ApprovalQuery = { statuses: ["pending"], origins: [], operations: [], q: "", sort: "newest", page: 1, pageSize: PAGE_SIZE };
+
+function useWide(): boolean {
+  const [wide, setWide] = useState(true);
+  useEffect(() => {
+    const media = window.matchMedia("(min-width: 1100px)");
+    const update = () => setWide(media.matches);
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
+  return wide;
+}
+
+function toggle<T>(list: T[], value: T): T[] {
+  return list.includes(value) ? list.filter((item) => item !== value) : [...list, value];
+}
+
+export type ApprovalsNavigation = {
+  onOpenCrm: (target: CrmTarget) => void;
+  onOpenConversation: (id: string) => void;
+  onOpenAssistantConversation: (id: string) => void;
+  onNavigate: (label: string) => void;
 };
-
-function text(value: unknown): string {
-  return typeof value === "string" ? value.trim() : "";
-}
-
-function nested(payload: Record<string, unknown>, key: string): Record<string, unknown> | null {
-  const value = payload[key];
-  return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null;
-}
-
-function firstText(...values: unknown[]): string {
-  for (const value of values) {
-    const next = text(value);
-    if (next) return next;
-  }
-  return "";
-}
-
-function humanizeWhen(value: string): string {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  try {
-    return date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short", timeZoneName: "short" });
-  } catch {
-    return date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
-  }
-}
-
-const APPROVAL_STATUS_MAP: Record<string, ApprovalStatus> = {
-  pending: "Pending",
-  approved: "Approved",
-  rejected: "Rejected",
-  executed: "Executed",
-  failed: "Failed",
-  executing: "Executing",
-  needs_attention: "Failed",
-  expired: "Rejected",
-};
-
-function approvalStatusFor(rowStatus: string): ApprovalStatus {
-  return APPROVAL_STATUS_MAP[rowStatus] ?? (rowStatus ? (rowStatus.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase()) as ApprovalStatus) : "Failed");
-}
-
-function leadIdFrom(payload: Record<string, unknown>): string | null {
-  const argumentsPayload = nested(payload, "arguments");
-  const value = firstText(payload.lead_id, argumentsPayload?.lead_id, nested(payload, "lead")?.id);
-  return value || null;
-}
-
-function buildSummary(
-  actionType: string,
-  payload: Record<string, unknown>,
-  resolved: { title?: string; company?: string; contact?: string; status?: string } | null,
-  requester: string,
-): { title: string; company: string; action: string; summary: SummaryRow[]; outcome: string; destination: string } {
-  const argumentsPayload = nested(payload, "arguments");
-  const company = firstText(resolved?.company, payload.company_name, payload.company, nested(payload, "lead")?.company_name) || "Workspace record";
-  const contact = firstText(resolved?.contact, payload.contact_name, payload.contact, nested(payload, "lead")?.contact_name);
-  const title = firstText(resolved?.title, payload.title, payload.subject, payload.lead_title, nested(payload, "lead")?.title) || actionLabel(actionType);
-  const reason = firstText(payload.body, payload.notes, payload.message, payload.reason, payload.summary, argumentsPayload?.note);
-  const rows: SummaryRow[] = [{ label: "Requested action", value: actionLabel(actionType) }];
-  if (company && company !== "Workspace record") rows.push({ label: "Customer or company", value: company });
-  if (contact) rows.push({ label: "Contact", value: contact });
-  rows.push({ label: "Requesting agent or workflow", value: requester });
-  if (reason) rows.push({ label: "Reason for the proposal", value: reason.slice(0, 280) });
-
-  const missing = (label: string) => rows.push({ label, value: "Not provided in this proposal" });
-
-  if (actionType === "update_lead") {
-    rows.push({ label: "Lead identity", value: title });
-    rows.push({ label: "Associated company", value: company !== "Workspace record" ? company : "Not provided in this proposal" });
-    const existingStatus = firstText(resolved?.status);
-    const proposedStatus = firstText(payload.status, argumentsPayload?.status, nested(payload, "proposal")?.status);
-    if (existingStatus) rows.push({ label: "Existing field values", value: `Status: ${existingStatus.replaceAll("_", " ")}` });
-    else missing("Existing field values");
-    if (proposedStatus) rows.push({ label: "Proposed field values", value: `Status: ${proposedStatus.replaceAll("_", " ")}` });
-    else missing("Proposed field values");
-    const proposedNotes = firstText(payload.notes, argumentsPayload?.notes, reason);
-    if (proposedNotes) rows.push({ label: "Reason for the change", value: proposedNotes.slice(0, 240) });
-    else missing("Reason for the change");
-    rows.push({ label: "Expected outcome", value: "Lead record is updated after approval and execution." });
-  } else if (actionType === "request_appointment") {
-    rows.push({ label: "Customer or contact", value: contact || title || "Not provided in this proposal" });
-    rows.push({ label: "Associated company", value: company !== "Workspace record" ? company : "Not provided in this proposal" });
-    const purpose = firstText(payload.purpose, payload.subject, payload.title, argumentsPayload?.purpose, reason);
-    if (purpose) rows.push({ label: "Purpose", value: purpose.slice(0, 240) });
-    else missing("Purpose");
-    const starts = firstText(payload.starts_at, payload.start_at, argumentsPayload?.starts_at);
-    const ends = firstText(payload.ends_at, payload.end_at, argumentsPayload?.ends_at);
-    const timezone = firstText(payload.timezone, payload.time_zone, argumentsPayload?.timezone);
-    if (starts) rows.push({ label: "Proposed date and time", value: ends ? `${humanizeWhen(starts)} – ${humanizeWhen(ends)}` : humanizeWhen(starts) });
-    else missing("Proposed date and time");
-    if (timezone) rows.push({ label: "Time zone", value: timezone });
-    else if (starts) rows.push({ label: "Time zone", value: "Shown in your local time zone" });
-    else missing("Time zone");
-    const destination = firstText(payload.provider_calendar_id)
-      ? "Connected external calendar (authorization-gated)"
-      : "Internal ATLAS calendar reservation";
-    rows.push({ label: "Booking destination", value: destination });
-    rows.push({ label: "Expected result", value: "Appointment is recorded for the linked customer after controlled execution." });
-  } else if (actionType === "prepare_customer_response") {
-    const recipient = firstText(payload.to, payload.recipient, payload.email, contact);
-    const channel = firstText(payload.channel, payload.delivery_mode) || "email";
-    const subject = firstText(payload.subject, payload.title);
-    const message = firstText(payload.body, payload.message);
-    const conversation = firstText(payload.conversation_id, payload.inbox_conversation_id, payload.thread_id);
-    if (recipient) rows.push({ label: "Recipient", value: recipient });
-    else missing("Recipient");
-    rows.push({ label: "Channel", value: channel });
-    if (message) rows.push({ label: "Proposed message", value: message.slice(0, 320) });
-    else if (subject) rows.push({ label: "Proposed message", value: subject });
-    else missing("Proposed message");
-    if (conversation) rows.push({ label: "Associated conversation", value: conversation });
-    else missing("Associated conversation");
-    rows.push({
-      label: "Delivery restrictions",
-      value: channel === "whatsapp"
-        ? "WhatsApp delivery stays authorization-gated and uses only the approved recipient."
-        : "Live customer messaging stays disabled unless a connected provider is authorized; sandbox delivery does not reach customers.",
-    });
-    rows.push({ label: "Expected outcome", value: "Response draft is approved for sandbox or authorized delivery handling." });
-  } else if (actionType === "create_task" || actionType.includes("task")) {
-    const taskTitle = firstText(payload.title, payload.task_title, argumentsPayload?.title) || title;
-    const description = firstText(payload.description, payload.body, payload.notes, argumentsPayload?.description, reason);
-    const assignee = firstText(payload.assignee_name, payload.assignee, argumentsPayload?.assignee_id);
-    const priority = firstText(payload.priority, argumentsPayload?.priority);
-    const deadline = firstText(payload.due_at, payload.deadline, argumentsPayload?.due_at);
-    rows.push({ label: "Task title", value: taskTitle });
-    if (description) rows.push({ label: "Description", value: description.slice(0, 280) });
-    else missing("Description");
-    if (assignee) rows.push({ label: "Assignee", value: assignee });
-    else missing("Assignee");
-    if (priority) rows.push({ label: "Priority", value: priority });
-    else missing("Priority");
-    if (deadline) rows.push({ label: "Deadline", value: humanizeWhen(deadline) });
-    else missing("Deadline");
-    rows.push({ label: "Related customer or business record", value: company !== "Workspace record" ? company : contact || title || "Not provided in this proposal" });
-    rows.push({ label: "Expected outcome", value: "Internal task is created after approval." });
-  } else if (actionType === "assign_owner") {
-    const owner = firstText(payload.owner_name, payload.owner_id, argumentsPayload?.owner_id);
-    if (owner) rows.push({ label: "Proposed owner", value: owner });
-    else missing("Proposed owner");
-    rows.push({ label: "Expected outcome", value: "Lead ownership is assigned after approval." });
-  } else {
-    rows.push({ label: "Expected outcome", value: "Stored proposal is applied only after review and controlled execution." });
-  }
-
-  if (leadIdFrom(payload)) rows.push({ label: "Affected business records", value: `Lead · ${title}` });
-
-  return {
-    title,
-    company,
-    action: reason || actionLabel(actionType),
-    summary: rows,
-    outcome: rows.find((row) => row.label === "Expected outcome")?.value || "Controlled execution after review.",
-    destination: actionLabel(actionType),
-  };
-}
-
-function mapApproval(
-  row: { id: string; status: string; action_type: string; payload: Record<string, unknown> | null; created_at: string; decision_note: string | null; execution_error: string | null; requested_by: string },
-  names: Map<string, string>,
-  leads: Map<string, { title?: string; company?: string; contact?: string; status?: string }>,
-): Approval {
-  const requester = names.get(row.requested_by) || "Workspace member";
-  const payload = row.payload && typeof row.payload === "object" ? row.payload : {};
-  const lead = leadIdFrom(payload);
-  const resolved = lead ? leads.get(lead) || null : null;
-  const built = buildSummary(row.action_type, payload, resolved, requester);
-  return {
-    id: row.id,
-    title: built.title,
-    action: built.action,
-    requester,
-    company: built.company,
-    status: approvalStatusFor(row.status),
-    created: String(row.created_at || "").slice(0, 10),
-    destination: built.destination,
-    actionType: row.action_type,
-    rationale: row.decision_note || row.execution_error || built.outcome,
-    payload,
-    summary: built.summary,
-    outcome: built.outcome,
-  };
-}
-
-const toneFor = (status: ApprovalStatus): Tone =>
-  status === "Pending" ? "amber" : status === "Executing" ? "blue" : status === "Executed" || status === "Approved" ? "green" : "red";
 
 export function ApprovalsWorkspace({
   onToast,
-  onOpenCrm,
   onCountsChange,
-}: {
-  onToast: (message: string) => void;
-  onOpenCrm?: (query: string) => void;
-  onCountsChange?: () => void;
-}) {
-  const [approvals, setApprovals] = useState<Approval[]>([]);
-  const [pendingTotal, setPendingTotal] = useState(0);
+  onOpenCrm,
+  onOpenConversation,
+  onOpenAssistantConversation,
+  onNavigate,
+}: { onToast: (message: string) => void; onCountsChange?: () => void } & ApprovalsNavigation) {
+  const wide = useWide();
+  const [query, setQuery] = useState<ApprovalQuery>({ ...DEFAULT_QUERY });
   const [search, setSearch] = useState("");
-  const [status, setStatus] = useState("All statuses");
-  const [selected, setSelected] = useState<Approval | null>(null);
-  const [reviewed, setReviewed] = useState<string[]>([]);
-  const [confirm, setConfirm] = useState<"approve" | "reject" | null>(null);
+  const [page, setPage] = useState<ApprovalPage | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [detail, setDetail] = useState<ApprovalRow | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState("");
+  const [decision, setDecision] = useState<"approve" | "reject" | null>(null);
   const [reason, setReason] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [techOpen, setTechOpen] = useState(false);
-  const filtered = useMemo(() => approvals.filter((approval) =>
-    `${approval.title} ${approval.company} ${approval.requester}`.toLowerCase().includes(search.toLowerCase()) &&
-    (status === "All statuses" || approval.status === status),
-  ), [approvals, search, status]);
-  const reload = async () => {
-    const snapshot = await listApprovalRows();
-    let names = new Map<string, string>();
-    try {
-      const team = await loadTeam();
-      names = new Map((Array.isArray(team) ? team : []).map((member) => [member.user_id, member.full_name]));
-    } catch {
-      names = new Map();
-    }
-    const mapped = (snapshot.items || []).map((row) => {
-      try {
-        return mapApproval(row, names, new Map());
-      } catch (error) {
-        return {
-          id: row.id,
-          title: row.action_type || "Approval request",
-          action: row.action_type || "Approval request",
-          requester: names.get(row.requested_by) || "Workspace member",
-          company: "Workspace record",
-          status: approvalStatusFor(row.status),
-          created: String(row.created_at || "").slice(0, 10),
-          destination: row.action_type || "approval",
-          actionType: row.action_type,
-          rationale: error instanceof Error ? error.message : "Could not summarize this request.",
-          payload: row.payload || {},
-          summary: [{ label: "Requested action", value: row.action_type || "approval" }],
-          outcome: "Review the technical details before deciding.",
-        };
-      }
-    });
-    setPendingTotal(snapshot.pendingTotal);
-    setApprovals(mapped);
-    setSelected((current) => (current ? mapped.find((item) => item.id === current.id) || null : null));
-    onCountsChange?.();
-  };
+  const [decisionError, setDecisionError] = useState("");
+  const [working, setWorking] = useState<"" | "approve" | "reject" | "execute">("");
+  const [everAny, setEverAny] = useState(false);
+  const listSeq = useRef(0);
+  const detailSeq = useRef(0);
+  const mounted = useRef(true);
+  const busy = useRef(false);
+
   useEffect(() => {
-    reload().catch((error: unknown) => onToast(failureMessage(error)));
-  }, [onToast]);
-  const decide = () => {
-    if (!selected || !confirm) return;
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      listSeq.current += 1;
+      detailSeq.current += 1;
+    };
+  }, []);
+
+  useEffect(() => {
+    const handle = window.setTimeout(() => setQuery((current) => (current.q === search ? current : { ...current, q: search, page: 1 })), 250);
+    return () => window.clearTimeout(handle);
+  }, [search]);
+
+  const loadList = useCallback(async () => {
+    const sequence = ++listSeq.current;
     setLoading(true);
-    void decideApprovalRow(selected.id, confirm, reason).then(() => { onToast(confirm === "approve" ? "Approval confirmed" : "Request rejected"); setConfirm(null); setReason(""); return reload(); }).catch((error: unknown) => onToast(failureMessage(error))).finally(() => setLoading(false));
+    try {
+      const result = await loadApprovals(query);
+      if (sequence !== listSeq.current || !mounted.current) return;
+      setPage(result);
+      setError("");
+      if (result.total > 0) setEverAny(true);
+    } catch (caught) {
+      if (sequence !== listSeq.current || !mounted.current) return;
+      setError(failureMessage(caught));
+    } finally {
+      if (sequence === listSeq.current && mounted.current) setLoading(false);
+    }
+  }, [query]);
+
+  useEffect(() => {
+    void loadList();
+  }, [loadList]);
+
+  const openDetail = useCallback(
+    async (id: string) => {
+      const sequence = ++detailSeq.current;
+      setSelectedId(id);
+      setDetailLoading(true);
+      setDetailError("");
+      try {
+        const result = await loadApproval(id);
+        if (sequence !== detailSeq.current || !mounted.current) return;
+        setDetail(result);
+      } catch (caught) {
+        if (sequence !== detailSeq.current || !mounted.current) return;
+        const listed = page?.items.find((item) => item.id === id);
+        if (listed && caught instanceof ApiError && caught.code === "showcase_miss") setDetail(listed);
+        else {
+          setDetail(null);
+          setDetailError(failureMessage(caught));
+        }
+      } finally {
+        if (sequence === detailSeq.current && mounted.current) setDetailLoading(false);
+      }
+    },
+    [page],
+  );
+
+  // External delivery is completed by a worker. Re-read while it is in flight, for a bounded time.
+  const inFlight = detail?.status === "executing" ? detail.id : "";
+  const loadListRef = useRef(loadList);
+  const countsRef = useRef(onCountsChange);
+  useEffect(() => {
+    loadListRef.current = loadList;
+    countsRef.current = onCountsChange;
+  }, [loadList, onCountsChange]);
+  useEffect(() => {
+    if (!inFlight) return;
+    const sequence = detailSeq.current;
+    let remaining = 30;
+    const timer = window.setInterval(() => {
+      if (--remaining <= 0) window.clearInterval(timer);
+      void loadApproval(inFlight)
+        .then((result) => {
+          if (sequence !== detailSeq.current || result.status === "executing") return;
+          setDetail(result);
+          void loadListRef.current();
+          countsRef.current?.();
+        })
+        .catch(() => undefined);
+    }, 1500);
+    return () => window.clearInterval(timer);
+  }, [inFlight]);
+
+  const closeDetail = () => {
+    detailSeq.current += 1;
+    setSelectedId(null);
+    setDetail(null);
+    setDetailError("");
   };
-  const external = selected?.actionType === "prepare_customer_response" || selected?.actionType === "request_appointment";
-  const retry = () => {
-    if (!selected) return;
-    setLoading(true);
-    void executeApprovalRow(selected.id).then(() => { onToast("Execution recorded"); return reload(); }).catch((error: unknown) => onToast(failureMessage(error))).finally(() => setLoading(false));
+
+  const facets = page?.facets;
+  const total = page?.total ?? 0;
+  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const filtered = query.origins.length > 0 || query.operations.length > 0 || query.q.trim() !== "" || query.statuses.length !== 1 || query.statuses[0] !== "pending";
+  const context = detail ? contextFor(detail) : null;
+
+  async function refreshAll(id: string) {
+    await Promise.all([loadList(), openDetail(id)]);
+    onCountsChange?.();
+  }
+
+  async function submitDecision() {
+    if (!detail || !decision || busy.current) return;
+    busy.current = true;
+    setWorking(decision);
+    setDecisionError("");
+    try {
+      await decideApprovalRow(detail.id, decision, reason);
+      onToast(decision === "approve" ? "Approved. Nothing has run yet." : "Rejected. Nothing was changed.");
+      setDecision(null);
+      setReason("");
+      await refreshAll(detail.id);
+    } catch (caught) {
+      const code = caught instanceof ApiError ? caught.code : "";
+      setDecisionError(
+        code === "already_decided"
+          ? "Someone else already decided this request. The latest state is shown."
+          : code === "approval_expired"
+            ? "This request expired while you were reviewing it. Nothing was changed."
+            : failureMessage(caught),
+      );
+      if (code === "already_decided" || code === "approval_expired" || code === "approval_invalid") await refreshAll(detail.id);
+    } finally {
+      busy.current = false;
+      if (mounted.current) setWorking("");
+    }
+  }
+
+  async function execute() {
+    if (!detail || busy.current) return;
+    busy.current = true;
+    setWorking("execute");
+    try {
+      const result = await executeApprovalRow(detail.id);
+      onToast(result.status === "executed" ? "Executed. The recorded result is shown below." : "Execution started. The outcome appears here when it is recorded.");
+    } catch (caught) {
+      onToast(failureMessage(caught));
+    } finally {
+      busy.current = false;
+      if (mounted.current) setWorking("");
+      if (mounted.current) await refreshAll(detail.id);
+    }
+  }
+
+  const act = (action: RecordAction) => {
+    if (action.kind === "crm") onOpenCrm(crmTargets.record(action.section, action.id));
+    else if (action.kind === "inbox") onOpenConversation(action.id);
+    else if (action.kind === "assistant") onOpenAssistantConversation(action.id);
+    else onNavigate(action.destination);
   };
+
+  const inspector = (
+    <ApprovalInspector
+      row={detail}
+      loading={detailLoading}
+      error={detailError}
+      showClose={!wide}
+      working={working}
+      onClose={closeDetail}
+      onApprove={() => { setDecisionError(""); setDecision("approve"); }}
+      onReject={() => { setDecisionError(""); setReason(""); setDecision("reject"); }}
+      onExecute={() => void execute()}
+      onRecordAction={act}
+      onRetry={() => selectedId && void openDetail(selectedId)}
+    />
+  );
+
   return (
-    <main className="module-main operations-main">
-      <div className="module-heading"><div><div className="eyebrow"><span className="live-dot" /> Governed actions</div><h1>Approvals</h1><p>Review proposed workspace changes before they are executed.</p></div><Badge tone="amber">{pendingTotal} pending</Badge></div>
-      <section className="panel operations-panel">
-        <div className="operations-toolbar"><label className="module-search"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search approval requests" aria-label="Search approval requests" />{search && <button onClick={() => setSearch("")} aria-label="Clear search"><X size={14} /></button>}</label><label className="toolbar-select"><Filter size={14} /><select value={status} onChange={(event) => setStatus(event.target.value)} aria-label="Filter by approval status"><option>All statuses</option><option>Pending</option><option>Approved</option><option>Rejected</option><option>Executed</option><option>Failed</option><option>Executing</option></select></label></div>
-        <div className="operations-table approvals-table" aria-label="Approval review queue">
-          <div className="operations-row head"><span>Request</span><span>Requester</span><span>Affected account</span><span>Status</span><span>Created</span><span /></div>
-          {filtered.length ? filtered.map((approval) => <button className="operations-row" type="button" key={approval.id} data-approval-status={approval.status} onClick={() => { setSelected(approval); setReason(""); setTechOpen(false); }}>
-            <span className="operation-primary"><span className="operation-icon"><FileCheck2 size={15} /></span><span><strong>{approval.title}</strong><small>{approval.summary.find((row) => row.label === "Purpose" || row.label === "Proposed message" || row.label === "Task title" || row.label === "Reason for the change")?.value || approval.summary.find((row) => row.label === "Customer or contact" || row.label === "Associated company")?.value || approval.summary.find((row) => row.label === "Requested action")?.value || approval.destination}</small></span></span>
-            <span>{approval.requester}</span><span>{approval.company}</span><span><Badge tone={toneFor(approval.status)}>{approval.status}</Badge></span><span>{approval.created}</span><ChevronRight size={15} />
-          </button>) : <div className="module-empty"><BadgeCheck size={25} /><strong>No approval requests found</strong><p>Change the search or status filter to see other requests.</p><Button size="sm" onClick={() => { setSearch(""); setStatus("All statuses"); }}>Clear filters</Button></div>}
+    <main className="module-main operations-main ic ap">
+      <div className="module-heading">
+        <div>
+          <div className="eyebrow">
+            <span className="live-dot" /> Governed actions
+          </div>
+          <h1>Approvals</h1>
+          <p>Review the exact action an agent, workflow, the Assistant or the Inbox proposed. Approving authorises it. Execution is a separate, recorded step.</p>
+        </div>
+      </div>
+
+      <section className="ic-toolbar ap-statuses" aria-label="Filter by status">
+        <div className="ic-chipset" role="group" aria-label="Status">
+          {STATUSES.map((status) => {
+            const count = facets?.status[status];
+            return (
+              <button key={status} type="button" className={`ic-chip ap-chip ${query.statuses.includes(status) ? "active" : ""}`} aria-pressed={query.statuses.includes(status)} onClick={() => setQuery((current) => ({ ...current, statuses: toggle(current.statuses, status), page: 1 }))}>
+                {STATUS_SHORT[status]}
+                {count !== undefined ? <small>{count}</small> : null}
+              </button>
+            );
+          })}
+          {query.statuses.length > 0 ? (
+            <button type="button" className="ic-chip" onClick={() => setQuery((current) => ({ ...current, statuses: [], page: 1 }))}>
+              All states
+            </button>
+          ) : null}
         </div>
       </section>
 
-      {selected && <><button className="drawer-backdrop" aria-label="Close approval details" onClick={() => setSelected(null)} /><aside className="drawer operations-drawer" aria-label={`${selected.title} approval details`}>
-        <div className="drawer-header"><div><h2>{selected.title}</h2><p>{actionLabel(selected.actionType)} · Created {selected.created}</p></div><Button size="icon" variant="ghost" aria-label="Close approval details" onClick={() => setSelected(null)}><X size={17} /></Button></div>
-        <div className="drawer-content">
-          <div className="detail-status"><Badge tone={toneFor(selected.status)}>{selected.status}</Badge><span>{selected.requester}</span></div>
-          {selected.restricted && <div className="permission-state"><LockKeyhole size={18} /><span><strong>Administrator review required</strong><small>You can inspect this request, but only an administrator can approve or reject it.</small></span></div>}
-          <section className="approval-detail-section"><h3>Business summary</h3><div className="approval-summary-grid">{selected.summary.map((row) => <div key={row.label}><span>{row.label}</span><strong>{row.value}</strong></div>)}</div></section>
-          <section className="approval-detail-section"><h3>Proposed action</h3><div className="proposed-change"><Target size={17} /><div><strong>{selected.summary.find((row) => row.label === "Requested action")?.value || selected.destination}</strong><p>{selected.outcome}</p></div></div></section>
-          <section className="approval-detail-section"><h3>Affected records</h3><button className="affected-record" onClick={() => onOpenCrm ? onOpenCrm(selected.company) : onToast(selected.company)}><Building2 size={15} /><span><strong>{selected.company}</strong><small>{selected.title}</small></span><ChevronRight size={14} /></button></section>
-          <section className="approval-detail-section"><button className="tech-details-toggle" onClick={() => setTechOpen((open) => !open)} aria-expanded={techOpen}><span><Code2 size={14} /> Technical details</span>{techOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</button>{techOpen && <pre><code>{JSON.stringify(selected.payload, null, 2)}</code></pre>}</section>
-          {selected.status === "Failed" && !external && <div className="state-banner error"><CircleAlert size={16} /><span><strong>Execution failed</strong><small>{selected.rationale}</small></span><Button size="sm" disabled={loading} onClick={retry}>{loading ? <LoaderCircle size={13} /> : <ArrowRight size={13} />} Retry</Button></div>}
-          {external && <div className="permission-state"><LockKeyhole size={18} /><span><strong>Customer delivery stays stopped</strong><small>Approving this request does not send a message or book an external calendar event without authorized connections.</small></span></div>}
-          {selected.status === "Executed" && <div className="execution-result"><CheckCircle2 size={17} /><span><strong>Execution completed</strong><small>The reviewed action was applied to the linked business records.</small></span></div>}
-          {selected.status === "Rejected" && <div className="execution-result rejected"><XCircle size={17} /><span><strong>Request rejected</strong><small>No workspace changes were applied.</small></span></div>}
-          {selected.status === "Pending" && !reviewed.includes(selected.id) && <div className="review-gate"><ShieldCheck size={18} /><div><strong>Review required</strong><p>Inspect the business summary, expected outcome, and affected records before continuing.</p></div><Button size="sm" onClick={() => setReviewed([...reviewed, selected.id])}><Check size={13} /> Mark review complete</Button></div>}
+      <section className="ic-toolbar" aria-label="Filter approvals">
+        <label className="ic-search">
+          <Search size={14} aria-hidden="true" />
+          <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search recipient, lead, contact, requester" aria-label="Search approval requests" />
+        </label>
+        {facets ? (
+        <div className="ic-chipset" role="group" aria-label="Origin">
+          {ORIGINS.map((origin) => (
+            <button key={origin} type="button" className={`ic-chip ${query.origins.includes(origin) ? "active" : ""}`} aria-pressed={query.origins.includes(origin)} onClick={() => setQuery((current) => ({ ...current, origins: toggle(current.origins, origin), page: 1 }))}>
+              {ORIGIN_LABEL[origin]}
+              <small>{facets.origin[origin] ?? 0}</small>
+            </button>
+          ))}
         </div>
-        <div className="drawer-footer">{selected.status === "Approved" && !external ? <Button variant="primary" disabled={loading} onClick={retry}>{loading ? <LoaderCircle size={14} /> : <Check size={14} />} Execute stored action</Button> : <><Button disabled={selected.status !== "Pending" || selected.restricted || !reviewed.includes(selected.id)} onClick={() => setConfirm("reject")}><Ban size={14} /> Reject</Button><Button variant="primary" disabled={selected.status !== "Pending" || selected.restricted || !reviewed.includes(selected.id)} onClick={() => setConfirm("approve")}><Check size={14} /> Approve</Button></>}</div>
-      </aside></>}
+        ) : null}
+        <label className="ic-select">
+          Operation
+          <select value={query.operations[0] ?? ""} onChange={(event) => setQuery((current) => ({ ...current, operations: event.target.value ? [event.target.value] : [], page: 1 }))} aria-label="Filter by operation">
+            <option value="">All operations</option>
+            {Object.keys(OPERATION_LABEL).map((key) => (
+              <option key={key} value={key}>
+                {OPERATION_LABEL[key]}
+                {facets ? ` (${facets.operation[key] ?? 0})` : ""}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="ic-select">
+          Sort
+          <select value={query.sort} onChange={(event) => setQuery((current) => ({ ...current, sort: event.target.value as ApprovalQuery["sort"], page: 1 }))} aria-label="Sort approvals">
+            <option value="newest">Newest first</option>
+            <option value="oldest">Oldest first</option>
+            <option value="expiring">Deadline soonest</option>
+          </select>
+        </label>
+      </section>
 
-      <Modal open={confirm !== null} title={confirm === "approve" ? "Approve request?" : "Reject request?"} description={confirm === "approve" ? "The request will be approved for controlled execution." : "Explain why this request should not proceed."} onClose={() => setConfirm(null)}>
-        <div className="dialog-body">{confirm === "approve" ? <div className="review-callout"><ShieldCheck size={17} /><span><strong>Review complete</strong><p>You reviewed the business summary, expected outcome, and affected records.</p></span></div> : <label className="field"><span>Rejection reason</span><textarea autoFocus value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Provide a reason for the requester" /></label>}</div>
-        <div className="dialog-footer"><Button onClick={() => setConfirm(null)}>Cancel</Button><Button variant={confirm === "approve" ? "primary" : "danger"} disabled={confirm === "reject" && reason.trim().length < 8} onClick={decide}>{confirm === "approve" ? "Confirm approval" : "Reject request"}</Button></div>
-      </Modal>
+      <div className={`ic-layout ${wide ? "with-detail" : ""}`}>
+        <section className="panel ic-directory" aria-labelledby="ap-directory-title">
+          <div className="panel-header">
+            <div>
+              <h2 id="ap-directory-title">Requests</h2>
+              <p>{loading && !page ? "Loading…" : `${total.toLocaleString("en-US")} ${filtered ? "matching" : "pending"} request${total === 1 ? "" : "s"}${total > PAGE_SIZE ? ` · showing ${(query.page - 1) * PAGE_SIZE + 1}–${Math.min(total, query.page * PAGE_SIZE)}` : ""}`}</p>
+            </div>
+          </div>
+          {error ? (
+            <div className="state-banner error" role="alert">
+              <CircleAlert size={16} />
+              <span>
+                <strong>Could not load approvals</strong>
+                <small>{error}</small>
+              </span>
+              <Button size="sm" onClick={() => void loadList()}>
+                Retry
+              </Button>
+            </div>
+          ) : null}
+          {loading && !page ? (
+            <div className="ic-skeleton" role="status" aria-label="Loading approvals">
+              {[0, 1, 2, 3].map((item) => (
+                <span key={item} />
+              ))}
+            </div>
+          ) : page && page.items.length === 0 && !error ? (
+            <div className="module-empty">
+              <Check size={24} />
+              <strong>{emptyMessage(filtered, everAny).title}</strong>
+              <p>{emptyMessage(filtered, everAny).body}</p>
+              {filtered ? (
+                <Button size="sm" onClick={() => { setSearch(""); setQuery({ ...DEFAULT_QUERY }); }}>
+                  Reset filters
+                </Button>
+              ) : null}
+            </div>
+          ) : (
+            <ul className="ic-list" aria-label="Approval requests">
+              {(page?.items ?? []).map((item) => (
+                <li key={item.id}>
+                  <ApprovalRowButton row={item} selected={item.id === selectedId} onSelect={() => void openDetail(item.id)} />
+                </li>
+              ))}
+            </ul>
+          )}
+          {total > PAGE_SIZE ? (
+            <div className="pager" role="navigation" aria-label="Approval pages">
+              <Button size="sm" variant="ghost" disabled={query.page <= 1 || loading} onClick={() => setQuery((current) => ({ ...current, page: current.page - 1 }))}>
+                <ChevronLeft size={14} /> Previous
+              </Button>
+              <span>
+                Page {query.page} of {pageCount}
+              </span>
+              <Button size="sm" variant="ghost" disabled={query.page >= pageCount || loading} onClick={() => setQuery((current) => ({ ...current, page: current.page + 1 }))}>
+                Next <ChevronRight size={14} />
+              </Button>
+            </div>
+          ) : null}
+        </section>
+
+        {wide ? (
+          <aside className="ic-inspector" aria-label="Approval details">
+            {selectedId || detail ? (
+              inspector
+            ) : (
+              <div className="ic-placeholder">
+                <strong>Select a request</strong>
+                <p>See what would change, why it was proposed, the records it affects and what happened after the decision.</p>
+              </div>
+            )}
+          </aside>
+        ) : selectedId ? (
+          <>
+            <button className="drawer-backdrop" aria-label="Close approval details" onClick={closeDetail} />
+            <aside className="drawer ic-drawer" aria-label="Approval details">
+              {inspector}
+            </aside>
+          </>
+        ) : null}
+      </div>
+
+      {context && decision ? (
+        <Modal open title={decisionCopy(decision, context).title} description={decisionCopy(decision, context).description} onClose={() => (working ? undefined : setDecision(null))}>
+          <div className="dialog-body">
+            {decision === "reject" ? (
+              <label className="field">
+                <span>Reason for the requester</span>
+                <textarea autoFocus value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Say why this should not proceed (at least 8 characters)" />
+              </label>
+            ) : (
+              <ConfirmSummary context={context} />
+            )}
+            {decisionError ? (
+              <p className="ic-error" role="alert">
+                {decisionError}
+              </p>
+            ) : null}
+          </div>
+          <div className="dialog-footer">
+            <Button disabled={working !== ""} onClick={() => setDecision(null)}>
+              Cancel
+            </Button>
+            <Button variant={decisionCopy(decision, context).tone} disabled={working !== "" || (decision === "reject" && reason.trim().length < 8)} onClick={() => void submitDecision()}>
+              {working === decision ? <LoaderCircle size={14} className="ic-spin" /> : null} {working === decision ? "Submitting…" : decisionCopy(decision, context).confirm}
+            </Button>
+          </div>
+        </Modal>
+      ) : null}
     </main>
   );
 }
+
+function ApprovalRowButton({ row, selected, onSelect }: { row: ApprovalRow; selected: boolean; onSelect: () => void }) {
+  const context = contextFor(row);
+  const summary = rowSummary(context);
+  const status = context.effective_status;
+  const deadline = deadlineText(status, row.expires_at);
+  const next = nextAction(context);
+  return (
+    <button type="button" className={`ic-row ap-row st-${status} ${selected ? "selected" : ""}`} aria-current={selected ? "true" : undefined} onClick={onSelect}>
+      <span className="ic-row-main">
+        <span className="ic-row-top">
+          <Badge tone={statusTone(status)}>{STATUS_SHORT[status] ?? status}</Badge>
+          <span className="ic-row-kind">{context.origin.label}</span>
+          {context.consequence.irreversible ? <span className="ap-flag">Irreversible</span> : null}
+        </span>
+        <strong>{summary.title}</strong>
+        <small className="ic-row-next">{summary.detail}</small>
+      </span>
+      <span className="ic-row-meta">
+        <span>{context.requested_by_name ?? "Workspace member"}</span>
+        <span>{relativeAge(row.created_at)}</span>
+        {deadline ? <span>{deadline}</span> : null}
+        {next ? <span className="ap-next">{next}</span> : null}
+      </span>
+    </button>
+  );
+}
+
+function ConfirmSummary({ context }: { context: ReturnType<typeof contextFor> }) {
+  const lines = context.fields.filter((field) => ["recipient", "subject", "body", "starts_at", "ends_at", "title"].includes(field.key));
+  return (
+    <div className="ap-confirm">
+      {lines.map((field) => (
+        <div key={field.key}>
+          <span>{field.label}</span>
+          <strong>{field.kind === "datetime" ? formatWhen(field.value) : field.value}</strong>
+        </div>
+      ))}
+      {context.changes.map((change) => (
+        <div key={change.field}>
+          <span>{change.label}</span>
+          <strong>
+            {change.current ?? "unknown"} → {change.proposed}
+          </strong>
+        </div>
+      ))}
+      <p className="ic-fineprint">{context.consequence.summary}</p>
+    </div>
+  );
+}
+
+function RecordList({ records, onAction }: { records: ApprovalRecord[]; onAction: (action: RecordAction) => void }) {
+  return (
+    <ul className="ic-records">
+      {records.map((record) => {
+        const action = recordAction(record);
+        const note = recordStateNote(record);
+        return (
+          <li key={`${record.role}-${record.id}`}>
+            <span>
+              <strong>{record.label}</strong>
+              <small>
+                {ROLE_LABEL[record.role] ?? record.role}
+                {record.status ? ` · ${record.status}` : ""}
+                {record.detail ? ` · ${record.detail}` : ""}
+                {note ? ` · ${note}` : ""}
+              </small>
+            </span>
+            {action ? (
+              <Button size="sm" variant="ghost" aria-label={`${action.label}: ${record.label}`} onClick={() => onAction(action)}>
+                {action.label}
+              </Button>
+            ) : null}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function ApprovalInspector({
+  row,
+  loading,
+  error,
+  showClose,
+  working,
+  onClose,
+  onApprove,
+  onReject,
+  onExecute,
+  onRecordAction,
+  onRetry,
+}: {
+  row: ApprovalRow | null;
+  loading: boolean;
+  error: string;
+  showClose: boolean;
+  working: "" | "approve" | "reject" | "execute";
+  onClose: () => void;
+  onApprove: () => void;
+  onReject: () => void;
+  onExecute: () => void;
+  onRecordAction: (action: RecordAction) => void;
+  onRetry: () => void;
+}) {
+  const [techOpen, setTechOpen] = useState(false);
+  const context = useMemo(() => (row ? contextFor(row) : null), [row]);
+  if (error && !row) {
+    return (
+      <div className="ic-detail">
+        <div className="state-banner error" role="alert">
+          <CircleAlert size={16} />
+          <span>
+            <strong>Could not load this request</strong>
+            <small>{error}</small>
+          </span>
+          <Button size="sm" onClick={onRetry}>
+            Retry
+          </Button>
+        </div>
+      </div>
+    );
+  }
+  if (!row || !context) {
+    return (
+      <div className="ic-detail" role="status">
+        <div className="ic-skeleton">
+          <span />
+          <span />
+        </div>
+      </div>
+    );
+  }
+  const status = context.effective_status;
+  const summary = rowSummary(context);
+  const deadline = deadlineText(status, row.expires_at);
+  const entityRecords = context.records.filter((record) => ["company", "contact", "lead", "opportunity"].includes(record.role));
+  const originRecords = context.records.filter((record) => !["company", "contact", "lead", "opportunity"].includes(record.role));
+  const message = context.operation_key === "prepare_customer_response";
+  const body = context.fields.find((field) => field.key === "body");
+  const plainFields = context.fields.filter((field) => !(message && field.key === "body"));
+  // A justification that only repeats a listed detail, or the message itself, adds nothing.
+  const showWhy = Boolean(context.justification) && !context.fields.some((field) => field.value === context.justification);
+  const exec = executeCopy(context);
+  const studio = context.origin.kind === "studio";
+  return (
+    <div className="ic-detail" aria-busy={loading}>
+      <header className="ic-detail-head">
+        <div className="ic-row-top">
+          <Badge tone={statusTone(status)}>{STATUS_SHORT[status] ?? status}</Badge>
+          <span className="ic-row-kind">{context.operation}</span>
+          {context.consequence.irreversible ? <span className="ap-flag">Irreversible</span> : null}
+          {showClose ? (
+            <Button className="ic-detail-close" variant="ghost" size="icon" aria-label="Close approval details" onClick={onClose}>
+              <X size={17} />
+            </Button>
+          ) : null}
+        </div>
+        <h2>{summary.title}</h2>
+        <span className="ic-detail-sub">
+          Requested by {context.requested_by_name ?? "a workspace member"} · {context.origin.label}
+          {context.origin.detail ? ` (${context.origin.detail})` : ""} · {formatWhen(row.created_at)}
+        </span>
+      </header>
+
+      <section className="ic-block ap-decision" aria-label="Decision">
+        <h3>Decision and outcome</h3>
+        <p className="ic-state-line">
+          <strong>{STATUS_LABEL[status] ?? status}.</strong> {STATUS_MEANING[status] ?? ""}
+        </p>
+        {row.decided_at ? (
+          <p className="ic-fineprint">
+            {status === "rejected" ? "Rejected" : "Approved"} by {context.decided_by_name ?? "an administrator"} · {formatWhen(row.decided_at)}
+            {row.decision_note ? ` · “${row.decision_note}”` : ""}
+          </p>
+        ) : null}
+        {deadline ? <p className="ic-fineprint">{deadline}{status === "approved" ? ". Execute before then or the approval lapses." : ""}</p> : null}
+        {context.blockers.length > 0 ? (
+          <div className="ic-note warn" role="alert">
+            <AlertTriangle size={13} />
+            <span>
+              <strong>Cannot run as proposed.</strong> {context.blockers.map((blocker) => blocker.message).join(" ")} Reject it, or request a new one.
+            </span>
+          </div>
+        ) : null}
+        <div className="ic-actions">
+          {context.can_decide ? (
+            <>
+              <Button size="sm" variant="primary" disabled={working !== "" || context.blockers.length > 0} onClick={onApprove}>
+                <Check size={13} /> Approve…
+              </Button>
+              <Button size="sm" variant="secondary" disabled={working !== ""} onClick={onReject}>
+                Reject…
+              </Button>
+            </>
+          ) : null}
+          {context.can_execute ? (
+            <Button size="sm" variant="primary" disabled={working !== ""} onClick={onExecute}>
+              {working === "execute" ? <LoaderCircle size={13} className="ic-spin" /> : null} {working === "execute" ? "Executing…" : exec.label}
+            </Button>
+          ) : null}
+        </div>
+        {context.can_execute ? <p className="ic-fineprint">{exec.description}</p> : null}
+        {status === "pending" && !context.can_decide ? (
+          <p className="ic-fineprint">
+            <LockKeyhole size={11} /> Only an administrator can approve or reject. You can review everything here.
+          </p>
+        ) : null}
+        {status === "approved" && studio ? <p className="ic-fineprint">This workflow resumes when approved, so it should already be running or finished.</p> : null}
+      </section>
+
+      <section className="ic-block" aria-label="Requested operation">
+        <h3>What is being requested</h3>
+        <p>{context.consequence.summary}</p>
+        {showWhy ? (
+          <>
+            <h3>Why</h3>
+            <p>{context.justification}</p>
+          </>
+        ) : null}
+        {plainFields.length > 0 ? (
+          <dl className="ic-facts">
+            {plainFields.map((field) => (
+              <div key={field.key}>
+                <dt>{field.label}</dt>
+                <dd>{field.kind === "datetime" ? formatWhen(field.value) : field.value}</dd>
+              </div>
+            ))}
+          </dl>
+        ) : null}
+        {message && body ? (
+          <figure className="ap-message" aria-label="Proposed message">
+            <figcaption>Message as it will be sent</figcaption>
+            <pre>{body.value}</pre>
+          </figure>
+        ) : null}
+      </section>
+
+      {context.changes.length > 0 ? (
+        <section className="ic-block" aria-label="Proposed changes">
+          <h3>Proposed change</h3>
+          <table className="ap-changes">
+            <thead>
+              <tr>
+                <th scope="col">Field</th>
+                <th scope="col">Current value</th>
+                <th scope="col">Proposed</th>
+              </tr>
+            </thead>
+            <tbody>
+              {context.changes.map((change) => (
+                <tr key={change.field} className={change.changed === false ? "same" : ""}>
+                  <th scope="row">{change.label}</th>
+                  <td>{change.current ?? <em>Not available</em>}</td>
+                  <td>
+                    {change.proposed}
+                    {change.changed === false ? <small> (already this value)</small> : null}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="ic-fineprint">{context.snapshot_note}</p>
+        </section>
+      ) : null}
+
+      {context.drift.some((item) => item.changed) ? (
+        <section className="ic-block" aria-label="Changes since proposal">
+          <h3>Changed since proposed</h3>
+          <dl className="ic-facts">
+            {context.drift
+              .filter((item) => item.changed)
+              .map((item) => (
+                <div key={item.field}>
+                  <dt>{item.label}</dt>
+                  <dd>
+                    {item.at_proposal} → {item.current ?? "no longer set"}
+                  </dd>
+                </div>
+              ))}
+          </dl>
+        </section>
+      ) : null}
+
+      <section className="ic-block" aria-label="Affected records">
+        <h3>
+          Affected records <small>{entityRecords.length}</small>
+        </h3>
+        {entityRecords.length > 0 ? <RecordList records={entityRecords} onAction={onRecordAction} /> : <p>This request is not linked to a CRM record.</p>}
+      </section>
+
+      {originRecords.length > 0 ? (
+        <section className="ic-block" aria-label="Origin">
+          <h3>Where it came from</h3>
+          <RecordList records={originRecords} onAction={onRecordAction} />
+        </section>
+      ) : null}
+
+      {["executed", "failed", "needs_attention", "executing", "approved"].includes(status) ? (
+        <section className="ic-block" aria-label="Execution">
+          <h3>Execution</h3>
+          <dl className="ic-facts">
+            <div>
+              <dt>Kind</dt>
+              <dd>{context.execution.kind === "external" ? "External delivery" : "Workspace change"}</dd>
+            </div>
+            <div>
+              <dt>Attempts</dt>
+              <dd>{context.execution.attempts ?? (status === "approved" ? "Not run yet" : "Not recorded")}</dd>
+            </div>
+            {context.execution.intent_status ? (
+              <div>
+                <dt>Delivery record</dt>
+                <dd>{context.execution.intent_status.replaceAll("_", " ")}</dd>
+              </div>
+            ) : null}
+            {context.execution.executed_at ? (
+              <div>
+                <dt>Executed</dt>
+                <dd>{formatWhen(context.execution.executed_at)}</dd>
+              </div>
+            ) : null}
+          </dl>
+          {context.execution.error_reason ? (
+            <div className="ic-note warn" role="status">
+              <Info size={13} />
+              <span>
+                <strong>{status === "needs_attention" ? "Outcome unknown." : "Reason."}</strong> {context.execution.error_reason}
+              </span>
+            </div>
+          ) : null}
+          {context.execution.guidance ? <p className="ic-fineprint">{context.execution.guidance}</p> : null}
+          {context.execution.result_records.length > 0 ? (
+            <>
+              <h3>Result</h3>
+              <RecordList records={context.execution.result_records} onAction={onRecordAction} />
+            </>
+          ) : null}
+        </section>
+      ) : null}
+
+      <section className="ic-block" aria-label="Technical details">
+        <button type="button" className="tech-details-toggle" aria-expanded={techOpen} onClick={() => setTechOpen((open) => !open)}>
+          <span>
+            <Code2 size={14} /> Exact stored payload
+          </span>
+          {techOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+        </button>
+        {techOpen ? (
+          <>
+            <pre>
+              <code>{JSON.stringify(row.payload, null, 2)}</code>
+            </pre>
+            {row.payload_hash ? <p className="mono">sha256 {row.payload_hash}</p> : null}
+            <p className="ic-fineprint">Approval is bound to this payload’s hash. If it changes, the approval is voided and nothing runs.</p>
+          </>
+        ) : null}
+      </section>
+    </div>
+  );
+}
+

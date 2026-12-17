@@ -7,7 +7,7 @@ async function signIn(page: Page): Promise<void> {
   await page.getByLabel("Email address").fill(admin.email);
   await page.getByLabel("Password").fill(admin.password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page.getByRole("heading", { level: 1, name: /Good morning/ })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: /^Overview$/ })).toBeVisible();
 }
 
 test.describe.configure({ mode: "serial" });
@@ -17,12 +17,12 @@ test("a CRM inquiry can create a follow-up task", async ({ page }) => {
   const navigation = page.getByRole("navigation", { name: "Primary navigation" });
   await navigation.getByRole("button", { name: "CRM" }).click();
   await page.getByRole("button", { name: "Inquiries", exact: true }).click();
-  await page.getByRole("button", { name: "Open Request for warehousing rates" }).click();
+  await page.getByRole("button", { name: /^Request for warehousing rates/ }).click();
   const created = page.waitForResponse((response) => response.url().includes("/workflow-tasks") && response.request().method() === "POST");
   await page.getByRole("button", { name: "Create follow-up" }).click();
   expect((await created).status()).toBe(201);
   await page.reload();
-  await expect(page.getByRole("heading", { level: 1, name: /Good morning/ })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: /^Overview$/ })).toBeVisible();
   await navigation.getByRole("button", { name: "CRM" }).click();
   await page.getByRole("button", { name: "Tasks", exact: true }).click();
   await expect(page.getByText("Follow up: Request for warehousing rates", { exact: true })).toBeVisible();
@@ -43,17 +43,26 @@ test("integration and paid-delivery safeguards are visible in the product", asyn
 
   await navigation.getByRole("button", { name: "Campaigns" }).click();
   await expect(page.getByText(/sandbox · ready\. Live customer delivery stays disabled/)).toBeVisible();
-  await expect(page.getByRole("button", { name: "Configure live schedule" })).toBeDisabled();
+  // The permanently disabled control was removed: there is no live scheduling to configure.
+  await expect(page.getByRole("button", { name: "Configure live schedule" })).toHaveCount(0);
 });
 
 test("overview and analytics expose reconciled seeded totals", async ({ page }) => {
   await signIn(page);
   const navigation = page.getByRole("navigation", { name: "Primary navigation" });
-  await expect(page.getByRole("button", { name: /Companies 1 Total accounts/ })).toBeVisible();
-  await expect(page.getByRole("button", { name: /Open inquiries 1 Awaiting response/ })).toBeVisible();
+  // Totals are reconciled against the records themselves; other specs add to the same database.
+  const session = await (await page.request.get("/api/v1/auth/me")).json();
+  const base = `/api/v1/organizations/${session.memberships[0].organization_id}`;
+  const total = async (resource: string) => (await (await page.request.get(`${base}/${resource}`)).json()).total as number;
+  const [companies, inquiries] = [await total("companies"), await total("inquiries")];
+  expect(companies).toBeGreaterThan(0);
+  expect(inquiries).toBeGreaterThan(0);
+  await expect(page.getByRole("button", { name: new RegExp(`^Companies ${companies} Total accounts`) })).toBeVisible();
+  await expect(page.getByRole("button", { name: new RegExp(`^Inquiries ${inquiries} Recorded in this workspace`) })).toBeVisible();
   await navigation.getByRole("button", { name: "Analytics" }).click();
-  await expect(page.getByRole("button", { name: /Companies 1 Company records/ })).toBeVisible();
-  await expect(page.getByRole("button", { name: /Open inquiries 1 1 inquiries/ })).toBeVisible();
+  // Analytics reports period activity; the company total stays on Overview, checked above.
+  const activity = page.getByRole("region", { name: "Activity in the period" });
+  await expect(activity.locator(".an-figure", { hasText: "Inquiries received" }).locator("dd > strong")).toHaveText(String(inquiries));
 });
 
 test("the narrow CRM layout retains accessible navigation and search", async ({ page }) => {

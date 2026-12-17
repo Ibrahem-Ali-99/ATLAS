@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 const admin = { email: "admin@example.com", password: "change-me-admin" };
 const modules: Array<[string, string | RegExp]> = [
-  ["Overview", /Good morning/],
+  ["Overview", /^Overview$/],
   ["Intelligence", "Intelligence Center"],
   ["CRM", "Companies"],
   ["Inbox", "Inbox"],
@@ -29,7 +29,7 @@ async function signIn(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   const response = await login;
   expect(response.ok(), `login status ${response.status()}`).toBe(true);
-  await expect(page.getByRole("heading", { level: 1, name: /Good morning/ })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: /^Overview$/ })).toBeVisible();
 }
 
 test.describe.configure({ mode: "serial" });
@@ -66,9 +66,15 @@ test("a company created in CRM stays in this organization", async ({ page }) => 
   await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("button", { name: "CRM" }).click();
   await page.getByRole("button", { name: "New company" }).click();
   await page.getByRole("dialog").getByLabel("Name").fill(companyName);
-  await page.getByRole("button", { name: "Create record" }).click();
+  const created = page.waitForResponse((response) => response.url().endsWith("/companies") && response.request().method() === "POST");
+  await page.getByRole("dialog").getByRole("button", { name: "Create company" }).click();
+  expect((await created).status()).toBe(201);
   await page.getByLabel("Search companies").fill(companyName);
-  await expect(page.getByRole("button", { name: `Open ${companyName}` })).toBeVisible();
+  // Reload so the row comes from the server, not from the form that just closed.
+  await page.reload();
+  await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("button", { name: "CRM" }).click();
+  await page.getByLabel("Search companies").fill(companyName);
+  await expect(page.getByLabel("Companies records").getByText(companyName, { exact: true })).toBeVisible();
 });
 
 test("Assistant answers a question in the workspace", async ({ page }) => {
@@ -108,8 +114,8 @@ test("an uploaded note is retrieved by semantic search", async ({ page }) => {
     const library = page.getByLabel("Knowledge documents");
     await expect(library.getByRole("button", { name: /gate-note/ })).toContainText("Indexed");
   }).toPass({ timeout: 90_000 });
-  await page.getByRole("button", { name: "Semantic search" }).click();
-  await page.getByLabel("Semantic knowledge search").fill(token);
+  await page.getByRole("tab", { name: "Passage search" }).click();
+  await page.getByLabel("Search knowledge passages").fill(token);
   await page.getByRole("button", { name: "Search", exact: true }).click();
   await expect(page.getByText(token)).toBeVisible({ timeout: 90_000 });
 });
@@ -143,6 +149,12 @@ test("a workflow approval can be granted", async ({ page }) => {
   }).toPass({ timeout: 20_000 });
   await page.getByRole("button", { name: "Approve internal step" }).click();
   await expect(page.getByText("Internal step approved")).toBeVisible();
+  // An active workflow counts against the plan limit, so leave none behind for later specs.
+  const session = await (await page.request.get("/api/v1/auth/me")).json();
+  const definitions = `/api/v1/organizations/${session.memberships[0].organization_id}/workflow-definitions`;
+  const rows = (await (await page.request.get(definitions)).json()) as { id: string; name: string }[];
+  const own = rows.find((row) => row.name === name)!;
+  expect((await page.request.post(`${definitions}/${own.id}/pause`, { headers: { "X-CSRF-Token": session.csrf_token } })).ok()).toBe(true);
 });
 
 test("analytics exports the opportunity report", async ({ page }) => {
@@ -170,28 +182,41 @@ test("the narrow layout still opens a module", async ({ page }) => {
 });
 
 test("a visitor cannot see the administrator company", async ({ page, browser }) => {
-  expect(companyName).not.toBe("");
   await signIn(page);
+  // This test owns its prerequisite, so it does not depend on an earlier test having passed.
+  const privateName = `Gate Private ${Date.now()}`;
+  const session = await (await page.request.get("/api/v1/auth/me")).json();
+  const created = await page.request.post(`/api/v1/organizations/${session.memberships[0].organization_id}/companies`, {
+    data: { name: privateName },
+    headers: { "X-CSRF-Token": session.csrf_token },
+  });
+  expect(created.status()).toBe(201);
   const visitor = await browser.newContext();
   const visitorPage = await visitor.newPage();
   try {
     await visitorPage.goto("/demo");
     await visitorPage.getByRole("button", { name: /Open the workspace|Launch interactive demo|Open interactive showcase/ }).click();
-    await expect(visitorPage.getByRole("heading", { level: 1, name: /Good morning/ })).toBeVisible({
+    await expect(visitorPage.getByRole("heading", { level: 1, name: /^Overview$/ })).toBeVisible({
       timeout: 180_000,
     });
     await expect(visitorPage.getByLabel("Breadcrumb")).toContainText("Harbor & Co.");
     await visitorPage.getByRole("navigation", { name: "Primary navigation" }).getByRole("button", { name: "CRM" }).click();
+    const records = visitorPage.getByLabel("Companies records");
     await visitorPage.getByLabel("Search companies").fill("Sable");
-    await expect(visitorPage.getByRole("button", { name: "Open Sable Fisheries" })).toBeVisible();
-    await visitorPage.getByLabel("Search companies").fill(companyName);
-    await expect(visitorPage.getByRole("button", { name: `Open ${companyName}` })).toHaveCount(0);
+    await expect(records.getByText("Sable Fisheries", { exact: true })).toBeVisible();
+    await visitorPage.getByLabel("Search companies").fill(privateName);
+    await expect(visitorPage.getByText("Nothing matches these filters")).toBeVisible();
+    await expect(records.getByText(privateName, { exact: true })).toHaveCount(0);
   } finally {
     await visitor.close();
   }
   await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("button", { name: "CRM" }).click();
+  const own = page.getByLabel("Companies records");
+  await page.getByLabel("Search companies").fill(privateName);
+  await expect(own.getByText(privateName, { exact: true })).toBeVisible();
   await page.getByLabel("Search companies").fill("Sable");
-  await expect(page.getByRole("button", { name: "Open Sable Fisheries" })).toHaveCount(0);
+  await expect(own.getByText(privateName, { exact: true })).toHaveCount(0);
+  await expect(own.getByText("Sable Fisheries", { exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "Open profile menu" }).click();
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByRole("heading", { name: "Welcome back" })).toBeVisible();

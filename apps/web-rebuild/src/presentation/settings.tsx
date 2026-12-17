@@ -745,7 +745,7 @@ export function SettingsWorkspace({
                       </li>
                     ))
                   ) : (
-                    <li>No administrative events are recorded yet.</li>
+                    <li>{administration ? "No administrative events are recorded yet." : "Activity is not available."}</li>
                   )}
                 </ul>
               </section>

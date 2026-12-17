@@ -117,6 +117,15 @@ function filterConversations(rows: ConversationRow[], params: URLSearchParams): 
   return items;
 }
 
+/** The snapshot predates the unread total, so it is added up from the recorded conversation list. */
+function recordedUnreadCount(responses: Record<string, ShowcaseResponse>, path: string): ShowcaseResponse | undefined {
+  const list = responses[requestKey("GET", splitPath(path).base.replace(/\/unread-count$/, ""))];
+  if (!list || !Array.isArray(list.body)) return undefined;
+  const rows = list.body as { unread_count?: number; archived_at?: string | null }[];
+  const unread = rows.filter((row) => !row.archived_at).reduce((sum, row) => sum + (row.unread_count ?? 0), 0);
+  return { status: 200, body: { unread_messages: unread } };
+}
+
 function findCandidateKeys(
   responses: Record<string, ShowcaseResponse>,
   method: string,
@@ -204,8 +213,12 @@ function transformBody(
     const page = body as PageBody<Record<string, unknown>>;
     if (!page?.items) return body;
     let items = page.items;
-    const status = params.get("status");
-    if (status) items = items.filter((item) => String(item.status ?? "") === status);
+    const statuses = params.getAll("status");
+    if (statuses.length) items = items.filter((item) => statuses.includes(String(item.status ?? "")));
+    const operations = params.getAll("operation");
+    if (operations.length) items = items.filter((item) => operations.includes(String(item.action_type ?? "")));
+    const needle = (params.get("q") ?? "").trim().toLowerCase();
+    if (needle) items = items.filter((item) => JSON.stringify(item.payload ?? {}).toLowerCase().includes(needle));
     const pageNum = Number(params.get("page") ?? "1");
     const pageSize = Number(params.get("page_size") ?? String(page.page_size ?? 100));
     return paginate(items, pageNum, pageSize);
@@ -282,13 +295,323 @@ function alternateLookupParams(path: string): string[] {
   return alternates;
 }
 
+type Recorded = Record<string, unknown>;
+
+/** The unified run view, derived only from the recorded Studio and agent runs. */
+function recordedExecutions(responses: Record<string, ShowcaseResponse>, path: string): ShowcaseResponse {
+  const { params } = splitPath(path);
+  const rows = new Map<string, Recorded>();
+  const names = new Map<string, string>();
+  for (const [key, entry] of Object.entries(responses)) {
+    const [base] = key.replace(/^GET /, "").split("?");
+    if (base.endsWith("/automation-studio/workflows") && Array.isArray(entry.body)) {
+      for (const workflow of entry.body as Recorded[]) names.set(String(workflow.id), String(workflow.name));
+    }
+  }
+  for (const [key, entry] of Object.entries(responses)) {
+    const [base] = key.replace(/^GET /, "").split("?");
+    const items = (entry.body as PageBody<Recorded> | null)?.items;
+    if (!items) continue;
+    if (base.includes("/automation-studio/workflows/") && base.endsWith("/runs")) {
+      for (const run of items) rows.set(String(run.id), studioExecution(run, names));
+    } else if (base.endsWith("/agent-runs")) {
+      for (const run of items) rows.set(String(run.id), agentExecution(run));
+    }
+  }
+  let items = [...rows.values()].sort((a, b) => String(b.started_at).localeCompare(String(a.started_at)));
+  for (const [param, field] of [["source", "source"], ["workflow_id", "workflow_id"], ["run_id", "id"]]) {
+    const wanted = params.get(param);
+    if (wanted) items = items.filter((item) => item[field] === wanted);
+  }
+  const after = params.get("started_after");
+  if (after) items = items.filter((item) => Date.parse(String(item.started_at)) >= Date.parse(after));
+  const counts: Record<string, number> = {};
+  for (const item of items) counts[String(item.state)] = (counts[String(item.state)] ?? 0) + 1;
+  const state = params.get("state");
+  if (state) items = items.filter((item) => item.state === state);
+  if (params.get("needs_action") === "true") {
+    items = items.filter((item) => ["awaiting_approval", "awaiting_execution", "failed", "needs_attention"].includes(String(item.state)));
+  }
+  const page = paginate(items, Number(params.get("page") ?? "1"), Number(params.get("page_size") ?? "20"));
+  return { status: 200, body: { ...page, state_counts: counts } };
+}
+
+function elapsed(start: unknown, end: unknown): number | null {
+  return start && end ? Math.max(0, (Date.parse(String(end)) - Date.parse(String(start))) / 1000) : null;
+}
+
+function studioExecution(run: Recorded, names: Map<string, string>): Recorded {
+  const steps = (run.steps as Recorded[] | undefined) ?? [];
+  return {
+    source: "studio_run",
+    id: run.id,
+    title: names.get(String(run.workflow_id)) ?? "Recorded workflow",
+    trigger: run.trigger_type,
+    state: run.state,
+    source_state: run.state,
+    started_at: run.started_at ?? run.created_at,
+    finished_at: run.finished_at ?? null,
+    duration_seconds: elapsed(run.started_at, run.finished_at),
+    current_step: null,
+    steps_done: steps.filter((step) => step.state === "succeeded").length,
+    steps_total: steps.length,
+    attempts: steps.reduce((total, step) => total + Number(step.attempts ?? 0), 0),
+    approval_ids: steps.map((step) => step.approval_id).filter(Boolean),
+    failure_code: run.state === "failed" ? run.error_code : null,
+    failure_message: run.state === "failed" ? run.error_message : null,
+    records: [],
+    // A recording cannot be cancelled or retried.
+    recovery: [],
+    workflow_id: run.workflow_id,
+    version: run.version ?? null,
+  };
+}
+
+function agentExecution(run: Recorded): Recorded {
+  const state = run.status === "completed" ? "succeeded" : run.status;
+  return {
+    source: "agent_run",
+    id: run.id,
+    title: `Inquiry agent: ${String(run.inquiry_subject ?? "recorded inquiry")}`,
+    trigger: "inquiry",
+    state,
+    source_state: run.status,
+    started_at: run.started_at,
+    finished_at: run.finished_at ?? null,
+    duration_seconds: elapsed(run.started_at, run.finished_at),
+    current_step: null,
+    steps_done: null,
+    steps_total: null,
+    attempts: 0,
+    approval_ids: [],
+    failure_code: null,
+    failure_message: run.error_message ?? null,
+    records: [],
+    recovery: [],
+    workflow_id: null,
+    version: null,
+  };
+}
+
+const PROBLEM_STATES = ["failed", "needs_attention"];
+const WAITING_STATES = ["awaiting_approval", "awaiting_execution", "queued", "running", "retry_scheduled"];
+
+function tally(rows: Recorded[]): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const row of rows) counts[String(row.state)] = (counts[String(row.state)] ?? 0) + 1;
+  return counts;
+}
+
+function allRuns(responses: Record<string, ShowcaseResponse>): Recorded[] {
+  const body = recordedExecutions(responses, "/executions?page_size=10000").body;
+  return (body as PageBody<Recorded>).items;
+}
+
+function executionSummary(runs: Recorded[]): Recorded {
+  const counts = tally(runs);
+  const completed = (counts.succeeded ?? 0) + (counts.failed ?? 0);
+  const times = runs
+    .filter((run) => (run.state === "succeeded" || run.state === "failed") && typeof run.duration_seconds === "number")
+    .map((run) => Number(run.duration_seconds))
+    .sort((a, b) => a - b);
+  const middle = Math.floor(times.length / 2);
+  const days = [...new Set(runs.map((run) => String(run.started_at).slice(0, 10)))].sort();
+  return {
+    studio_included: true,
+    total: runs.length,
+    by_state: counts,
+    by_source: [...new Set(runs.map((run) => String(run.source)))].sort().map((source) => {
+      const mine = runs.filter((run) => run.source === source);
+      const own = tally(mine);
+      return {
+        source,
+        total: mine.length,
+        succeeded: own.succeeded ?? 0,
+        failed: own.failed ?? 0,
+        needs_attention: own.needs_attention ?? 0,
+        waiting: WAITING_STATES.reduce((sum, state) => sum + (own[state] ?? 0), 0),
+      };
+    }),
+    success_rate: completed ? (counts.succeeded ?? 0) / completed : null,
+    completed_sample: completed,
+    durations: {
+      sample: times.length,
+      median_seconds: times.length ? (times.length % 2 ? times[middle] : (times[middle - 1] + times[middle]) / 2) : null,
+      average_seconds: times.length ? times.reduce((a, b) => a + b, 0) / times.length : null,
+    },
+    trend: days.map((day) => {
+      const own = tally(runs.filter((run) => String(run.started_at).startsWith(day)));
+      const total = Object.values(own).reduce((a, b) => a + b, 0);
+      const known = (own.succeeded ?? 0) + (own.failed ?? 0) + (own.needs_attention ?? 0);
+      return { day, succeeded: own.succeeded ?? 0, failed: own.failed ?? 0, needs_attention: own.needs_attention ?? 0, other: total - known };
+    }),
+  };
+}
+
+/** Recorded probabilities may be fractions or percentages; anything else is left out. */
+function fraction(value: unknown): number | null {
+  if (typeof value !== "number" || value < 0 || value > 100) return null;
+  return value <= 1 ? value : value / 100;
+}
+
+function pipelineSnapshot(responses: Record<string, ShowcaseResponse>, asOf: string): Recorded | undefined {
+  const all = recordedRows(responses, "/opportunities");
+  if (!all.length) return undefined;
+  const sum = (values: number[]) => (values.length ? values.reduce((a, b) => a + b, 0) : null);
+  const group = (items: Recorded[], by: (row: Recorded) => string) => {
+    const groups = new Map<string, Recorded[]>();
+    for (const item of items) groups.set(by(item), [...(groups.get(by(item)) ?? []), item]);
+    return [...groups.values()];
+  };
+  const closed = (row: Recorded) => row.stage === "won" || row.stage === "lost";
+  const amounts = (items: Recorded[]) => items.filter((row) => typeof row.value === "number").map((row) => Number(row.value));
+  return {
+    as_of: asOf,
+    open: group(all.filter((row) => !closed(row)), (row) => String(row.currency)).map((items) => {
+      const weighted = items.flatMap((row) => {
+        const chance = fraction(row.probability);
+        return typeof row.value === "number" && chance !== null ? [row.value * chance] : [];
+      });
+      return { currency: items[0].currency, count: items.length, valued_count: amounts(items).length, value: sum(amounts(items)), weighted_count: weighted.length, weighted_value: sum(weighted) };
+    }),
+    by_stage: group(all, (row) => `${row.stage}|${row.currency}`).map((items) => ({
+      stage: items[0].stage,
+      currency: items[0].currency,
+      count: items.length,
+      value: sum(amounts(items)),
+      terminal: closed(items[0]),
+    })),
+  };
+}
+
+function recordedRows(responses: Record<string, ShowcaseResponse>, collection: string): Recorded[] {
+  const rows = new Map<string, Recorded>();
+  for (const [key, entry] of Object.entries(responses)) {
+    const [base] = key.replace(/^GET /, "").split("?");
+    if (!base.endsWith(collection)) continue;
+    const items = Array.isArray(entry.body) ? (entry.body as Recorded[]) : ((entry.body as PageBody<Recorded> | null)?.items ?? []);
+    for (const row of items) if (!row.archived_at) rows.set(String(row.id), row);
+  }
+  return [...rows.values()];
+}
+
+/** Lead counts from the recorded status breakdown; the status sets match the server contract. */
+function leadMetrics(responses: Record<string, ShowcaseResponse>, body: Recorded): Recorded | undefined {
+  const statuses = body.lead_status as { status: string; count: number }[] | undefined;
+  if (!statuses) return undefined;
+  const total = (...names: string[]) => statuses.filter((row) => names.includes(row.status)).reduce((sum, row) => sum + row.count, 0);
+  const metrics: Recorded = {
+    total: statuses.reduce((sum, row) => sum + row.count, 0),
+    active: total("new", "contacted", "qualified"),
+    won: total("won"),
+    lost: total("lost"),
+    unqualified: total("unqualified"),
+    converted: new Set(recordedRows(responses, "/opportunities").map((row) => row.lead_id).filter(Boolean)).size,
+  };
+  // Ownership is only known when every lead is in the recording.
+  const leads = recordedRows(responses, "/leads");
+  if (leads.length === metrics.total) {
+    metrics.unassigned_active = leads.filter((lead) => !lead.owner_user_id && ["new", "contacted", "qualified"].includes(String(lead.status))).length;
+  }
+  return metrics;
+}
+
+/** Adds the figures the recording predates, computed only from records inside the same recording. */
+function withDerivedFigures(responses: Record<string, ShowcaseResponse>, path: string, response: ShowcaseResponse): ShowcaseResponse {
+  const { base } = splitPath(path);
+  const body = response.body as Recorded | null;
+  if (!body || response.status !== 200) return response;
+  if (base.endsWith("/analytics")) {
+    const period = body.period as { start: string; end: string } | undefined;
+    const runs = allRuns(responses);
+    const inPeriod = period
+      ? runs.filter((run) => String(run.started_at).slice(0, 10) >= period.start && String(run.started_at).slice(0, 10) <= period.end)
+      : runs;
+    body.lead_metrics ??= leadMetrics(responses, body);
+    body.pipeline ??= pipelineSnapshot(responses, period?.end ?? "");
+    body.executions ??= { period: executionSummary(inPeriod), current_by_state: tally(runs) };
+  } else if (base.endsWith("/diagnostics")) {
+    const runs = allRuns(responses);
+    const problems = runs.filter((run) => PROBLEM_STATES.includes(String(run.state)));
+    body.executions ??= { studio_included: true, by_state: tally(runs), problems_total: problems.length, recent_problems: problems.slice(0, 10) };
+  }
+  return response;
+}
+
+/**
+ * Views the recording did not capture. A document record and the passages an answer cited are
+ * already in the recording; anything else is reported as absent rather than filled in.
+ */
+function uncapturedView(responses: Record<string, ShowcaseResponse>, path: string): ShowcaseResponse | undefined {
+  const { base } = splitPath(path);
+  if (/\/documents\/[^/]+\/job$/.test(base)) return { status: 200, body: { status: "unavailable" } };
+  if (base.endsWith("/insights/coverage")) return { status: 200, body: { detectors: [] } };
+  if (base.endsWith("/crm-fields")) return { status: 200, body: { items: [] } };
+  if (/\/(company|contact|lead|opportunity)\/[^/]+\/fields$/.test(base)) return { status: 200, body: { values: {} } };
+
+  if (/\/(invitations|administration|onboarding|integrations\/webhook-keys|industry\/catalog)$/.test(base) && !responses[requestKey("GET", path)]) {
+    return notRecorded("This part of the workspace is not part of the recording.");
+  }
+
+  const match = /\/documents\/([0-9a-f-]{36})(\/chunks|\/preview)?$/.exec(base);
+  if (!match || responses[requestKey("GET", path)]) return undefined;
+  const [, documentId, view] = match;
+  if (!view) {
+    for (const [key, entry] of Object.entries(responses)) {
+      if (!/\/documents(\?|$)/.test(key)) continue;
+      const found = (entry.body as PageBody<Recorded>).items?.find((item) => item.id === documentId);
+      if (found) return { status: 200, body: clone(found) };
+    }
+    return undefined;
+  }
+  const cited = view === "/chunks" ? citedPassages(responses, documentId) : [];
+  if (cited.length) return { status: 200, body: { items: cited } };
+  return notRecorded("This document's text is not part of the recording.");
+}
+
+function notRecorded(message: string): ShowcaseResponse {
+  return { status: 404, body: { error: { code: "not_recorded", message } } };
+}
+
+function citedPassages(responses: Record<string, ShowcaseResponse>, documentId: string): Recorded[] {
+  const passages = new Map<string, Recorded>();
+  for (const [key, entry] of Object.entries(responses)) {
+    if (!key.includes("/conversations/")) continue;
+    const body = entry.body as Recorded | Recorded[];
+    const messages = (Array.isArray(body) ? body : (body.messages ?? [])) as { sources?: Recorded[] }[];
+    for (const source of messages.flatMap((message) => message.sources ?? [])) {
+      if (source.document_id !== documentId || !source.chunk_id) continue;
+      passages.set(String(source.chunk_id), {
+        id: source.chunk_id, document_id: documentId, document_title: source.title, content: source.excerpt,
+        page_number: source.page_number ?? null, chunk_index: passages.size, score: 0, section_path: null, source_locator: null,
+      });
+    }
+  }
+  return [...passages.values()];
+}
+
 export function resolveShowcaseGet(
+  responses: Record<string, ShowcaseResponse>,
+  method: string,
+  path: string,
+): ShowcaseResponse | undefined {
+  const response = recordedResponse(responses, method, path);
+  return response && withDerivedFigures(responses, path, response);
+}
+
+function recordedResponse(
   responses: Record<string, ShowcaseResponse>,
   method: string,
   path: string,
 ): ShowcaseResponse | undefined {
   const upper = method.toUpperCase();
   if (upper !== "GET" && upper !== "HEAD") return undefined;
+
+  if (splitPath(path).base.endsWith("/executions")) return recordedExecutions(responses, path);
+  if (splitPath(path).base.endsWith("/inbox/unread-count")) return recordedUnreadCount(responses, path);
+
+  const uncaptured = uncapturedView(responses, path);
+  if (uncaptured) return uncaptured;
 
   const direct = responses[requestKey(upper, path)];
   if (direct) return { status: direct.status, body: clone(direct.body) };

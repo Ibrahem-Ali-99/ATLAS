@@ -44,8 +44,13 @@ test.describe("Showcase accessibility (axe, incl. color-contrast)", () => {
     await page.locator(".run-drawer").waitFor({ state: "detached" });
 
     await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("button", { name: "Automation Studio" }).click();
-    await page.getByRole("heading", { name: "Run monitor" }).waitFor();
+    await page.getByRole("heading", { name: "Visual workflow builder" }).waitFor();
+    await page.locator(".studio-node strong").first().waitFor();
     await analyze(page, "automation-studio");
+
+    await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("button", { name: "Executions" }).click();
+    await page.getByRole("region", { name: "Execution history" }).getByRole("button").first().waitFor();
+    await analyze(page, "executions");
 
     await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("button", { name: "CRM" }).click();
     await analyze(page, "crm");
@@ -58,5 +63,11 @@ test.describe("Showcase accessibility (axe, incl. color-contrast)", () => {
 
     await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("button", { name: "Intelligence" }).click();
     await analyze(page, "intelligence");
+
+    for (const name of ["Inbox", "Analytics", "Monitoring"]) {
+      await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("button", { name: new RegExp(`^${name}`) }).click();
+      await page.getByRole("heading", { level: 1, name: new RegExp(`^${name}`) }).waitFor();
+      await analyze(page, name.toLowerCase());
+    }
   });
 });

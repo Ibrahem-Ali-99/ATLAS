@@ -2,6 +2,10 @@ import path from "node:path";
 
 import { defineConfig, devices } from "@playwright/test";
 
+import { scrubEnvironment } from "./scripts/safe-env.cjs";
+
+scrubEnvironment();
+
 const appRoot = __dirname;
 const showcasePort = process.env.ATLAS_SHOWCASE_SERVE_PORT ?? "4188";
 const pagesRoot = path.join(appRoot, ".showcase", "pages-root").replace(/\\/g, "/");
@@ -10,7 +14,7 @@ const baseURL = remoteBase ? `${remoteBase}/` : `http://127.0.0.1:${showcasePort
 
 export default defineConfig({
   testDir: "./e2e",
-  testMatch: /showcase-(static|a11y)\.spec\.ts/,
+  testMatch: /showcase-(static|a11y|routes)\.spec\.ts/,
   timeout: 120_000,
   expect: { timeout: 30_000 },
   fullyParallel: false,

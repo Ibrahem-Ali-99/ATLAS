@@ -3,7 +3,7 @@
   "responses": {
     "GET /api/v1/auth/me": {
       "body": {
-        "csrf_token": "p3eMYgYgthOtAAWWRp-e4H9x0QadQKXdrSU9Aw-XaWk",
+        "csrf_token": "showcase-recorded-csrf-not-valid",
         "demo": false,
         "demo_expires_at": null,
         "memberships": [
