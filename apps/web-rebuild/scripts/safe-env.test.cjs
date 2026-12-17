@@ -52,3 +52,16 @@ test("the configuration the test stack needs is kept", () => {
 
   assert.deepEqual(env, expected);
 });
+
+test("the seed accounts and test key CI supplies are kept only in CI", () => {
+  const supplied = { ATLAS_SECRET_KEY: CANARY };
+  for (const role of ["ADMIN", "STAFF", "OUTSIDER"]) {
+    for (const field of ["EMAIL", "PASSWORD", "NAME"]) supplied[`SEED_${role}_${field}`] = CANARY;
+  }
+
+  const inCi = scrubEnvironment({ CI: "true", ...supplied });
+  assert.deepEqual(inCi, { CI: "true", ...supplied });
+
+  // A developer's shell may hold real values; the local stack reads them from .env instead.
+  assert.deepEqual(scrubEnvironment({ ...supplied }), {});
+});

@@ -30,15 +30,19 @@ const PREFIXES = [
   /^(LC|XDG|PLAYWRIGHT|PW|POSTGRES)_/,
 ];
 
-function isAllowed(name) {
+// A CI checkout has no .env, so the workflow supplies throwaway seed accounts and a test key.
+const CI_ONLY = /^(SEED_(ADMIN|STAFF|OUTSIDER)_(EMAIL|PASSWORD|NAME)|ATLAS_SECRET_KEY)$/;
+
+function isAllowed(name, inCi) {
   const upper = name.toUpperCase(); // Windows names are case-insensitive.
-  return SYSTEM.has(upper) || PROJECT.has(upper) || PREFIXES.some((p) => p.test(upper));
+  return (inCi && CI_ONLY.test(upper)) || SYSTEM.has(upper) || PROJECT.has(upper) || PREFIXES.some((p) => p.test(upper));
 }
 
 /** Delete every variable that is not needed. Mutates and returns `env`. */
 function scrubEnvironment(env = process.env) {
+  const inCi = Boolean(env.CI);
   for (const name of Object.keys(env)) {
-    if (!isAllowed(name)) delete env[name];
+    if (!isAllowed(name, inCi)) delete env[name];
   }
   return env;
 }
