@@ -1,16 +1,30 @@
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
+  /** Messages the server tied to a request field, keyed by field name. */
+  readonly fieldErrors: Record<string, string>;
 
-  constructor(status: number, code: string, message: string) {
+  constructor(status: number, code: string, message: string, fieldErrors: Record<string, string> = {}) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.code = code;
+    this.fieldErrors = fieldErrors;
   }
 }
 
-type ErrorEnvelope = { error?: { code?: string; message?: string } };
+type ErrorDetail = { loc?: unknown[]; message?: string; msg?: string };
+type ErrorEnvelope = { error?: { code?: string; message?: string; details?: ErrorDetail[] } };
+
+export function fieldErrorsFrom(details: ErrorDetail[] | undefined): Record<string, string> {
+  const result: Record<string, string> = {};
+  for (const detail of details ?? []) {
+    const field = Array.isArray(detail.loc) ? detail.loc[detail.loc.length - 1] : undefined;
+    const message = detail.message ?? detail.msg;
+    if (typeof field === "string" && message && !(field in result)) result[field] = message;
+  }
+  return result;
+}
 
 let csrfToken: string | null = null;
 
@@ -55,6 +69,7 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
       response.status,
       payload?.error?.code ?? "request_failed",
       payload?.error?.message ?? "Request failed",
+      fieldErrorsFrom(payload?.error?.details),
     );
   }
   if (!body.trim()) {

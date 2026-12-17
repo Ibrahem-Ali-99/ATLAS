@@ -80,6 +80,13 @@ def _version_out(row: AutomationStudioVersion) -> dict[str, Any]:
         "graph_schema_version": row.graph_schema_version,
         "graph": row.definition,
         "validation": row.validation_summary,
+        # Why this graph could not be activated, so authors see it before publishing.
+        "activation_issues": [
+            issue.model_dump(mode="json")
+            for issue in runtime.validate_executable_graph(
+                GraphDefinition.model_validate(row.definition)
+            )
+        ],
         "created_by": row.created_by,
         "created_at": row.created_at,
         "published_at": row.published_at,
@@ -215,7 +222,20 @@ def list_studio_workflows(admin: Admin, db: DbSession) -> list[dict[str, Any]]:
         )
         .order_by(AutomationStudioWorkflow.updated_at.desc())
     ).all()
-    return [_workflow_out(row, _draft(db, row)) for row in rows]
+    latest = {
+        run.workflow_id: {"id": run.id, "state": run.state, "created_at": run.created_at}
+        for run in db.scalars(
+            select(AutomationStudioRun)
+            .where(AutomationStudioRun.organization_id == admin.organization.id)
+            .distinct(AutomationStudioRun.workflow_id)
+            .order_by(
+                AutomationStudioRun.workflow_id,
+                AutomationStudioRun.created_at.desc(),
+                AutomationStudioRun.id.desc(),
+            )
+        )
+    }
+    return [_workflow_out(row, _draft(db, row)) | {"last_run": latest.get(row.id)} for row in rows]
 
 
 @router.post("/workflows", status_code=201)
@@ -294,7 +314,9 @@ def save_studio_draft(
     )
     row.draft_version = next_version
     row.optimistic_version += 1
-    row.status = "draft"
+    # An active or disabled workflow keeps running its published version while edited.
+    if row.published_version is None:
+        row.status = "draft"
     db.add(version)
     record_event(
         db,
@@ -351,6 +373,8 @@ def publish_studio_workflow(
     draft = _draft(db, row)
     if draft.validation_summary.get("errors", 0):
         raise AppError(422, "invalid_graph", "Resolve graph errors before publishing")
+    if draft.version == row.published_version:
+        raise AppError(409, "nothing_to_publish", "There are no unpublished changes")
     draft.state = "published"
     draft.published_at = datetime.now(UTC)
     row.published_version = draft.version
@@ -392,6 +416,7 @@ def activate_studio_workflow(
         raise AppError(409, "published_version_missing", "The published version is unavailable")
     graph = GraphDefinition.model_validate(version.definition)
     issues = runtime.validate_executable_graph(graph)
+    issues += runtime.record_reference_issues(db, admin.organization.id, graph)
     if issues:
         raise AppError(
             422,

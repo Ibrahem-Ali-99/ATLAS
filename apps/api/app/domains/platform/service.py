@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.errors import AppError
-from app.domains.approvals.models import Approval, ApprovalStatus
+from app.domains.approvals.models import Approval, awaiting_decision
 from app.domains.audit.models import AuditEvent
 from app.domains.automation.models import (
     AutomationStudioWorkflow,
@@ -191,10 +191,7 @@ def overview(db: Session) -> dict[str, object]:
         )
         or 0
     )
-    pending_approvals = (
-        db.scalar(select(func.count(Approval.id)).where(Approval.status == ApprovalStatus.pending))
-        or 0
-    )
+    pending_approvals = db.scalar(select(func.count(Approval.id)).where(awaiting_decision())) or 0
     return {
         "registered_accounts": int(registered),
         "verified_accounts": int(verified),

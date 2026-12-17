@@ -1,107 +1,234 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { AlertTriangle, Bot, Check, ClipboardCheck, FileSearch, Lightbulb, RefreshCw, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AlertTriangle, Check, ChevronLeft, ChevronRight, RefreshCw, Search, SlidersHorizontal, X } from "lucide-react";
+import type { ContextAttachment, LaunchOrigin } from "@/data/assistantContext";
+import type { CrmTarget } from "@/data/crmQuery";
+import {
+  CATEGORIES,
+  CATEGORY_LABEL,
+  DETECTOR_LABEL,
+  SEVERITIES,
+  SEVERITY_LABEL,
+  STATES,
+  STATE_LABEL,
+  coverageNotice,
+  detectorLabel,
+  relativeAge,
+  severityTone,
+  type EntityAction,
+} from "@/data/intelligenceModel";
+import { ApiError } from "@/data/client";
 import {
   failureMessage,
   investigateInsight,
+  loadInsight,
+  loadInsightCoverage,
   loadInsights,
   prepareInsightProposal,
   refreshInsights,
   transitionInsight,
-  type IntelligenceInsight,
+  type DetectorCoverage,
+  type InsightCategory,
   type InsightProposal,
+  type InsightQuery,
+  type InsightSeverity,
+  type InsightState,
+  type IntelligenceDetail,
+  type IntelligenceInsight,
+  type IntelligencePage,
 } from "@/data/resources";
 import { Badge, Button } from "@/presentation/components";
+import { InsightInspector } from "@/presentation/intelligenceDetail";
+import { DetectionRules } from "@/presentation/intelligenceRules";
+import { showcaseEnabled } from "@/showcase/config.ts";
 
-type Filter = "all" | "sales" | "customer" | "operations";
+export type IntelligenceEntry = { nonce: number; insightId: string | null; detector: string | null };
 
-function tone(severity: IntelligenceInsight["severity"]): "neutral" | "blue" | "green" | "amber" | "red" {
-  if (severity === "critical" || severity === "high") return "red";
-  if (severity === "medium") return "amber";
-  return "blue";
+const PAGE_SIZE = 12;
+const DEFAULT_QUERY: Required<Pick<InsightQuery, "states" | "categories" | "severities" | "detectors" | "q" | "sort" | "page">> = {
+  states: ["active"],
+  categories: [],
+  severities: [],
+  detectors: [],
+  q: "",
+  sort: "priority",
+  page: 1,
+};
+
+function useWide(): boolean {
+  const [wide, setWide] = useState(true);
+  useEffect(() => {
+    const media = window.matchMedia("(min-width: 1100px)");
+    const update = () => setWide(media.matches);
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
+  return wide;
 }
 
-function readable(value: string): string {
-  return value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+function toggle<T>(list: T[], value: T): T[] {
+  return list.includes(value) ? list.filter((item) => item !== value) : [...list, value];
 }
 
 export function IntelligenceWorkspace({
+  isAdmin,
+  entry,
   onToast,
-  onOpenAssistant,
+  onAskAssistant,
+  onOpenCrm,
+  onOpenInbox,
+  onNavigate,
+  onOpenExecution,
+  onEntryConsumed,
 }: {
+  onOpenExecution: (runId: string) => void;
+  isAdmin: boolean;
+  entry: IntelligenceEntry;
+  onEntryConsumed: () => void;
   onToast: (message: string) => void;
-  onOpenAssistant: (prompt: string) => void;
+  onAskAssistant: (ref: ContextAttachment, origin: LaunchOrigin) => void;
+  onOpenCrm: (target: CrmTarget) => void;
+  onOpenInbox: (query: string) => void;
+  onNavigate: (label: string) => void;
 }) {
-  const [items, setItems] = useState<IntelligenceInsight[]>([]);
-  const [filter, setFilter] = useState<Filter>("all");
+  const wide = useWide();
+  const [tab, setTab] = useState<"findings" | "rules">("findings");
+  const [query, setQuery] = useState({ ...DEFAULT_QUERY });
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState<IntelligencePage | null>(null);
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
-  const [selected, setSelected] = useState<IntelligenceInsight | null>(null);
+  const [coverage, setCoverage] = useState<DetectorCoverage | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [detail, setDetail] = useState<IntelligenceDetail | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState("");
   const [proposal, setProposal] = useState<InsightProposal | null>(null);
   const [working, setWorking] = useState("");
+  const [refreshing, setRefreshing] = useState(false);
+  const listSeq = useRef(0);
+  const detailSeq = useRef(0);
+  const mounted = useRef(true);
 
-  const load = useCallback(async () => {
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      listSeq.current += 1;
+      detailSeq.current += 1;
+    };
+  }, []);
+
+  // Debounce the search box into the query. The query is the single source of truth, and
+  // every change reloads from the server, so counts and pages always describe the full dataset.
+  useEffect(() => {
+    const handle = window.setTimeout(() => setQuery((current) => (current.q === search ? current : { ...current, q: search, page: 1 })), 250);
+    return () => window.clearTimeout(handle);
+  }, [search]);
+
+  const loadList = useCallback(async () => {
+    const sequence = ++listSeq.current;
     setLoading(true);
     try {
-      const result = await loadInsights({ state: "active", category: filter });
-      setItems(result.items);
+      const result = await loadInsights({ ...query, pageSize: PAGE_SIZE });
+      if (sequence !== listSeq.current || !mounted.current) return;
+      setPage(result);
       setError("");
     } catch (caught) {
+      if (sequence !== listSeq.current || !mounted.current) return;
       setError(failureMessage(caught));
     } finally {
-      setLoading(false);
+      if (sequence === listSeq.current && mounted.current) setLoading(false);
     }
-  }, [filter]);
+  }, [query]);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    void loadList();
+  }, [loadList]);
 
-  const [page, setPage] = useState(1);
-  const pageSize = 8;
-  const highPriority = useMemo(
-    () => items.filter((item) => item.severity === "high" || item.severity === "critical").length,
-    [items],
-  );
-  const grouped = useMemo(() => {
-    const buckets = new Map<
-      string,
-      { sample: IntelligenceInsight; members: IntelligenceInsight[]; titles: Set<string> }
-    >();
-    for (const item of items) {
-      const key = item.detector_id;
-      const current = buckets.get(key);
-      if (current) {
-        current.members.push(item);
-        current.titles.add(item.title);
-        if (tone(item.severity) === "red" && tone(current.sample.severity) !== "red") {
-          current.sample = item;
-        }
+  const loadCoverage = useCallback(async () => {
+    try {
+      const result = await loadInsightCoverage();
+      if (mounted.current) setCoverage(result);
+    } catch {
+      if (mounted.current) setCoverage(null);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadCoverage();
+  }, [loadCoverage]);
+
+  const openDetail = useCallback(async (id: string) => {
+    const sequence = ++detailSeq.current;
+    setSelectedId(id);
+    setDetailLoading(true);
+    setDetailError("");
+    try {
+      const result = await loadInsight(id);
+      if (sequence !== detailSeq.current || !mounted.current) return;
+      setDetail(result);
+    } catch (caught) {
+      if (sequence !== detailSeq.current || !mounted.current) return;
+      const listed = page?.items.find((item) => item.id === id);
+      if (listed && caught instanceof ApiError && caught.code === "showcase_miss") {
+        // The static demonstration has no per-finding endpoint: show what the list recorded.
+        setDetail({ ...listed, lifecycle_events: [], rule: null, severity_basis: (listed.metrics.severity_basis as IntelligenceDetail["severity_basis"]) ?? null, entities: [], recurrence_count: 0 });
       } else {
-        buckets.set(key, { sample: item, members: [item], titles: new Set([item.title]) });
+        setDetail(null);
+        setDetailError(failureMessage(caught));
       }
+    } finally {
+      if (sequence === detailSeq.current && mounted.current) setDetailLoading(false);
     }
-    return [...buckets.values()].sort((left, right) => {
-      const rank = (severity: IntelligenceInsight["severity"]) =>
-        severity === "critical" ? 0 : severity === "high" ? 1 : severity === "medium" ? 2 : 3;
-      return rank(left.sample.severity) - rank(right.sample.severity) || right.members.length - left.members.length;
-    });
-  }, [items]);
-  const pageCount = Math.max(1, Math.ceil(grouped.length / pageSize));
-  const visible = grouped.slice((page - 1) * pageSize, page * pageSize);
+  }, [page]);
 
+  // A link from the Overview names a finding or a detector. Apply it once per navigation.
+  const appliedEntry = useRef(0);
+  const linkedInsight = useRef<string | null>(null);
   useEffect(() => {
-    setPage(1);
-  }, [filter, items.length]);
+    if (entry.nonce === appliedEntry.current) return;
+    appliedEntry.current = entry.nonce;
+    if (!entry.insightId && !entry.detector) return;
+    setTab("findings");
+    linkedInsight.current = entry.insightId;
+    onEntryConsumed();
+    if (entry.insightId) {
+      void openDetail(entry.insightId);
+    } else if (entry.detector) {
+      setSearch("");
+      setSelectedId(null);
+      setDetail(null);
+      setQuery({ ...DEFAULT_QUERY, detectors: [entry.detector] });
+    }
+  }, [entry, openDetail, onEntryConsumed]);
+
+  // A finding opened from a link may not be active: show the state it is actually in.
+  useEffect(() => {
+    if (!detail || linkedInsight.current !== detail.id) return;
+    linkedInsight.current = null;
+    setQuery((current) => (current.states.includes(detail.lifecycle_state) ? current : { ...current, states: [detail.lifecycle_state], page: 1 }));
+  }, [detail]);
+
+  const facets = page?.facets;
+  const total = page?.total ?? 0;
+  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const filtered = query.severities.length > 0 || query.categories.length > 0 || query.detectors.length > 0 || query.q.trim() !== "";
+  const notice = useMemo(() => coverageNotice(coverage?.detectors ?? []), [coverage]);
+  // Null means detection never ran; an absent value means a showcase recording that does not say.
+  const neverDetected = page?.last_run === null;
 
   async function refresh() {
     setRefreshing(true);
     try {
       const result = await refreshInsights();
-      onToast(`Detection completed: ${result.created_insights} new, ${result.updated_insights} refreshed`);
-      await load();
+      const partial = result.coverage.filter((item) => item.truncated).length;
+      onToast(
+        `Detection finished: ${result.created_insights} new, ${result.resolved_insights} resolved${partial ? `, partial coverage on ${partial} rule${partial === 1 ? "" : "s"}` : ""}`,
+      );
+      await Promise.all([loadList(), loadCoverage(), selectedId ? openDetail(selectedId) : Promise.resolve()]);
     } catch (caught) {
       setError(failureMessage(caught));
     } finally {
@@ -109,232 +236,393 @@ export function IntelligenceWorkspace({
     }
   }
 
-  async function transition(id: string, action: "acknowledge" | "dismiss") {
-    setWorking(id);
+  async function transition(item: IntelligenceInsight, action: "acknowledge" | "dismiss") {
+    setWorking(action);
     try {
-      await transitionInsight(id, action);
-      onToast(action === "acknowledge" ? "Insight acknowledged" : "Insight dismissed");
-      setSelected(null);
-      await load();
+      await transitionInsight(item.id, action);
+      onToast(action === "acknowledge" ? "Acknowledged. The condition is not marked as fixed." : "Dismissed. The condition is not marked as fixed.");
+      await Promise.all([loadList(), openDetail(item.id), loadCoverage()]);
     } catch (caught) {
-      setError(failureMessage(caught));
-    } finally {
-      setWorking("");
-    }
-  }
-
-  async function investigate(item: IntelligenceInsight) {
-    setWorking(item.id);
-    try {
-      const result = await investigateInsight(item.id);
-      onOpenAssistant(result.question);
-      onToast("Investigation context opened in Assistant");
-    } catch (caught) {
-      setError(failureMessage(caught));
+      setDetailError(failureMessage(caught));
+      await openDetail(item.id);
     } finally {
       setWorking("");
     }
   }
 
   async function prepare(item: IntelligenceInsight) {
-    setWorking(item.id);
+    setWorking("proposal");
     try {
       setProposal(await prepareInsightProposal(item.id));
     } catch (caught) {
-      setError(failureMessage(caught));
+      setDetailError(failureMessage(caught));
     } finally {
       setWorking("");
     }
   }
 
+  async function act(item: IntelligenceDetail, label: string, action: EntityAction) {
+    if (action.kind === "crm") {
+      onOpenCrm({ section: action.section, recordId: action.id });
+    } else if (action.kind === "inbox") {
+      onOpenInbox(label);
+    } else if (action.kind === "execution") {
+      onOpenExecution(action.runId);
+    } else if (action.kind === "navigate") {
+      onNavigate(action.destination);
+    } else {
+      setWorking(`assistant:${action.id}`);
+      try {
+        // Investigating reads current state and records the investigation. It sends nothing.
+        await investigateInsight(item.id);
+        onAskAssistant(
+          { type: action.contextType, id: action.id, label },
+          { workspace: "Intelligence", description: item.title, recordId: item.id },
+        );
+      } catch (caught) {
+        setDetailError(failureMessage(caught));
+      } finally {
+        setWorking("");
+      }
+    }
+  }
+
+  function openDraftInAssistant(draft: InsightProposal) {
+    const leadId = draft.payload.lead_id;
+    if (typeof leadId !== "string") {
+      onNavigate("Assistant");
+      return;
+    }
+    const lead = detail?.affected_entities.find((item) => item.id === leadId);
+    onAskAssistant(
+      { type: "lead", id: leadId, label: String(lead?.label ?? draft.title ?? "Lead") },
+      { workspace: "Intelligence", description: detail?.title ?? "Follow-up draft", recordId: draft.insight_id },
+    );
+  }
+
+  function clearFilters() {
+    setSearch("");
+    setQuery((current) => ({ ...DEFAULT_QUERY, states: current.states }));
+  }
+
+  function closeDetail() {
+    detailSeq.current += 1;
+    setSelectedId(null);
+    setDetail(null);
+    setDetailError("");
+  }
+
+  const inspector = (
+    <InsightInspector
+      detail={detail}
+      loading={detailLoading}
+      error={detailError}
+      working={working}
+      onRetry={selectedId ? () => void openDetail(selectedId) : undefined}
+      onTransition={(action) => detail && void transition(detail, action)}
+      onPrepare={() => detail && void prepare(detail)}
+      onAct={(label, action) => detail && void act(detail, label, action)}
+      onClose={closeDetail}
+      showClose={!wide}
+    />
+  );
+
   return (
-    <main className="intelligence-main">
+    <main className="intelligence-main ic">
       <div className="module-heading">
         <div>
-          <div className="eyebrow"><span className="live-dot" /> Proactive business intelligence</div>
+          <div className="eyebrow">
+            <span className="live-dot" /> Rule-based findings
+          </div>
           <h1>Intelligence Center</h1>
-          <p>Evidence-backed conditions from your stored records. Review and investigate—no external actions run from this screen.</p>
+          <p>Business conditions detected by explicit rules over your stored records. Every finding shows the rule, the threshold and the records behind it. No model is called and nothing is sent or executed from this screen.</p>
         </div>
         <div className="page-actions">
-          <Button variant="secondary" disabled={refreshing} onClick={() => void refresh()}><RefreshCw size={15} /> {refreshing ? "Scanning…" : "Refresh detection"}</Button>
+          {showcaseEnabled() ? (
+            <Badge>Read-only demonstration · detection does not run</Badge>
+          ) : (
+            <Button variant="secondary" disabled={refreshing} onClick={() => void refresh()}>
+              <RefreshCw size={15} className={refreshing ? "ic-spin" : undefined} /> {refreshing ? "Detecting…" : "Run detection"}
+            </Button>
+          )}
         </div>
       </div>
-      <section className="metric-grid" aria-label="Intelligence summary">
-        <div className="metric-card"><span className="metric-icon"><Lightbulb size={16} /></span><span className="metric-copy"><span className="metric-label">Active insights</span><strong>{items.length}</strong><span className="metric-meta">Current workspace conditions</span></span></div>
-        <div className="metric-card"><span className="metric-icon"><AlertTriangle size={16} /></span><span className="metric-copy"><span className="metric-label">High priority</span><strong>{highPriority}</strong><span className="metric-meta">High or critical severity</span></span></div>
-        <div className="metric-card"><span className="metric-icon"><ClipboardCheck size={16} /></span><span className="metric-copy"><span className="metric-label">Lifecycle</span><strong>Active</strong><span className="metric-meta">Acknowledged or dismissed conditions leave this list</span></span></div>
-      </section>
-      <section className="panel intelligence-panel" aria-labelledby="insight-list-heading">
-        <div className="panel-header">
-          <div><h2 id="insight-list-heading">What needs attention</h2><p>Each item links to the stored records and detector that produced it.</p></div>
-          <div className="intelligence-filters" role="group" aria-label="Filter insights">
-            {(["all", "sales", "customer", "operations"] as Filter[]).map((value) => <button key={value} className={filter === value ? "active" : ""} onClick={() => setFilter(value)}>{readable(value)}</button>)}
-          </div>
+
+      <div className="ic-tabs">
+        <div className="ic-tablist" role="tablist" aria-label="Intelligence sections">
+        <button role="tab" aria-selected={tab === "findings"} className={tab === "findings" ? "active" : ""} onClick={() => setTab("findings")}>
+          Findings
+        </button>
+        <button role="tab" aria-selected={tab === "rules"} className={tab === "rules" ? "active" : ""} onClick={() => setTab("rules")}>
+          <SlidersHorizontal size={14} /> Detection rules
+        </button>
         </div>
-        {error ? <div className="state-banner error" role="alert"><AlertTriangle size={16} /> {error}</div> : null}
-        {loading ? <div className="module-loading" role="status"><RefreshCw size={18} /> Loading insights…</div> : null}
-        {!loading && !items.length ? <div className="module-empty"><Check size={26} /><strong>No active conditions</strong><p>Nothing in this category currently needs attention. Use Refresh detection after new inquiries, overdue tasks, or stalled opportunities are recorded.</p></div> : null}
-        {!loading && items.length ? (
-          <>
-            <p className="detail-copy intelligence-list-meta">
-              {items.length} active condition{items.length === 1 ? "" : "s"} grouped into {grouped.length} priorit{grouped.length === 1 ? "y" : "ies"}.
-            </p>
-            <div className="intelligence-list">
-              {visible.map(({ sample, members, titles }) => {
-                const distinct = [...titles];
-                const title =
-                  members.length > 1 && distinct.length > 1
-                    ? `${readable(sample.detector_id)} across ${members.length} customer records`
-                    : sample.title;
-                const consequence =
-                  members.length > 1
-                    ? `${members.length} related conditions share this detector. Open any card to review the specific customer or workflow record.`
-                    : sample.description;
-                const entityLabel =
-                  sample.affected_entities.map((entity) => entity.label).filter(Boolean).join(" · ") ||
-                  `${sample.evidence.length} supporting record${sample.evidence.length === 1 ? "" : "s"}`;
-                return (
-                  <article className="intelligence-card" key={`${sample.detector_id}-${sample.id}`}>
-                    <div className="intelligence-card-top">
-                      <Badge tone={tone(sample.severity)}>{sample.severity}</Badge>
-                      <Badge>{readable(sample.lifecycle_state)}</Badge>
-                      <Badge>{readable(sample.category)}</Badge>
-                      <span>{readable(sample.detector_id)}</span>
-                      {members.length > 1 ? <Badge tone="blue">{members.length} related</Badge> : null}
-                    </div>
-                    <button className="intelligence-card-button" onClick={() => setSelected(sample)}>
-                      <strong>{title}</strong>
-                      <p>{consequence}</p>
-                    </button>
-                    <div className="intelligence-card-footer">
-                      <span>
-                        {entityLabel} · observed {new Date(sample.last_observed_at).toLocaleString()}
-                      </span>
-                      <div>
-                        <Button size="sm" onClick={() => void investigate(sample)} disabled={working === sample.id}>
-                          <Bot size={13} /> Investigate
-                        </Button>
-                        {sample.proposal_type ? (
-                          <Button size="sm" variant="primary" onClick={() => void prepare(sample)} disabled={working === sample.id}>
-                            Prepare draft
-                          </Button>
-                        ) : null}
-                      </div>
-                    </div>
-                    {members.length > 1 ? (
-                      <div className="intelligence-related">
-                        {members.slice(0, 6).map((member) => (
-                          <button key={member.id} type="button" onClick={() => setSelected(member)}>
-                            {member.title}
-                          </button>
-                        ))}
-                        {members.length > 6 ? <span>+{members.length - 6} more</span> : null}
-                      </div>
-                    ) : null}
-                  </article>
-                );
-              })}
-            </div>
-            {pageCount > 1 ? (
-              <div className="pager" role="navigation" aria-label="Insight pages">
-                <Button size="sm" variant="secondary" disabled={page <= 1} onClick={() => setPage((value) => value - 1)}>
-                  Previous
-                </Button>
-                <span>
-                  Page {page} of {pageCount}
-                </span>
-                <Button size="sm" variant="secondary" disabled={page >= pageCount} onClick={() => setPage((value) => value + 1)}>
-                  Next
-                </Button>
+        <span className="ic-lastrun" aria-live="polite">
+          {page?.last_run ? `Last detection ${relativeAge(page.last_run.finished_at ?? page.last_run.started_at)} (${page.last_run.trigger})` : neverDetected ? "Detection has not run yet" : ""}
+        </span>
+      </div>
+
+      {tab === "rules" ? (
+        <DetectionRules isAdmin={isAdmin} coverage={coverage} onToast={onToast} onSaved={() => void loadCoverage()} />
+      ) : (
+        <>
+          {notice.partial.length ? (
+            <div className="state-banner warning ic-notice" role="status">
+              <AlertTriangle size={16} />
+              <div>
+                <strong>Detection coverage is partial.</strong> Totals below count recorded findings, not every qualifying record.
+                <ul>
+                  {notice.partial.map((line) => (
+                    <li key={line}>{line}</li>
+                  ))}
+                </ul>
               </div>
+            </div>
+          ) : null}
+
+          <section className="ic-states" aria-label="Finding lifecycle">
+            {STATES.map((state) => {
+              const count = facets?.state?.[state];
+              const active = query.states.length === 1 && query.states[0] === state;
+              return (
+                <button
+                  key={state}
+                  className={active ? "active" : ""}
+                  aria-pressed={active}
+                  onClick={() => setQuery((current) => ({ ...current, states: [state], page: 1 }))}
+                >
+                  <span>{STATE_LABEL[state]}</span>
+                  <strong>{count ?? (loading ? "…" : 0)}</strong>
+                </button>
+              );
+            })}
+          </section>
+
+          <section className="ic-toolbar" aria-label="Filter findings">
+            <label className="ic-search">
+              <Search size={14} aria-hidden="true" />
+              <input
+                type="search"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Search findings or records"
+                aria-label="Search findings"
+              />
+            </label>
+            <div className="ic-chipset" role="group" aria-label="Severity">
+              {SEVERITIES.map((severity) => (
+                <button
+                  key={severity}
+                  className={`ic-chip sev-${severity} ${query.severities.includes(severity) ? "active" : ""}`}
+                  aria-pressed={query.severities.includes(severity)}
+                  onClick={() => setQuery((current) => ({ ...current, severities: toggle<InsightSeverity>(current.severities, severity), page: 1 }))}
+                >
+                  {SEVERITY_LABEL[severity]} <small>{facets?.severity?.[severity] ?? 0}</small>
+                </button>
+              ))}
+            </div>
+            <div className="ic-chipset" role="group" aria-label="Category">
+              {CATEGORIES.map((category) => (
+                <button
+                  key={category}
+                  className={`ic-chip ${query.categories.includes(category) ? "active" : ""}`}
+                  aria-pressed={query.categories.includes(category)}
+                  onClick={() => setQuery((current) => ({ ...current, categories: toggle<InsightCategory>(current.categories, category), page: 1 }))}
+                >
+                  {CATEGORY_LABEL[category]} <small>{facets?.category?.[category] ?? 0}</small>
+                </button>
+              ))}
+            </div>
+            <label className="ic-select">
+              <span>Rule</span>
+              <select
+                value={query.detectors[0] ?? ""}
+                onChange={(event) => setQuery((current) => ({ ...current, detectors: event.target.value ? [event.target.value] : [], page: 1 }))}
+              >
+                <option value="">All rules</option>
+                {Object.keys(DETECTOR_LABEL).map((id) => (
+                  <option key={id} value={id}>
+                    {DETECTOR_LABEL[id]} ({facets?.detector?.[id] ?? 0})
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="ic-select">
+              <span>Sort</span>
+              <select value={query.sort} onChange={(event) => setQuery((current) => ({ ...current, sort: event.target.value as "priority" | "recent" | "oldest", page: 1 }))}>
+                <option value="priority">Severity, longest-standing first</option>
+                <option value="recent">Newest detected</option>
+                <option value="oldest">Oldest detected</option>
+              </select>
+            </label>
+            {filtered ? (
+              <button type="button" className="text-button" onClick={clearFilters}>
+                <X size={13} /> Clear filters
+              </button>
             ) : null}
-          </>
-        ) : null}
-      </section>
-      {selected ? <>
-        <button className="drawer-backdrop" aria-label="Close insight details" onClick={() => setSelected(null)} />
-        <aside className="drawer" aria-label="Insight details">
-          <div className="drawer-header"><div><h2>{selected.title}</h2><p>{readable(selected.detector_id)} · version {selected.detector_version}</p></div><Button variant="ghost" size="icon" aria-label="Close insight details" onClick={() => setSelected(null)}><X size={17} /></Button></div>
-          <div className="drawer-content"><div className="detail-status"><span><Badge tone={tone(selected.severity)}>{selected.severity}</Badge> <Badge>{readable(selected.lifecycle_state)}</Badge></span><span>{selected.currency ? `Related currency ${selected.currency}` : "No currency on this condition"}</span></div><p className="detail-copy">{selected.description}</p><section className="drawer-section"><h3>Why it matters</h3><p className="detail-copy">{selected.suggested_investigation}</p></section><section className="drawer-section"><h3>Supporting records</h3>{selected.affected_entities.length ? selected.affected_entities.map((entity) => <div className="detail-card" key={`${entity.type}-${entity.id}`}><FileSearch size={15} /><span><strong>{entity.label || readable(entity.type)}</strong><small>{readable(entity.type)}</small></span></div>) : selected.evidence.map((entry) => <div className="detail-card" key={`${entry.record_type}-${entry.record_id}`}><FileSearch size={15} /><span><strong>{readable(entry.record_type)}</strong><small>{entry.record_id}</small></span></div>)}</section><section className="drawer-section"><h3>Recorded metrics</h3><dl className="intelligence-metrics">{Object.entries(selected.metrics).map(([key, value]) => <div key={key}><dt>{readable(key)}</dt><dd>{String(value)}</dd></div>)}</dl></section></div>
-          <div className="drawer-footer"><Button onClick={() => void transition(selected.id, "dismiss")} disabled={working === selected.id}>Dismiss</Button><Button onClick={() => void transition(selected.id, "acknowledge")} disabled={working === selected.id}>Acknowledge</Button>{selected.proposal_type ? <Button variant="primary" onClick={() => void prepare(selected)} disabled={working === selected.id}>Prepare draft</Button> : null}</div>
-        </aside>
-      </> : null}
-      {proposal ? <>
-        <button className="drawer-backdrop" aria-label="Close proposal" onClick={() => setProposal(null)} />
-        <aside className="drawer" aria-label="Proposed action"><div className="drawer-header"><div><h2>Review action draft</h2><p>No workspace mutation has been performed.</p></div><Button variant="ghost" size="icon" aria-label="Close proposal" onClick={() => setProposal(null)}><X size={17} /></Button></div><div className="drawer-content"><div className="permission-state"><ClipboardCheck size={17} /><span><strong>Approval-controlled proposal</strong><small>Review the exact payload before any future execution.</small></span></div><h3>{proposal.title || "No supported action"}</h3><p className="detail-copy">{proposal.summary}</p><pre className="correlation-card">{JSON.stringify(proposal.payload, null, 2)}</pre></div><div className="drawer-footer"><Button variant="secondary" onClick={() => setProposal(null)}>Close</Button></div></aside>
-      </> : null}
+          </section>
+
+          <div className={`ic-layout ${wide ? "with-detail" : ""}`}>
+            <section className="panel ic-directory" aria-labelledby="ic-directory-title">
+              <div className="panel-header">
+                <div>
+                  <h2 id="ic-directory-title">Findings</h2>
+                  <p>
+                    {loading && !page
+                      ? "Loading…"
+                      : `${total.toLocaleString("en-US")} ${filtered ? "matching" : STATE_LABEL[query.states[0] ?? "active"].toLowerCase()} finding${total === 1 ? "" : "s"}${total > PAGE_SIZE ? ` · showing ${(query.page - 1) * PAGE_SIZE + 1}–${Math.min(total, query.page * PAGE_SIZE)}` : ""}`}
+                  </p>
+                </div>
+              </div>
+              {error ? (
+                <div className="state-banner error" role="alert">
+                  <AlertTriangle size={16} /> {error}
+                  <Button size="sm" variant="secondary" onClick={() => void loadList()}>
+                    Retry
+                  </Button>
+                </div>
+              ) : null}
+              {loading && !page ? (
+                <div className="ic-skeleton" role="status" aria-label="Loading findings">
+                  {Array.from({ length: 5 }).map((_, index) => (
+                    <span key={index} />
+                  ))}
+                </div>
+              ) : null}
+              {!loading && !error && page && page.items.length === 0 ? (
+                <div className="module-empty">
+                  <Check size={26} />
+                  {filtered ? (
+                    <>
+                      <strong>No findings match these filters</strong>
+                      <p>Counts beside each filter show how many findings it would return.</p>
+                      <Button size="sm" variant="secondary" onClick={clearFilters}>
+                        Clear filters
+                      </Button>
+                    </>
+                  ) : neverDetected ? (
+                    <>
+                      <strong>Detection has not run yet</strong>
+                      <p>Run detection to evaluate this workspace&apos;s records against the rules.</p>
+                      <Button size="sm" variant="primary" onClick={() => void refresh()}>
+                        Run detection
+                      </Button>
+                    </>
+                  ) : (
+                    <>
+                      <strong>No {STATE_LABEL[query.states[0] ?? "active"].toLowerCase()} findings</strong>
+                      <p>The rules found nothing in this state. Detection runs automatically every few minutes.</p>
+                    </>
+                  )}
+                </div>
+              ) : null}
+              {page && page.items.length ? (
+                <ul className="ic-list" aria-label="Findings">
+                  {page.items.map((item) => (
+                    <li key={item.id}>
+                      <FindingRow item={item} selected={item.id === selectedId} onSelect={() => void openDetail(item.id)} />
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              {pageCount > 1 ? (
+                <div className="pager" role="navigation" aria-label="Finding pages">
+                  <Button size="sm" variant="secondary" disabled={query.page <= 1 || loading} onClick={() => setQuery((current) => ({ ...current, page: current.page - 1 }))}>
+                    <ChevronLeft size={14} /> Previous
+                  </Button>
+                  <span>
+                    Page {query.page} of {pageCount}
+                  </span>
+                  <Button size="sm" variant="secondary" disabled={query.page >= pageCount || loading} onClick={() => setQuery((current) => ({ ...current, page: current.page + 1 }))}>
+                    Next <ChevronRight size={14} />
+                  </Button>
+                </div>
+              ) : null}
+            </section>
+
+            {wide ? (
+              <aside className="ic-inspector" aria-label="Finding details">
+                {selectedId || detail ? (
+                  inspector
+                ) : (
+                  <div className="ic-placeholder">
+                    <strong>Select a finding</strong>
+                    <p>See the rule that fired, why it has this severity, the records involved and the supported next steps.</p>
+                  </div>
+                )}
+              </aside>
+            ) : selectedId ? (
+              <>
+                <button className="drawer-backdrop" aria-label="Close finding details" onClick={closeDetail} />
+                <aside className="drawer ic-drawer" aria-label="Finding details">
+                  {inspector}
+                </aside>
+              </>
+            ) : null}
+          </div>
+        </>
+      )}
+
+      {proposal ? (
+        <>
+          <button className="drawer-backdrop" aria-label="Close proposal" onClick={() => setProposal(null)} />
+          <aside className="drawer" aria-label="Proposed action">
+            <div className="drawer-header">
+              <div>
+                <h2>Review action draft</h2>
+                <p>Proposing only. Nothing has been created, sent or executed.</p>
+              </div>
+              <Button variant="ghost" size="icon" aria-label="Close proposal" onClick={() => setProposal(null)}>
+                <X size={17} />
+              </Button>
+            </div>
+            <div className="drawer-content">
+              <h3>{proposal.title || "No supported action"}</h3>
+              <p className="detail-copy">{proposal.summary}</p>
+              {proposal.supported ? <pre className="correlation-card">{JSON.stringify(proposal.payload, null, 2)}</pre> : null}
+              <p className="detail-copy">This draft has not been submitted anywhere. To act on it, ask the Assistant to prepare the follow-up: nothing is created until you confirm it there.</p>
+            </div>
+            <div className="drawer-footer">
+              <Button variant="secondary" onClick={() => setProposal(null)}>
+                Close
+              </Button>
+              {proposal.supported ? (
+                <Button variant="primary" onClick={() => { setProposal(null); openDraftInAssistant(proposal); }}>
+                  Continue in Assistant
+                </Button>
+              ) : null}
+            </div>
+          </aside>
+        </>
+      ) : null}
     </main>
   );
 }
 
-export function IntelligenceSummary({ onOpen }: { onOpen: () => void }) {
-  const [items, setItems] = useState<IntelligenceInsight[]>([]);
-  useEffect(() => {
-    loadInsights({ state: "active" }).then((result) => setItems(result.items)).catch(() => setItems([]));
-  }, []);
-  const grouped = useMemo(() => {
-    const buckets = new Map<string, { sample: IntelligenceInsight; count: number; entityCount: number; titles: Set<string> }>();
-    for (const item of items) {
-      const key = item.detector_id;
-      const current = buckets.get(key);
-      const entityCount = item.affected_entities?.length || item.evidence?.length || 1;
-      if (current) {
-        current.count += 1;
-        current.entityCount += entityCount;
-        current.titles.add(item.title);
-        if (tone(item.severity) === "red" && tone(current.sample.severity) !== "red") current.sample = item;
-      } else {
-        buckets.set(key, { sample: item, count: 1, entityCount, titles: new Set([item.title]) });
-      }
-    }
-    return [...buckets.values()]
-      .sort((left, right) => {
-        const rank = (severity: IntelligenceInsight["severity"]) =>
-          severity === "critical" ? 0 : severity === "high" ? 1 : severity === "medium" ? 2 : 3;
-        return rank(left.sample.severity) - rank(right.sample.severity) || right.count - left.count;
-      })
-      .slice(0, 4)
-      .map((bucket) => {
-        const distinctTitles = [...bucket.titles];
-        const title =
-          bucket.count > 1 && distinctTitles.length > 1
-            ? `${readable(bucket.sample.detector_id)} across ${bucket.count} records`
-            : bucket.sample.title;
-        return { ...bucket, summaryTitle: title };
-      });
-  }, [items]);
-  const totalConditions = items.length;
+function recordCount(item: IntelligenceInsight): number {
+  return item.affected_record_count ?? item.affected_entities.filter((entity) => entity.id && entity.type !== "owner").length;
+}
+
+function FindingRow({ item, selected, onSelect }: { item: IntelligenceInsight; selected: boolean; onSelect: () => void }) {
+  const recorded = relativeAge(item.first_detected_at);
   return (
-    <section className="panel intelligence-summary" aria-labelledby="intelligence-summary-heading">
-      <div className="panel-header">
-        <div>
-          <h2 id="intelligence-summary-heading">Intelligence Center</h2>
-          <p>
-            {totalConditions
-              ? `${totalConditions} active condition${totalConditions === 1 ? "" : "s"} · ${grouped.length} priorit${grouped.length === 1 ? "y" : "ies"} shown`
-              : "No active conditions found"}
-          </p>
-        </div>
-        <Button size="sm" onClick={onOpen}>Open center</Button>
-      </div>
-      {grouped.length ? (
-        <div className="intelligence-summary-list">
-          {grouped.map(({ sample, count, entityCount, summaryTitle }) => (
-            <button key={`${sample.detector_id}-${sample.id}`} onClick={onOpen}>
-              <Badge tone={tone(sample.severity)}>{sample.severity}</Badge>
-              <span>
-                <strong>{summaryTitle}</strong>
-                <small>
-                  {readable(sample.detector_id)}
-                  {count > 1 ? ` · ${count} related records` : entityCount > 1 ? ` · ${entityCount} supporting records` : ""}
-                </small>
-              </span>
-            </button>
-          ))}
-        </div>
-      ) : (
-        <div className="module-empty compact"><Check size={20} /><span>Detection is quiet for this workspace.</span></div>
-      )}
-    </section>
+    <button type="button" className={`ic-row sev-${item.severity} ${selected ? "selected" : ""}`} aria-current={selected ? "true" : undefined} onClick={onSelect}>
+      <span className="ic-row-main">
+        <span className="ic-row-top">
+          <Badge tone={severityTone(item.severity)}>{SEVERITY_LABEL[item.severity]}</Badge>
+          <span className="ic-row-kind">{detectorLabel(item.detector_id)}</span>
+          {item.lifecycle_state !== "active" ? <Badge tone={item.lifecycle_state === "resolved" ? "green" : "neutral"}>{STATE_LABEL[item.lifecycle_state as InsightState]}</Badge> : null}
+        </span>
+        <strong>{item.title}</strong>
+        <small className="ic-row-next">{item.suggested_investigation}</small>
+      </span>
+      <span className="ic-row-meta">
+        <span>
+          {recordCount(item)} record{recordCount(item) === 1 ? "" : "s"}
+        </span>
+        <span>{CATEGORY_LABEL[item.category]}</span>
+        <span title={new Date(item.first_detected_at).toLocaleString()}>Detected {recorded}</span>
+      </span>
+    </button>
   );
 }

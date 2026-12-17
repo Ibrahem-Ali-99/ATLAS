@@ -50,6 +50,12 @@ class ChunkOut(BaseModel):
     score: float
     section_path: str | None = None
     source_locator: str | None = None
+    embedding_model: str | None = None
+
+
+class UploadLimits(BaseModel):
+    max_bytes: int
+    extensions: list[str]
 
 
 class ChunkPage(BaseModel):

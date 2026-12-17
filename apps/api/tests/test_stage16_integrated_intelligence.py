@@ -205,7 +205,26 @@ def _seed_integrated_workspace(db: Session) -> dict[str, Any]:
         currency="EUR",
         probability=0.5,
     )
-    db.add_all([opportunity, euro])
+    # A second customer with small USD opportunities, so Aurora's share of the USD pipeline is
+    # a meaningful concentration (Phase 4.1 needs at least three opportunities and two customers).
+    second_company = Company(
+        organization_id=organization.id, name="Borealis Dental", origin=Origin.operational
+    )
+    db.add(second_company)
+    db.flush()
+    second_deals = [
+        Opportunity(
+            organization_id=organization.id,
+            company_id=second_company.id,
+            owner_user_id=user.id,
+            title=f"Borealis package {index}",
+            stage="qualified",
+            value=5000,
+            currency="USD",
+        )
+        for index in range(2)
+    ]
+    db.add_all([opportunity, euro, *second_deals])
     db.flush()
     overdue = WorkflowTask(
         organization_id=organization.id,
@@ -521,7 +540,9 @@ def test_frozen_integrated_scenario_pack(
             db.refresh(row)
             assert row.lifecycle_state == InsightState.resolved
         elif name == "lifecycle_recurrence":
-            row.lifecycle_state = InsightState.dismissed
+            # Phase 4.1: a dismissed condition that persists stays dismissed. Recurrence is a
+            # resolved condition that reappears.
+            row.lifecycle_state = InsightState.resolved
             db.commit()
             run_detection(db, organization.id)
             db.refresh(row)

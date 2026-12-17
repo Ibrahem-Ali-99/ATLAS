@@ -1,5 +1,6 @@
 """Tenant-scoped Assistant tools. Arguments cannot choose another organization."""
 
+import logging
 import re
 import time
 import uuid
@@ -8,7 +9,7 @@ from datetime import datetime
 from typing import Any, Literal, cast
 
 from pydantic import BaseModel, Field, ValidationError
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
@@ -28,9 +29,16 @@ from app.domains.assistant.business_intelligence import (
 from app.domains.assistant.entity_resolution import normalize, resolve_entity
 from app.domains.assistant.operations import ProposalDraft
 from app.domains.assistant.routing import Intent
-from app.domains.automation.models import WorkflowRun, WorkflowTask
+from app.domains.automation.models import WorkflowTask
 from app.domains.crm import service as crm
-from app.domains.crm.models import Contact, Lead, LeadStatus, Opportunity
+from app.domains.crm.metrics import (
+    ACTIVE_LEAD_STATUSES,
+    open_opportunity_condition,
+    overdue_task_conditions,
+)
+from app.domains.crm.models import Company, Contact, Lead, LeadStatus, Opportunity
+from app.domains.executions.schemas import ExecutionSource, ExecutionState
+from app.domains.executions.service import RUN_RECORDS, ExecutionFilter, list_executions
 from app.domains.identity.models import MembershipRole
 from app.domains.identity.service import list_team
 from app.domains.inbox.models import InboxConversation
@@ -53,7 +61,7 @@ _PROVIDER_CODES = {
     "embedding_failed",
     "embedding_dimension_mismatch",
 }
-_ATTENTION = (LeadStatus.new, LeadStatus.contacted, LeadStatus.qualified)
+_ATTENTION = ACTIVE_LEAD_STATUSES
 _LIMIT = 8
 _ORIGINAL_SEARCH_CHUNKS = search_chunks
 
@@ -68,11 +76,15 @@ class LeadArgs(BaseModel):
     needs_attention: bool = False
     status: LeadStatus | None = None
     unassigned_only: bool = False
+    company_id: uuid.UUID | None = None
     limit: int | None = Field(default=None, ge=1, le=8)
 
 
 class OpportunityArgs(QueryArgs):
     opportunity_id: uuid.UUID | None = None
+    company_id: uuid.UUID | None = None
+    open_only: bool = False
+    stalled_days: int | None = Field(default=None, ge=1, le=365)
 
 
 class InboxArgs(BaseModel):
@@ -83,6 +95,9 @@ class InboxArgs(BaseModel):
 class TaskArgs(BaseModel):
     query: str = Field(default="", max_length=200)
     overdue_only: bool = False
+    company_id: uuid.UUID | None = None
+    lead_id: uuid.UUID | None = None
+    contact_id: uuid.UUID | None = None
     limit: int | None = Field(default=None, ge=1, le=8)
 
 
@@ -119,6 +134,7 @@ class CustomerSummaryArgs(EntityArgs):
 
 class PriorityArgs(BaseModel):
     limit: int = Field(default=8, ge=1, le=8)
+    company_id: uuid.UUID | None = None
 
 
 class AnalyticsArgs(BaseModel):
@@ -155,6 +171,8 @@ class ToolOutcome:
     payload: dict[str, Any] = field(default_factory=dict)
     records: list[dict[str, str]] = field(default_factory=list)
     documents: list[RetrievedChunk] = field(default_factory=list)
+    # Retrieved but not confirmed to answer the question. Never evidence or a citation.
+    weak_documents: list[RetrievedChunk] = field(default_factory=list)
     error_message: str | None = None
     recovery: str | None = None
     proposal: ProposalDraft | None = None
@@ -228,7 +246,16 @@ def execute_tool(ctx: ToolContext, name: str, arguments: dict[str, Any]) -> Tool
             raise
         return _failed(name, parsed.model_dump(mode="json"), started, exc.message, None)
     except Exception:
-        return _failed(name, parsed.model_dump(mode="json"), started, "The lookup failed.", None)
+        logging.getLogger(__name__).exception("assistant tool %s failed", name)
+        label = name.replace("_", " ")
+        return _failed(
+            name,
+            parsed.model_dump(mode="json"),
+            started,
+            f"The {label} lookup failed on the server, so I have no result to report from it. "
+            "Nothing was changed. Try again in a moment.",
+            None,
+        )
     outcome.duration_ms = _elapsed(started)
     outcome.arguments = parsed.model_dump(mode="json")
     return cast(ToolOutcome, outcome)
@@ -392,7 +419,7 @@ def _list_leads(ctx: ToolContext, args: LeadArgs) -> ToolOutcome:
                 ctx.organization_id,
                 q=term,
                 status=status.value,
-                company_id=None,
+                company_id=args.company_id,
                 owner_user_id=None,
                 origin=None,
                 page=1,
@@ -409,7 +436,7 @@ def _list_leads(ctx: ToolContext, args: LeadArgs) -> ToolOutcome:
             ctx.organization_id,
             q=term,
             status=args.status.value if args.status is not None else None,
-            company_id=None,
+            company_id=args.company_id,
             owner_user_id=None,
             origin=None,
             page=1,
@@ -428,12 +455,17 @@ def _list_leads(ctx: ToolContext, args: LeadArgs) -> ToolOutcome:
                 )
             ).all()
         }
+    owner_ids = {row.owner_user_id for row in rows[:size] if row.owner_user_id}
+    owners = _user_names(ctx, owner_ids)
+    companies = _company_names(ctx, {row.company_id for row in rows[:size] if row.company_id})
     payload_rows = [
         {
             "title": row.title,
             "status": _enum(row.status),
             "notes": _clip(row.notes),
             "contact": (contact_names.get(row.contact_id) if row.contact_id is not None else None),
+            "company": companies.get(row.company_id) if row.company_id else None,
+            "owner": owners.get(row.owner_user_id) if row.owner_user_id else None,
         }
         for row in rows[:size]
     ]
@@ -445,6 +477,7 @@ def _list_leads(ctx: ToolContext, args: LeadArgs) -> ToolOutcome:
         "leads": payload_rows,
         "total": total,
         "needs_attention": args.needs_attention,
+        "unassigned_only": args.unassigned_only,
     }
     if args.limit is not None:
         payload["limited_to"] = size
@@ -469,23 +502,83 @@ def _list_members(ctx: ToolContext, args: QueryArgs) -> ToolOutcome:
     return _ok("list_members", payload, records[:size])
 
 
+def _user_names(ctx: ToolContext, ids: set[uuid.UUID]) -> dict[uuid.UUID, str]:
+    if not ids:
+        return {}
+    from app.domains.identity.models import User
+
+    return {
+        row_id: str(name)
+        for row_id, name in ctx.db.execute(select(User.id, User.full_name).where(User.id.in_(ids)))
+    }
+
+
+def _company_names(ctx: ToolContext, ids: set[uuid.UUID]) -> dict[uuid.UUID, str]:
+    if not ids:
+        return {}
+    return {
+        row_id: str(name)
+        for row_id, name in ctx.db.execute(
+            select(Company.id, Company.name).where(
+                Company.organization_id == ctx.organization_id, Company.id.in_(ids)
+            )
+        )
+    }
+
+
 def _list_opportunities(ctx: ToolContext, args: OpportunityArgs) -> ToolOutcome:
+    from datetime import UTC, timedelta
+
     size = _cap(args.limit)
-    query = select(Opportunity).where(
+    conditions = [
         Opportunity.organization_id == ctx.organization_id,
         Opportunity.archived_at.is_(None),
-    )
+    ]
     if args.opportunity_id is not None:
-        query = query.where(Opportunity.id == args.opportunity_id)
+        conditions.append(Opportunity.id == args.opportunity_id)
     elif args.query:
-        query = query.where(Opportunity.title.ilike(f"%{args.query}%"))
-    rows = list(ctx.db.scalars(query.order_by(Opportunity.updated_at.desc()).limit(size)).all())
+        conditions.append(Opportunity.title.ilike(f"%{args.query}%"))
+    if args.company_id is not None:
+        conditions.append(Opportunity.company_id == args.company_id)
+    if args.open_only or args.stalled_days is not None:
+        conditions.append(open_opportunity_condition())
+    now = datetime.now(UTC)
+    if args.stalled_days is not None:
+        conditions.append(Opportunity.updated_at < now - timedelta(days=args.stalled_days))
+    rows = list(
+        ctx.db.scalars(
+            select(Opportunity)
+            .where(*conditions)
+            .order_by(
+                Opportunity.updated_at.asc()
+                if args.stalled_days
+                else Opportunity.value.desc().nulls_last(),
+                Opportunity.title,
+            )
+            .limit(size)
+        ).all()
+    )
+    total = int(
+        ctx.db.scalar(select(func.count()).select_from(Opportunity).where(*conditions)) or 0
+    )
+    # Amounts stay in their own currency: one total per currency, never a mixed sum.
+    by_currency = {
+        str(currency).upper(): round(float(amount or 0), 2)
+        for currency, amount in ctx.db.execute(
+            select(Opportunity.currency, func.sum(Opportunity.value))
+            .where(*conditions)
+            .group_by(Opportunity.currency)
+        )
+    }
+    names = _company_names(ctx, {row.company_id for row in rows if row.company_id})
     payload_rows = [
         {
             "title": row.title,
             "stage": row.stage,
             "value": row.value,
             "currency": row.currency,
+            "company": names.get(row.company_id) if row.company_id else None,
+            "idle_days": max(0, (now - row.updated_at).days),
         }
         for row in rows
     ]
@@ -493,26 +586,112 @@ def _list_opportunities(ctx: ToolContext, args: OpportunityArgs) -> ToolOutcome:
         _crm("opportunity", row.id, row.title, f"{row.stage}. {row.value or ''} {row.currency}")
         for row in rows
     ]
-    payload: dict[str, Any] = {"opportunities": payload_rows, "total": len(rows)}
+    payload: dict[str, Any] = {
+        "opportunities": payload_rows,
+        "total": total,
+        "totals_by_currency": by_currency,
+        "open_only": args.open_only or args.stalled_days is not None,
+        "stalled_days": args.stalled_days,
+    }
+    if args.stalled_days is not None:
+        payload["stalled_basis"] = "days since the opportunity record was last updated"
     if args.limit is not None:
         payload["limited_to"] = size
     return _ok("list_opportunities", payload, records)
 
 
+def _task_scope(ctx: ToolContext, args: TaskArgs) -> list[Any]:
+    """Conditions that limit tasks to one company, lead or contact (all tenant-scoped)."""
+
+    scope: list[Any] = []
+    if args.lead_id is not None:
+        scope.append(WorkflowTask.lead_id == args.lead_id)
+    if args.contact_id is not None:
+        scope.append(WorkflowTask.contact_id == args.contact_id)
+    if args.company_id is not None:
+        org = ctx.organization_id
+        scope.append(
+            or_(
+                WorkflowTask.lead_id.in_(
+                    select(Lead.id).where(
+                        Lead.organization_id == org, Lead.company_id == args.company_id
+                    )
+                ),
+                WorkflowTask.contact_id.in_(
+                    select(Contact.id).where(
+                        Contact.organization_id == org, Contact.company_id == args.company_id
+                    )
+                ),
+                WorkflowTask.opportunity_id.in_(
+                    select(Opportunity.id).where(
+                        Opportunity.organization_id == org,
+                        Opportunity.company_id == args.company_id,
+                    )
+                ),
+            )
+        )
+    return scope
+
+
+def _task_companies(ctx: ToolContext, rows: list[WorkflowTask]) -> dict[uuid.UUID, str]:
+    """Company name per task, through its lead, contact or opportunity."""
+
+    org = ctx.organization_id
+
+    def link(model: Any, column: Any, ids: set[uuid.UUID]) -> dict[uuid.UUID, uuid.UUID]:
+        if not ids:
+            return {}
+        return {
+            row_id: company_id
+            for row_id, company_id in ctx.db.execute(
+                select(model.id, model.company_id).where(
+                    model.organization_id == org, model.id.in_(ids), model.company_id.is_not(None)
+                )
+            )
+        }
+
+    leads = link(Lead, "lead_id", {r.lead_id for r in rows if r.lead_id})
+    contacts = link(Contact, "contact_id", {r.contact_id for r in rows if r.contact_id})
+    opps = link(Opportunity, "opportunity_id", {r.opportunity_id for r in rows if r.opportunity_id})
+    company_of: dict[uuid.UUID, uuid.UUID] = {}
+    for row in rows:
+        found = (
+            (leads.get(row.lead_id) if row.lead_id else None)
+            or (contacts.get(row.contact_id) if row.contact_id else None)
+            or (opps.get(row.opportunity_id) if row.opportunity_id else None)
+        )
+        if found is not None:
+            company_of[row.id] = found
+    names = _company_names(ctx, set(company_of.values()))
+    return {task_id: names[cid] for task_id, cid in company_of.items() if cid in names}
+
+
 def _list_tasks(ctx: ToolContext, args: TaskArgs) -> ToolOutcome:
-    from datetime import UTC, datetime
+    from datetime import UTC
 
     size = _cap(args.limit)
     now = datetime.now(UTC)
-    query = select(WorkflowTask).where(
+    conditions = [
         WorkflowTask.organization_id == ctx.organization_id,
-        WorkflowTask.status == "open",
-    )
+        *_task_scope(ctx, args),
+    ]
     if args.overdue_only:
-        query = query.where(WorkflowTask.due_at.is_not(None), WorkflowTask.due_at < now)
+        # The shared overdue definition (any incomplete task past due), not only "open".
+        conditions.extend(overdue_task_conditions(now))
+    else:
+        conditions.append(WorkflowTask.status == "open")
     rows = list(
-        ctx.db.scalars(query.order_by(WorkflowTask.due_at.asc().nulls_last()).limit(size)).all()
+        ctx.db.scalars(
+            select(WorkflowTask)
+            .where(*conditions)
+            .order_by(WorkflowTask.due_at.asc().nulls_last(), WorkflowTask.title)
+            .limit(size)
+        ).all()
     )
+    total = int(
+        ctx.db.scalar(select(func.count()).select_from(WorkflowTask).where(*conditions)) or 0
+    )
+    companies = _task_companies(ctx, rows)
     payload_rows = [
         {
             "title": row.title,
@@ -520,6 +699,7 @@ def _list_tasks(ctx: ToolContext, args: TaskArgs) -> ToolOutcome:
             "due_at": None if row.due_at is None else row.due_at.isoformat(),
             "priority": row.priority,
             "overdue": row.due_at is not None and row.due_at < now,
+            "company": companies.get(row.id),
         }
         for row in rows
     ]
@@ -529,7 +709,7 @@ def _list_tasks(ctx: ToolContext, args: TaskArgs) -> ToolOutcome:
     ]
     payload: dict[str, Any] = {
         "tasks": payload_rows,
-        "total": len(rows),
+        "total": total,
         "overdue_only": args.overdue_only,
     }
     if args.limit is not None:
@@ -565,7 +745,13 @@ def _search_inbox(ctx: ToolContext, args: InboxArgs) -> ToolOutcome:
 
 
 def _analytics(ctx: ToolContext, _args: QueryArgs) -> ToolOutcome:
-    data = snapshot(ctx.db, ctx.organization_id, scope=DataScope.all)
+    data = snapshot(
+        ctx.db,
+        ctx.organization_id,
+        scope=DataScope.all,
+        include_studio=ctx.role == MembershipRole.admin,
+    )
+    runs_by_state = data["executions"]["current_by_state"]
     raw_qualification = data.get("qualification")
     qualification: dict[str, Any] = raw_qualification if isinstance(raw_qualification, dict) else {}
     notice = data.get("provenance_notice")
@@ -575,7 +761,9 @@ def _analytics(ctx: ToolContext, _args: QueryArgs) -> ToolOutcome:
         "inquiries_total": data.get("inquiries_total", 0),
         "open_leads": qualification.get("open", 0),
         "qualified_leads": qualification.get("qualified", 0),
-        "failed_runs": data.get("failed_runs", 0),
+        "failed_runs": runs_by_state.get("failed", 0),
+        "uncertain_runs": runs_by_state.get("needs_attention", 0),
+        "runs_awaiting_approval": runs_by_state.get("awaiting_approval", 0),
         "notice": notice if isinstance(notice, str) else "",
     }
     record = _crm(
@@ -594,32 +782,44 @@ def _knowledge(ctx: ToolContext, args: KnowledgeArgs) -> ToolOutcome:
     searcher = (
         search_chunks if search_chunks is not _ORIGINAL_SEARCH_CHUNKS else search_chunks_multi
     )
-    documents = [
-        item
-        for item in searcher(
+    # Both pipelines end in the same lexical support check (retrieval._split_by_support).
+    # Similarity is never turned into a pass mark here: it is not calibrated across
+    # embedding models, so only the evidence stages decide what counts as support.
+    found = list(
+        searcher(
             ctx.db,
             ctx.organization_id,
             args.query,
             ctx.embedder,
             limit=5,
             pipeline=cast(Literal["answerable"], PRODUCTION_PIPELINE),
+            include_weak=True,
         )
-        if item.confidence >= 0.5
-    ]
-    if not documents:
+    )
+    documents = [item for item in found if item.support == "supported"]
+    # A passage promoted by semantic assessment must not stop the lexical fallback pass.
+    if not any(item.basis == "lexical" for item in documents):
         fallback_pipeline: Literal["hybrid_full"] = "hybrid_full"
-        documents = [
-            item
-            for item in searcher(
+        found += list(
+            searcher(
                 ctx.db,
                 ctx.organization_id,
                 args.query,
                 ctx.embedder,
                 limit=5,
                 pipeline=fallback_pipeline,
+                include_weak=True,
             )
-            if item.confidence >= 0.35
-        ]
+        )
+        documents = list(
+            {item.chunk_id: item for item in found if item.support == "supported"}.values()
+        )
+    seen = {item.chunk_id for item in documents}
+    weak_documents: list[RetrievedChunk] = []
+    for item in found:
+        if item.support == "weak" and item.chunk_id not in seen:
+            seen.add(item.chunk_id)
+            weak_documents.append(item)
     payload = {
         "passages": [
             {"title": item.document_title, "excerpt": _safe_excerpt(item.content, 400)}
@@ -633,6 +833,7 @@ def _knowledge(ctx: ToolContext, args: KnowledgeArgs) -> ToolOutcome:
         duration_ms=0,
         payload=payload,
         documents=documents,
+        weak_documents=weak_documents[:3],
         document_search="ready" if documents else "empty",
     )
 
@@ -696,20 +897,22 @@ def _availability(ctx: ToolContext, args: AvailabilityArgs) -> ToolOutcome:
 
 def _workflow_runs(ctx: ToolContext, args: WorkflowArgs) -> ToolOutcome:
     size = _cap(args.limit)
-    query = select(WorkflowRun).where(WorkflowRun.organization_id == ctx.organization_id)
-    if args.failed_only:
-        query = query.where(WorkflowRun.status.in_(("failed", "needs_attention")))
-    rows = list(ctx.db.scalars(query.order_by(WorkflowRun.created_at.desc()).limit(size)).all())
+    filters = ExecutionFilter(
+        include_studio=ctx.role == MembershipRole.admin,
+        states=(ExecutionState.failed, ExecutionState.needs_attention) if args.failed_only else (),
+    )
+    rows = list_executions(ctx.db, ctx.organization_id, filters, page=1, page_size=size).items
     payload_rows = [
         {
-            "kind": _enum(row.kind),
-            "status": _enum(row.status),
-            "error": _clip(row.last_error),
-            "attempts": row.attempt_count,
+            "kind": row.trigger if row.source == ExecutionSource.workflow_run else row.title,
+            "source": row.source.value,
+            "status": row.state.value,
+            "error": _clip(row.failure_message or row.failure_code),
+            "attempts": row.attempts,
         }
         for row in rows
     ]
-    records = [_crm("workflow_run", row.id, _enum(row.kind), _enum(row.status)) for row in rows]
+    records = [_crm(RUN_RECORDS[row.source], row.id, row.title, row.state.value) for row in rows]
     payload: dict[str, Any] = {
         "runs": payload_rows,
         "total": len(rows),
@@ -771,12 +974,19 @@ def _customer_summary(ctx: ToolContext, args: CustomerSummaryArgs) -> ToolOutcom
 
 
 def _sales_prioritization(ctx: ToolContext, args: PriorityArgs) -> ToolOutcome:
-    payload, records = sales_priorities(ctx.db, ctx.organization_id, limit=args.limit)
+    payload, records = sales_priorities(
+        ctx.db, ctx.organization_id, limit=args.limit, company_id=args.company_id
+    )
     return _ok("sales_prioritization", payload, records)
 
 
 def _structured_analytics(ctx: ToolContext, args: AnalyticsArgs) -> ToolOutcome:
-    payload, records = intelligence_analytics(ctx.db, ctx.organization_id, days=args.days)
+    payload, records = intelligence_analytics(
+        ctx.db,
+        ctx.organization_id,
+        days=args.days,
+        include_studio=ctx.role == MembershipRole.admin,
+    )
     return _ok("structured_business_analytics", payload, records)
 
 
@@ -787,6 +997,7 @@ def _workflow_investigation(ctx: ToolContext, args: WorkflowInvestigationArgs) -
         query=args.query,
         days=args.days,
         limit=args.limit,
+        include_studio=ctx.role == MembershipRole.admin,
     )
     return _ok("workflow_investigation", payload, records)
 
@@ -934,13 +1145,15 @@ _TOOLS: list[tuple[str, str, type[BaseModel], Any]] = [
     ),
     (
         "list_workflow_runs",
-        "List workflow runs. failed_only limits the list to failures.",
+        "List agent, requested action, Studio and legacy workflow runs. failed_only limits "
+        "the list to failed runs and runs with an unknown outcome.",
         WorkflowArgs,
         _workflow_runs,
     ),
     (
         "workflow_investigation",
-        "Investigate stored failed workflow runs and distinguish recorded causes from unknowns.",
+        "Investigate failed runs and unknown outcomes from every execution source and "
+        "distinguish recorded causes from unknowns.",
         WorkflowInvestigationArgs,
         _workflow_investigation,
     ),

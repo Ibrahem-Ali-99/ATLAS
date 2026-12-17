@@ -7,7 +7,7 @@ from sqlalchemy import func, select
 
 from app.core.errors import AppError
 from app.domains.approvals import service as approvals
-from app.domains.approvals.schemas import ApprovalOut
+from app.domains.approvals.schemas import ApprovalDetail
 from app.domains.automation import status
 from app.domains.automation.hooks import create_webhook_key, revoke_webhook_key, rotate_webhook_key
 from app.domains.automation.models import (
@@ -75,7 +75,7 @@ def workflow_tasks(
             "opportunity_id": task.opportunity_id,
             "assignee_user_id": task.assignee_user_id,
             "title": task.title,
-            "description": task.description,
+            "description": task.user_description,
             "due_at": task.due_at,
             "status": task.status,
             "priority": task.priority,
@@ -91,8 +91,16 @@ def workflow_tasks(
 def create_workflow_task(
     body: TaskCreateBody, member: CsrfMember, db: DbSession
 ) -> dict[str, object]:
+    from app.domains.crm.integrity import validate_links
     from app.domains.crm.models import Contact, Lead, Opportunity
 
+    validate_links(
+        db,
+        member.organization.id,
+        contact_id=body.contact_id,
+        lead_id=body.lead_id,
+        opportunity_id=body.opportunity_id,
+    )
     for model, value in (
         (Lead, body.lead_id),
         (Contact, body.contact_id),
@@ -254,11 +262,13 @@ def revoke_key(member: CsrfAdmin, db: DbSession) -> None:
     revoke_webhook_key(db, member.organization.id, member.user.id)
 
 
-@router.post("/approvals/{approval_id}/execute", response_model=ApprovalOut)
-def execute_approval(approval_id: uuid.UUID, member: CsrfAdmin, db: DbSession) -> ApprovalOut:
+@router.post("/approvals/{approval_id}/execute", response_model=ApprovalDetail)
+def execute_approval(approval_id: uuid.UUID, member: CsrfAdmin, db: DbSession) -> ApprovalDetail:
+    from app.api.v1.approvals import detail
+
     approvals.execute_approved(db, member.organization.id, approval_id)
     approval = approvals.get_approval(db, member.organization.id, approval_id)
-    return ApprovalOut.model_validate(approval)
+    return detail(db, approval, is_admin=True)
 
 
 @router.post("/calendar/bookings/{booking_id}/cancel", response_model=BookingOut)

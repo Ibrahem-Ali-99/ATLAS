@@ -29,6 +29,8 @@ import { createWorkflowRow, failureMessage, listLeadChoices, listWorkflowRunRows
 import { Badge, Button, Modal, type Tone } from "./components";
 import { showcaseEnabled } from "@/showcase/config.ts";
 import { AutomationStudioWorkspace } from "./automationStudio";
+import type { ExecutionLinks } from "./executions";
+import { confirmLeaveStudio } from "./studioGuard";
 
 type WorkflowStatus = "Active" | "Paused" | "Draft" | "Error";
 type Trigger = "Record created" | "Status changed" | "Schedule" | "Manual";
@@ -58,7 +60,8 @@ const intervalLabel = (seconds?: number) => seconds === 604800 ? "Every week" : 
 const toneFor = (status: WorkflowStatus): Tone =>
   status === "Active" ? "green" : status === "Paused" || status === "Draft" ? "amber" : "red";
 
-export function WorkflowsWorkspace({ onToast }: { onToast: (message: string) => void }) {
+export function WorkflowsWorkspace(links: ExecutionLinks) {
+  const { onToast } = links;
   const [workflows, setWorkflows] = useState<WorkflowDefinition[]>([]);
   const [runs, setRuns] = useState<WorkflowRunDetail[]>([]);
   const [search, setSearch] = useState("");
@@ -195,10 +198,10 @@ export function WorkflowsWorkspace({ onToast }: { onToast: (message: string) => 
     }
   };
   if (showcaseEnabled()) {
-    return <AutomationStudioWorkspace onToast={onToast} />;
+    return <AutomationStudioWorkspace {...links} />;
   }
   if (studioOpen) {
-    return <AutomationStudioWorkspace onClose={() => setStudioOpen(false)} onToast={onToast} />;
+    return <AutomationStudioWorkspace {...links} onClose={() => { if (confirmLeaveStudio()) setStudioOpen(false); }} />;
   }
   return (
     <main className="module-main operations-main workflows-main">
@@ -209,6 +212,9 @@ export function WorkflowsWorkspace({ onToast }: { onToast: (message: string) => 
           <div className="workflow-filters"><select value={status} onChange={(event) => setStatus(event.target.value)} aria-label="Filter workflow status"><option>All statuses</option><option>Active</option><option>Paused</option><option>Draft</option><option>Error</option></select><select value={trigger} onChange={(event) => setTrigger(event.target.value)} aria-label="Filter workflow trigger"><option>All triggers</option><option>Record created</option><option>Status changed</option><option>Schedule</option><option>Manual</option></select></div>
           <div className="workflow-list">{filtered.length ? filtered.map((workflow) => <button className={selected.id === workflow.id ? "active" : ""} key={workflow.id} onClick={() => setSelectedId(workflow.id)}><span className="operation-icon"><Workflow size={15} /></span><span><strong>{workflow.name}</strong><small>{workflow.trigger} · {workflow.owner}</small></span><Badge tone={toneFor(workflow.status)}>{workflow.status}</Badge></button>) : <div className="module-empty compact"><Workflow size={24} /><strong>No workflows found</strong><p>Change the search or filters.</p></div>}</div>
         </section>
+        {!selected.id ? (
+          <section className="panel workflow-detail"><div className="module-empty"><Workflow size={24} /><strong>No workflow selected</strong><p>Create a definition to review its trigger, steps and run history.</p></div></section>
+        ) : (
         <section className="panel workflow-detail">
           <header><div><div className="workflow-title"><h2>{selected.name}</h2><Badge tone={toneFor(selected.status)}>{selected.status}</Badge></div><p>{selected.description}</p></div><Button size="icon" variant="ghost" aria-label="Edit workflow" disabled={selected.restricted} onClick={() => openEditor(selected)}><MoreHorizontal size={16} /></Button></header>
           <div className="workflow-actions"><Button size="sm" onClick={() => openEditor(selected)} disabled={selected.restricted}><Edit3 size={13} /> Edit</Button><Button size="sm" onClick={duplicate}><Copy size={13} /> Duplicate</Button><Button size="sm" disabled={selected.restricted || selected.integrationError} onClick={toggleStatus}>{selected.status === "Active" ? <><Pause size={13} /> Pause</> : <><Play size={13} /> Activate</>}</Button><Button size="sm" variant="primary" disabled={selected.integrationError || selected.restricted || selected.status === "Draft" || loading} onClick={testRun}>{loading ? <LoaderCircleIcon /> : <Terminal size={13} />} Test in sandbox</Button></div>
@@ -225,6 +231,7 @@ export function WorkflowsWorkspace({ onToast }: { onToast: (message: string) => 
             <section><div className="section-title"><h3>Execution history</h3><button onClick={openRunDetails}>View run</button></div>{runs.length ? runs.slice(0, 4).map((run) => <div className="mini-run" key={run.id}><span className={`status-dot ${run.error ? "dot-red" : "dot-green"}`} /><div><strong>{run.status}{run.dry_run ? " · dry run" : ""}</strong><small>{run.created_at.slice(0, 16).replace("T", " ")}</small></div><ChevronRight size={14} /></div>) : <div className="module-empty compact"><Clock3 size={20} /><strong>No runs yet</strong><p>A dry run records a preview and does not change customer records.</p></div>}</section>
           </div>
         </section>
+        )}
       </div>
 
       <Modal open={editorOpen} title={editing ? "Edit workflow" : "New workflow"} description="Configure a local workflow definition. Activation is a separate action." onClose={() => setEditorOpen(false)}>

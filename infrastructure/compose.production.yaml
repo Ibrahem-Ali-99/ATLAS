@@ -87,6 +87,8 @@ services:
       context: ../apps/api
       dockerfile: Dockerfile
     environment:
+      # Empty databases are initialised; upgrading stored data needs this to be true.
+      ATLAS_AUTO_MIGRATE: ${ATLAS_AUTO_MIGRATE:-false}
       ATLAS_ENVIRONMENT: production
       ATLAS_PUBLIC_DEMO: "false"
       ATLAS_SECRET_KEY: ${PRODUCTION_SECRET_KEY:?Set PRODUCTION_SECRET_KEY}

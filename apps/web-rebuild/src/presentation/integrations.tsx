@@ -268,7 +268,7 @@ function buildCards(
           ...item,
           status: "Sandbox",
           detail: `Sandbox billing active · plan ${billing.subscription.entitled_plan_code} · ${billing.subscription.status}`,
-          verifiedAt: billing.subscription.current_period_start,
+          verifiedAt: null,
           tone: STATUS_TONE.Sandbox,
         };
       }
@@ -552,8 +552,6 @@ export function IntegrationsWorkspace({
       .catch((error: unknown) => onToast(failureMessage(error)));
   };
 
-  const connectedCount = items.filter((item) => item.status === "Connected" || item.status === "Sandbox").length;
-
   return (
     <main className="module-main integrations-main">
       <div className="module-heading">
@@ -568,7 +566,7 @@ export function IntegrationsWorkspace({
           </p>
         </div>
         <Badge tone="blue">
-          <Unplug size={13} /> {connectedCount} healthy
+          <Unplug size={13} /> {items.filter((item) => item.status === "Connected").length} connected · {items.filter((item) => item.status === "Sandbox").length} sandbox
         </Badge>
       </div>
 
@@ -578,6 +576,7 @@ export function IntegrationsWorkspace({
           <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search integrations" />
         </label>
         <div className="integration-legend">
+          <span className="legend-key">Status key</span>
           <Badge tone="green">Connected</Badge>
           <Badge tone="purple">Sandbox</Badge>
           <Badge tone="amber">Configured but unverified</Badge>

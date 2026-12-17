@@ -37,7 +37,7 @@ test("product website, industry walkthroughs, and case study stay coherent", asy
   await page.getByLabel("Email address").fill("admin@example.com");
   await page.getByLabel("Password").fill("change-me-admin");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page.getByRole("heading", { level: 1, name: /Good morning/ })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("heading", { level: 1, name: /^Overview$/ })).toBeVisible({ timeout: 30_000 });
   await captureApprovedEvidence(page, "docs/evidence/stage-5/workspace-dashboard.png");
   await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("button", { name: "Intelligence" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Intelligence Center" })).toBeVisible();
@@ -64,7 +64,7 @@ test("product website, industry walkthroughs, and case study stay coherent", asy
   await expect(page.getByRole("heading", { level: 1, name: "Leads" })).toBeVisible();
   await captureApprovedEvidence(page, "docs/evidence/stage-5/crm-pipeline.png");
   await page.getByRole("navigation", { name: "CRM sections" }).getByRole("button", { name: "Opportunities" }).click();
-  await page.getByRole("button", { name: "Kanban view" }).click();
+  await page.getByRole("button", { name: "Board", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Opportunities" })).toBeVisible();
   await captureApprovedEvidence(page, "docs/evidence/stage-5/crm-opportunities-empty.png");
 
@@ -99,7 +99,7 @@ test("product website, industry walkthroughs, and case study stay coherent", asy
   await page.getByLabel("Email address").fill("operator@example.com");
   await page.getByLabel("Password").fill("change-me-operator");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page.getByRole("heading", { level: 1, name: /Good morning/ })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("heading", { level: 1, name: /^Overview$/ })).toBeVisible({ timeout: 30_000 });
   await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("button", { name: "Platform" }).click();
   await expect(page.getByRole("heading", { name: "Platform" })).toBeVisible();
   await captureApprovedEvidence(page, "docs/evidence/stage-5/platform-administration.png");

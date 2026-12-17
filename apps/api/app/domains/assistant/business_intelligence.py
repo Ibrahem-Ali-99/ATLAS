@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import uuid
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.domains.analytics.service import snapshot
@@ -19,9 +20,18 @@ from app.domains.assistant.entity_resolution import EntityMatch, resolve_entity
 from app.domains.assistant.operations import ProposalDraft, prepare_operation
 from app.domains.assistant.routing import Intent
 from app.domains.assistant.tools_types import Record
-from app.domains.automation.models import WorkflowRun, WorkflowTask
-from app.domains.crm.models import Lead, Opportunity
+from app.domains.automation.models import WorkflowTask
+from app.domains.crm.metrics import open_opportunity_condition
+from app.domains.crm.models import Company, Lead, Opportunity
 from app.domains.crm.profile import customer_profile
+from app.domains.executions.schemas import ExecutionSource, ExecutionState
+from app.domains.executions.service import (
+    RUN_RECORDS,
+    ExecutionFilter,
+    list_executions,
+    summarize,
+)
+from app.domains.intelligence.service import stalled_threshold_days
 
 
 def _json(value: Any) -> Any:
@@ -160,26 +170,44 @@ def _summary_text(profile: dict[str, Any]) -> str:
 
 
 def sales_priorities(
-    db: Session, organization_id: uuid.UUID, *, limit: int
+    db: Session, organization_id: uuid.UUID, *, limit: int, company_id: uuid.UUID | None = None
 ) -> tuple[dict[str, Any], list[Record]]:
+    """Rank OPEN opportunities by explainable signals. Closed deals never appear."""
+
+    conditions = [
+        Opportunity.organization_id == organization_id,
+        Opportunity.archived_at.is_(None),
+        open_opportunity_condition(),
+    ]
+    if company_id is not None:
+        conditions.append(Opportunity.company_id == company_id)
     opportunities = list(
         db.scalars(
-            select(Opportunity)
-            .where(
-                Opportunity.organization_id == organization_id, Opportunity.archived_at.is_(None)
+            select(Opportunity).where(*conditions).order_by(Opportunity.updated_at.desc()).limit(50)
+        ).all()
+    )
+    lead_ids = {row.lead_id for row in opportunities if row.lead_id}
+    opp_ids = {row.id for row in opportunities}
+    task_filters = [WorkflowTask.organization_id == organization_id, WorkflowTask.status == "open"]
+    links = [WorkflowTask.opportunity_id.in_(opp_ids)] if opp_ids else []
+    if lead_ids:
+        links.append(WorkflowTask.lead_id.in_(lead_ids))
+    tasks = (
+        list(db.scalars(select(WorkflowTask).where(*task_filters, or_(*links)).limit(200)).all())
+        if links
+        else []
+    )
+    company_names = {
+        cid: str(name)
+        for cid, name in db.execute(
+            select(Company.id, Company.name).where(
+                Company.organization_id == organization_id,
+                Company.id.in_({row.company_id for row in opportunities if row.company_id}),
             )
-            .order_by(Opportunity.updated_at.desc())
-            .limit(50)
-        ).all()
-    )
-    tasks = list(
-        db.scalars(
-            select(WorkflowTask)
-            .where(WorkflowTask.organization_id == organization_id, WorkflowTask.status == "open")
-            .limit(100)
-        ).all()
-    )
+        )
+    }
     now = datetime.now(UTC)
+    lead_of = {row.id: row.lead_id for row in opportunities}
     opp_rows = [
         {
             "id": row.id,
@@ -190,26 +218,36 @@ def sales_priorities(
             "probability": row.probability,
             "expected_close_date": row.expected_close_date,
             "owner_user_id": row.owner_user_id,
+            "company": company_names.get(row.company_id) if row.company_id else None,
+            "idle_days": max(0, (now - row.updated_at).days),
         }
         for row in opportunities
     ]
+    lead_to_opp = {lead: opp for opp, lead in lead_of.items() if lead}
     task_rows = [
         {
             "id": row.id,
-            "opportunity_id": row.opportunity_id,
+            "opportunity_id": row.opportunity_id
+            or (lead_to_opp.get(row.lead_id) if row.lead_id else None),
             "due_at": row.due_at,
             "overdue": row.due_at is not None and row.due_at < now,
         }
         for row in tasks
     ]
-    ranked = prioritize_opportunities(opp_rows, task_rows, now=now)["opportunities"][:limit]
+    scored = prioritize_opportunities(
+        opp_rows, task_rows, now=now, stalled_days=stalled_threshold_days(db, organization_id)
+    )
+    ranked = scored["opportunities"][:limit]
     payload = {
         "priorities": ranked,
+        "currencies": scored["currencies"],
+        "value_basis": scored["value_basis"],
         "total": len(ranked),
         "calculation": "opportunity_priority",
+        "scope": "open opportunities only (won and lost are excluded)",
         "summary": (
-            "Sales opportunities ranked by explainable value, close-date, probability, "
-            "and overdue-task signals."
+            "Open sales opportunities ranked by explainable value, close-date, probability, "
+            "overdue-task and inactivity signals."
         ),
     }
     records = [
@@ -225,9 +263,9 @@ def sales_priorities(
 
 
 def analytics(
-    db: Session, organization_id: uuid.UUID, *, days: int
+    db: Session, organization_id: uuid.UUID, *, days: int, include_studio: bool = False
 ) -> tuple[dict[str, Any], list[Record]]:
-    data = _json(snapshot(db, organization_id, days=days))
+    data = _json(snapshot(db, organization_id, days=days, include_studio=include_studio))
     opportunities = list(
         db.scalars(
             select(Opportunity).where(
@@ -333,69 +371,70 @@ def _count(value: int, noun: str) -> str:
 
 
 def workflow_investigation(
-    db: Session, organization_id: uuid.UUID, *, query: str, days: int, limit: int
+    db: Session,
+    organization_id: uuid.UUID,
+    *,
+    query: str,
+    days: int,
+    limit: int,
+    include_studio: bool = False,
 ) -> tuple[dict[str, Any], list[Record]]:
-    since = datetime.now(UTC) - timedelta(days=days)
-    statement = (
-        select(WorkflowRun)
-        .where(
-            WorkflowRun.organization_id == organization_id,
-            WorkflowRun.created_at >= since,
-            WorkflowRun.status.in_(("failed", "needs_attention")),
-        )
-        .order_by(WorkflowRun.created_at.desc())
-        .limit(limit)
-    )
-    rows = list(db.scalars(statement).all())
+    # Whole UTC days ending today, the same window Analytics uses.
+    first = datetime.now(UTC).date() - timedelta(days=days - 1)
+    since = datetime.combine(first, datetime.min.time(), UTC)
+    period = ExecutionFilter(include_studio=include_studio, started_after=since)
+    totals = summarize(db, organization_id, period).by_state
+    problems = replace(period, states=(ExecutionState.failed, ExecutionState.needs_attention))
+    rows = list_executions(db, organization_id, problems, page=1, page_size=limit).items
     if query:
         folded = query.casefold()
         rows = [
             row
             for row in rows
-            if folded in str(row.kind).casefold() or folded in str(row.last_error or "").casefold()
+            if folded in row.title.casefold() or folded in (row.failure_message or "").casefold()
         ]
     failures = []
     records = []
     for row in rows:
-        payload = row.payload if isinstance(row.payload, dict) else {}
-        steps_value = payload.get("steps")
-        steps = steps_value if isinstance(steps_value, list) else []
-        failed_steps = [
-            step for step in steps if isinstance(step, dict) and step.get("status") == "failed"
-        ]
-        cause = (
-            row.last_error
-            or (failed_steps[-1].get("error") if failed_steps else None)
-            or "No failure detail stored"
-        )
+        cause = row.failure_message or row.failure_code or "No failure detail stored"
         failures.append(
             {
                 "id": str(row.id),
-                "kind": str(row.kind),
-                "status": str(row.status),
-                "created_at": str(row.created_at),
+                # Legacy runs keep their stored kind, which earlier answers and callers use.
+                "kind": row.trigger if row.source == ExecutionSource.workflow_run else row.title,
+                "source": row.source.value,
+                "status": row.state.value,
+                "created_at": row.started_at.isoformat(),
                 "failure_cause": cause,
-                "failed_steps": failed_steps[:5],
-                "attempt_count": row.attempt_count,
+                "failed_steps": [row.current_step] if row.current_step else [],
+                "attempt_count": row.attempts,
             }
         )
         records.append(
             {
-                "record_type": "workflow_run",
+                "record_type": RUN_RECORDS[row.source],
                 "record_id": str(row.id),
-                "title": str(row.kind),
+                "title": row.title,
                 "excerpt": str(cause)[:400],
             }
         )
     calculation = workflow_failure_summary(failures)
+    waiting = totals.get("awaiting_approval", 0) + totals.get("awaiting_execution", 0)
+    summary = (
+        f"In the last {days} days: {totals.get('failed', 0)} failed run(s), "
+        f"{totals.get('needs_attention', 0)} with an unknown outcome, {waiting} waiting on a "
+        f"person and {totals.get('succeeded', 0)} succeeded."
+    )
     if failures:
-        summary = (
-            f"I found {len(failures)} failed workflow run(s). The stored failure causes are "
-            "shown below; no unverified root cause was inferred."
-        )
-    else:
-        summary = "No failed or needs-attention workflow runs were found in the requested period."
-    return {"workflow_failures": failures, "calculation": calculation, "summary": summary}, records
+        summary += " Stored causes are shown below; no unverified root cause was inferred."
+    if not include_studio:
+        summary += " Studio workflow runs are visible to administrators only and are not counted."
+    return {
+        "workflow_failures": failures,
+        "run_totals": totals,
+        "calculation": calculation,
+        "summary": summary,
+    }, records
 
 
 def follow_up_proposals(

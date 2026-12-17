@@ -4,12 +4,27 @@ import { useEffect, useState } from "react";
 
 import { DEMO_WORKSPACE_DETAILS, DEMO_WORKSPACE_PILL, demoWorkspaceHeadline } from "./demo-info.ts";
 import { loadShowcaseManifest, loadShowcaseSnapshot } from "./loader.ts";
-import { getShowcaseState, resetShowcaseState } from "./state.ts";
+import { getShowcaseState, READ_ONLY_CODE, resetShowcaseState } from "./state.ts";
 import type { ShowcaseManifest } from "./types.ts";
 
 export function ShowcaseBanner({ marketing = false }: { marketing?: boolean }) {
   const [manifest, setManifest] = useState<ShowcaseManifest | null>(null);
   const [open, setOpen] = useState(false);
+  const [refusal, setRefusal] = useState("");
+
+  useEffect(() => {
+    let timer = 0;
+    const show = (event: Event) => {
+      setRefusal((event as CustomEvent<string>).detail);
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => setRefusal(""), 6000);
+    };
+    window.addEventListener(READ_ONLY_CODE, show);
+    return () => {
+      window.removeEventListener(READ_ONLY_CODE, show);
+      window.clearTimeout(timer);
+    };
+  }, []);
 
   useEffect(() => {
     void loadShowcaseManifest().then(setManifest).catch(() => setManifest(null));
@@ -44,6 +59,7 @@ export function ShowcaseBanner({ marketing = false }: { marketing?: boolean }) {
           Reset demonstration
         </button>
       ) : null}
+      <span role="status" className="showcase-banner-notice">{refusal}</span>
       {open ? (
         <div className="showcase-banner-detail">
           <ul>

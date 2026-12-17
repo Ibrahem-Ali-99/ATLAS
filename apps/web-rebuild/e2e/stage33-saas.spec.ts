@@ -8,7 +8,7 @@ async function signIn(page: Page, account = admin): Promise<void> {
   await page.getByLabel("Email address").fill(account.email);
   await page.getByLabel("Password").fill(account.password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page.getByRole("heading", { level: 1, name: /Good morning/ })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: /^Overview$/ })).toBeVisible();
 }
 
 async function latestMailToken(page: Page, email: string, marker: string): Promise<string> {
@@ -51,7 +51,7 @@ async function provisionFreeWorkspace(page: Page): Promise<string> {
   await page.getByLabel("Grow customers and sales").check();
   await page.getByRole("button", { name: "Review workspace" }).click();
   await page.getByRole("button", { name: "Create workspace" }).click();
-  await expect(page.getByRole("heading", { level: 1, name: /Good morning/ })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("heading", { level: 1, name: /^Overview$/ })).toBeVisible({ timeout: 30_000 });
   return email;
 }
 

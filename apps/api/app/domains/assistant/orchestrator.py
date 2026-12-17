@@ -15,6 +15,8 @@ from sqlalchemy.orm import Session
 from app.core.errors import AppError
 from app.domains.assistant import executions
 from app.domains.assistant.execution_plan import ExecutionPlan, plan_structured_request
+from app.domains.assistant.mixed import compose as compose_mixed
+from app.domains.assistant.mixed import is_mixed, weak_passage_note
 from app.domains.assistant.models import Conversation, Message
 from app.domains.assistant.operations import (
     ProposalDraft,
@@ -182,7 +184,7 @@ def _run_local(
                 db,
                 execution,
                 tool_name="clarify",
-                arguments={},
+                arguments=dict(structured.context),
                 status="succeeded",
                 duration_ms=0,
                 records=[],
@@ -646,6 +648,20 @@ def _assemble(
         phases.append("searching_crm")
     if knowledge:
         phases.append("retrieving_documents")
+    if execution_plan is not None and is_mixed(execution_plan.journey):
+        mixed = compose_mixed(
+            question, outcomes, str(execution_plan.context.get("request_text") or "") or None
+        )
+        return TurnPlan(
+            mode="mixed",
+            answer=mixed.text,
+            documents=mixed.documents,
+            crm_records=mixed.crm_records or records,
+            document_search=mixed.document_search,
+            phases=phases,
+            execution_plan=execution_plan,
+            summary=summary,
+        )
     if documents:
         return TurnPlan(
             mode="knowledge",
@@ -667,7 +683,8 @@ def _assemble(
 
         return TurnPlan(
             mode="direct",
-            answer=NO_RECORDS,
+            answer=NO_RECORDS
+            + weak_passage_note([item for outcome in outcomes for item in outcome.weak_documents]),
             document_search="empty",
             phases=phases,
             summary=summary,

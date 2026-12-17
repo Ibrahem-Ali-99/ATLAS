@@ -3,7 +3,7 @@
   "responses": {
     "GET /api/v1/auth/me": {
       "body": {
-        "csrf_token": "p3eMYgYgthOtAAWWRp-e4H9x0QadQKXdrSU9Aw-XaWk",
+        "csrf_token": "showcase-recorded-csrf-not-valid",
         "demo": false,
         "demo_expires_at": null,
         "memberships": [
@@ -12949,9 +12949,13 @@
       "primary_conversation_id": "3746dede-2f29-4fe4-a2f3-709b967865c8",
       "curated_replay_message_ids": [
         "c-asst-1",
-        "a9b7dcf3-a881-4b70-90df-d6c6a71c3933"
+        "a9b7dcf3-a881-4b70-90df-d6c6a71c3933",
+        "c8943da9-cc7c-4df9-a59f-9b3d0dd183c2",
+        "cd35aea3-2963-44c6-a109-357cb7fa8c89",
+        "showcase-refusal",
+        "showcase-unsupported"
       ],
-      "curated_replay_note": "These assistant turns were aligned to cited warehouse passages where the original recording omitted or truncated text. They are labeled curated replay in the showcase UI."
+      "curated_replay_note": "These assistant replies were written or edited for the demonstration and are labelled as such in the showcase UI."
     },
     "document_id": "fce9ae21-eb49-45cb-aefd-46bcf71ea247",
     "inbox_id": "f7f93e0e-1c77-486b-9f08-3b5afb6981c2",

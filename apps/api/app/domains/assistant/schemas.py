@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class ConversationCreate(BaseModel):
@@ -18,8 +18,22 @@ class ProposalSubmit(BaseModel):
     ends_at: datetime | None = None
 
 
+class ContextRef(BaseModel):
+    """A typed business-record reference supplied by an application surface.
+
+    Only the type and id are accepted. The server re-reads the record under the
+    caller's organization; nothing the client sends is trusted as business fact.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    type: Literal["company", "contact", "lead", "opportunity", "inquiry", "inbox_conversation"]
+    id: uuid.UUID
+
+
 class MessageCreate(BaseModel):
     content: str = Field(min_length=1, max_length=4000)
+    context: list[ContextRef] = Field(default_factory=list, max_length=5)
 
 
 class SourceOut(BaseModel):

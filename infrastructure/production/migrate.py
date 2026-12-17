@@ -1,6 +1,7 @@
 """Plan a schema change. This command does not connect to a database.
 
-The API container applies `alembic upgrade head` before it serves traffic.
+The API container initialises an empty database by itself. It upgrades a database that holds data
+only when started with ATLAS_AUTO_MIGRATE=true, and otherwise refuses to start.
 Roll back one revision only after a backup, and only when this check says the
 current head is reversible. A step marked manual_downgrade leaves database
 objects behind; restore the backup instead of walking through that revision.
@@ -35,7 +36,7 @@ def main() -> int:
         return 0
     print("1. Run infrastructure/production/backup.py and confirm backup_ok.")
     print("2. Keep the backup passphrase and production env file outside the archive.")
-    print("3. Start or recreate the API container. Its entrypoint runs alembic upgrade head.")
+    print("3. Recreate the API container with ATLAS_AUTO_MIGRATE=true, then unset it.")
     print("4. Confirm /api/v1/ready and the head revision inside the API container:")
     print("     alembic current")
     if report.head in manual:

@@ -12,6 +12,8 @@ from app.domains.campaigns.models import Campaign, CampaignDelivery, CustomerSeg
 from app.domains.campaigns.preferences import public_origin, token_for
 from app.domains.campaigns.resend import live_sender, send_resend
 from app.domains.demo.access import organization_is_visitor
+from app.domains.identity.lifecycle import WORKSPACE_ACTIVE
+from app.domains.identity.models import Organization
 from app.integrations.email import OutboundEmail, send_email
 from app.integrations.outcomes import DeliveryFailed, OutcomeUncertain
 
@@ -191,7 +193,15 @@ def dispatch_due(db: Session, *, limit: int = 10) -> int:
         now = datetime.now(UTC)
         campaign = db.scalar(
             select(Campaign)
-            .where(Campaign.status.in_(ACTIVE), Campaign.scheduled_at <= now, queued | ~sending)
+            .where(
+                Campaign.status.in_(ACTIVE),
+                Campaign.scheduled_at <= now,
+                queued | ~sending,
+                # A suspended workspace keeps its queue; nothing is sent until restored.
+                Campaign.organization_id.in_(
+                    select(Organization.id).where(Organization.lifecycle_status == WORKSPACE_ACTIVE)
+                ),
+            )
             .order_by(Campaign.scheduled_at, Campaign.id)
             .with_for_update(skip_locked=True)
             .limit(1)

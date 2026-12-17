@@ -1,10 +1,11 @@
 import enum
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import (
     CheckConstraint,
+    ColumnElement,
     DateTime,
     Enum,
     ForeignKey,
@@ -13,6 +14,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     Uuid,
+    and_,
     func,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -109,4 +111,12 @@ class Approval(Base):
     )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
+    )
+
+
+def awaiting_decision(now: datetime | None = None) -> ColumnElement[bool]:
+    """Approvals a person can still decide. Past its deadline a pending row is not waiting."""
+
+    return and_(
+        Approval.status == ApprovalStatus.pending, Approval.expires_at > (now or datetime.now(UTC))
     )

@@ -18,7 +18,7 @@ For normal local development, use `.\scripts\start-dev.ps1`. It starts PostgreSQ
 
 `docker compose --profile demo up` builds the API and web containers. Use it when you want the container path, not alongside the host processes.
 
-Migrations run when the API container starts (`alembic upgrade head`). On the host, run `uv run alembic upgrade head` from `apps/api` before serving traffic. Industry-pack state and typed CRM fields were added in `20261203_0066` (Stage 4.1). Stage 4.2 adds no schema change. Optional fictional workspaces are `uv run python -m app.scripts.seed_professional_services`, `uv run python -m app.scripts.seed_real_estate`, and `uv run python -m app.scripts.seed_digital_agency`. Ordinary self-service onboarding does not insert those records. The dev database URL comes from `.env` and is not printed by the seed scripts.
+The API container initialises an empty database by itself. A database that already holds data is only upgraded when the container starts with `ATLAS_AUTO_MIGRATE=true`; otherwise it refuses to start. On the host, `uv run python -m app.scripts.schema status` reports the target and revision, and `ensure --migrate` upgrades it. Industry-pack state and typed CRM fields were added in `20261203_0066` (Stage 4.1). Stage 4.2 adds no schema change. Optional fictional workspaces are `uv run python -m app.scripts.seed_professional_services`, `uv run python -m app.scripts.seed_real_estate`, and `uv run python -m app.scripts.seed_digital_agency`. Ordinary self-service onboarding does not insert those records. The dev database URL comes from `.env` and is not printed by the seed scripts.
 
 ## Cookies and split hosting
 

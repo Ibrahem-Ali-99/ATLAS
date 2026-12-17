@@ -34,7 +34,7 @@ _ANALYTICS = re.compile(
 )
 _OVERDUE = re.compile(r"\b(overdue|past due|behind schedule)\b")
 _COMPARE = re.compile(r"\b(compare|comparison|versus|vs\.?)\b")
-_WORKFLOWS = re.compile(r"\b(workflows?|failed runs?|automation)\b")
+_WORKFLOWS = re.compile(r"\b(workflows?|failed runs?|automation (?:runs?|studio|rules?))\b")
 _CALENDAR = re.compile(r"\b(calendar|availability|free on|are we free)\b")
 _PROVIDERS = re.compile(
     r"\b(provider health|connection health|which providers|integrations? connected)\b"
@@ -738,16 +738,38 @@ def _compose_one(payload: dict[str, Any]) -> str:
     if "priorities" in payload:
         rows = _rows(payload, "priorities")
         if not rows:
-            return "No stored opportunities were available for prioritization."
-        lines = [
-            f"- {row.get('title')} — score {row.get('score', 0)} "
-            f"({'; '.join(row.get('reasons') or [])})"
-            for row in rows
-        ]
-        return "Sales priorities (deterministic signals):\n" + "\n".join(lines)
+            return "No open opportunities are stored, so there is nothing to prioritize."
+        lines = []
+        for index, row in enumerate(rows, start=1):
+            company = f" ({row['company']})" if row.get("company") else ""
+            lines.append(
+                f"{index}. {row.get('title')}{company} - {row.get('stage')}, score "
+                f"{row.get('score', 0)}. Observed: {'; '.join(row.get('reasons') or [])}."
+            )
+        currencies = payload.get("currencies")
+        note = (
+            f" Deals are in more than one currency ({', '.join(currencies)}); amounts are never "
+            "converted or compared across currencies, and the value signal is relative to other "
+            "open deals in the same currency."
+            if isinstance(currencies, list) and len(currencies) > 1
+            else ""
+        )
+        return (
+            "Suggested order for the open pipeline. This is a recommendation computed from the "
+            "stored signals shown for each item (value within its currency, probability, close "
+            "date, overdue follow-ups, inactivity); it is not a forecast."
+            + note
+            + "\n"
+            + "\n".join(lines)
+        )
     if "workflow_failures" in payload:
         rows = _rows(payload, "workflow_failures")
-        lines = [f"- {row.get('kind')} — {row.get('failure_cause')}" for row in rows]
+        labels = {"needs_attention": "unknown outcome"}
+        lines = [
+            f"- {row.get('kind')} ({labels.get(str(row.get('status')), 'failed')})"
+            f" — {row.get('failure_cause')}"
+            for row in rows
+        ]
         return str(payload.get("summary") or "No workflow failures were found.") + (
             "\n" + "\n".join(lines) if lines else ""
         )
@@ -842,6 +864,8 @@ def _members(payload: dict[str, Any]) -> str:
 def _leads(payload: dict[str, Any]) -> str:
     rows = _rows(payload, "leads")
     if not rows:
+        if payload.get("unassigned_only"):
+            return "Every active lead has an owner."
         if payload.get("needs_attention"):
             return "No leads need attention. Nothing is new, contacted, or qualified."
         return "No leads match that request."
@@ -849,9 +873,15 @@ def _leads(payload: dict[str, Any]) -> str:
     extra = "" if total <= len(rows) else f" Showing {len(rows)} of {total}."
     lines = []
     for row in rows:
-        note = f" — {row['notes']}" if row.get("notes") else ""
+        note = f" - {str(row['notes']).rstrip('. ')}" if row.get("notes") else ""
         contact = f" Contact: {row['contact']}." if row.get("contact") else ""
-        lines.append(f"- {row['title']} is {row.get('status') or 'open'}{note}.{contact}")
+        company = f" ({row['company']})" if row.get("company") else ""
+        owner = f" Owner: {row['owner']}." if row.get("owner") else " Owner: unassigned."
+        lines.append(
+            f"- {row['title']}{company} is {row.get('status') or 'open'}{note}.{contact}{owner}"
+        )
+    if payload.get("unassigned_only"):
+        return f"Active leads with no assigned owner.{extra}\n" + "\n".join(lines)
     if payload.get("needs_attention"):
         return f"Leads to handle first.{extra}\n" + "\n".join(lines)
     if len(rows) == 1:
@@ -867,16 +897,44 @@ def _people(payload: dict[str, Any], key: str, label: str) -> str:
     return f"{label.capitalize()}s:\n" + "\n".join(lines)
 
 
+def _money(value: Any, currency: Any) -> str:
+    return f"{float(value):,.2f} {str(currency or '').upper()}".strip()
+
+
 def _opportunities(payload: dict[str, Any]) -> str:
     rows = _rows(payload, "opportunities")
+    stalled = payload.get("stalled_days")
+    scope = "open " if payload.get("open_only") else ""
     if not rows:
-        return "No opportunities are stored in this pipeline."
+        if stalled:
+            return f"No open opportunity has gone {stalled} days without an update."
+        return f"No {scope}opportunities match that request."
     lines = []
     for row in rows:
         value = row.get("value")
-        money = f", {value} {row.get('currency') or ''}".rstrip() if value else ""
-        lines.append(f"- {row['title']} is in {row.get('stage') or 'a stage'}{money}")
-    return "Sales pipeline:\n" + "\n".join(lines)
+        money = f", {_money(value, row.get('currency'))}" if value else ""
+        company = f" ({row['company']})" if row.get("company") else ""
+        idle = (
+            f", no update for {row['idle_days']} days"
+            if stalled and isinstance(row.get("idle_days"), int)
+            else ""
+        )
+        lines.append(
+            f"- {row['title']}{company} is in {row.get('stage') or 'a stage'}{money}{idle}"
+        )
+    total = int(payload.get("total") or len(rows))
+    head = f"{total} {scope}opportunit{'y' if total == 1 else 'ies'}"
+    if stalled:
+        head += (
+            f" with no update for {stalled}+ days (counted from the last record update; "
+            "the Intelligence Center also counts logged interactions)"
+        )
+    sums = payload.get("totals_by_currency")
+    if isinstance(sums, dict) and sums:
+        head += " - totals are kept per currency: " + "; ".join(
+            f"{_money(v, k)}" for k, v in sorted(sums.items())
+        )
+    return head + ":\n" + "\n".join(lines)
 
 
 def _tasks(payload: dict[str, Any]) -> str:
@@ -890,11 +948,16 @@ def _tasks(payload: dict[str, Any]) -> str:
     for row in rows:
         due = f" due {row['due_at']}" if row.get("due_at") else ""
         late = " overdue" if row.get("overdue") else ""
-        lines.append(f"- {row['title']}{late}{due}")
+        company = f" ({row['company']})" if row.get("company") else ""
+        lines.append(f"- {row['title']}{company}{late}{due}")
     first = next((row for row in rows if row.get("overdue")), rows[0])
     opening = f"Handle {first['title']} first."
     if first.get("overdue"):
         opening += " It is already past its due time."
+    if overdue_only:
+        names = sorted({str(row["company"]) for row in rows if row.get("company")})
+        if names:
+            opening = f"Companies with overdue tasks: {', '.join(names)}. " + opening
     return opening + "\n" + "\n".join(lines)
 
 
@@ -916,7 +979,9 @@ def _analytics(payload: dict[str, Any]) -> str:
         f"{payload.get('inquiries_total', 0)} inquiries. "
         f"Open leads: {payload.get('open_leads', 0)}. "
         f"Qualified leads: {payload.get('qualified_leads', 0)}. "
-        f"Failed workflow runs: {payload.get('failed_runs', 0)}."
+        f"Failed runs: {payload.get('failed_runs', 0)}. "
+        f"Runs with an unknown outcome: {payload.get('uncertain_runs', 0)}. "
+        f"Runs awaiting approval: {payload.get('runs_awaiting_approval', 0)}."
     )
     if isinstance(notice, str) and notice.strip():
         return f"{sentence} {notice.strip()}"

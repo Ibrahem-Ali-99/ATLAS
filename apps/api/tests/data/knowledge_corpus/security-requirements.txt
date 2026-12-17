@@ -1,0 +1,16 @@
+SITE SECURITY REQUIREMENTS
+
+1. Access control
+Staff and contractors use badge access. Visitors must be escorted at all times and sign in at reception.
+
+2. CCTV
+CCTV covers all docks, gates and storage aisles. Footage is retained for 90 days.
+
+3. Incident reporting
+A security incident that affects customer goods is reported to the customer within 4 hours of discovery.
+
+4. Contractors
+Contractors working on site pass a background check before the first shift and are re-checked every 24 months.
+
+5. Penetration testing
+The warehouse management system is penetration tested once a year by an independent firm. A summary is available to customers under a confidentiality agreement.

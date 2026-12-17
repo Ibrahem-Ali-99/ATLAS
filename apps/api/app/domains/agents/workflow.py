@@ -69,6 +69,7 @@ class AgentState(TypedDict, total=False):
     contact_email: str | None
     contact_company_id: str | None
     existing_lead_id: str | None
+    recipient_issue: str | None
     qualification: str
     approval_ids: list[str]
     outcome: str
@@ -184,35 +185,59 @@ def retrieve_knowledge(state: AgentState) -> dict[str, Any]:
 
 
 def lookup_customer(state: AgentState) -> dict[str, Any]:
+    """Resolve the customer by record id first; a name is only used when it is unambiguous."""
+
     ctx = _current.get()
     run = _run(ctx)
-    found = ctx.tools.find_contact(state["contact_name"])
-    contact_id = found.get("id") if isinstance(found, dict) else None
-    contact_email = found.get("email") if isinstance(found, dict) else None
-    company_id = found.get("company_id") if isinstance(found, dict) else None
-    lead_id = found.get("lead_id") if isinstance(found, dict) else None
-    if not isinstance(lead_id, str) or not lead_id:
-        lead_id = state.get("inquiry_lead_id")
     existing: str | None = None
-    if isinstance(lead_id, str) and lead_id:
-        lead = ctx.tools.get_lead(lead_id)
+    contact_id: str | None = None
+    contact_email: str | None = None
+    company_id: str | None = None
+    issue: str | None = None
+    linked_contact: str | None = None
+
+    inquiry_lead = state.get("inquiry_lead_id")
+    if inquiry_lead:
+        lead = ctx.tools.get_lead(inquiry_lead)
         if isinstance(lead.get("id"), str):
             existing = lead["id"]
+            linked_contact = lead.get("contact_id")
+
+    if linked_contact:
+        contact = crm.get_contact(ctx.db, ctx.organization_id, uuid.UUID(linked_contact))
+        if contact.archived_at is not None:
+            issue = "record_unavailable"
+        else:
+            contact_id = str(contact.id)
+            contact_email = contact.email
+            company_id = str(contact.company_id) if contact.company_id else None
+    else:
+        found = ctx.tools.find_contact(state["contact_name"]) or {}
+        if found.get("ambiguous"):
+            issue = "recipient_ambiguous"
+        elif isinstance(found.get("id"), str):
+            contact_id = found["id"]
+            contact_email = found.get("email")
+            company_id = found.get("company_id")
+            if existing is None and isinstance(found.get("lead_id"), str):
+                lead = ctx.tools.get_lead(found["lead_id"])
+                existing = lead.get("id")
+    if issue is None and not contact_email:
+        issue = "recipient_missing"
+
     add_event(
         ctx.db,
         run,
         "lookup_customer",
         "succeeded",
-        {
-            "contact_id": contact_id if isinstance(contact_id, str) else None,
-            "lead_id": existing,
-        },
+        {"contact_id": contact_id, "lead_id": existing, "recipient_issue": issue},
     )
     return {
-        "contact_id": contact_id if isinstance(contact_id, str) else None,
-        "contact_email": contact_email if isinstance(contact_email, str) else None,
-        "contact_company_id": company_id if isinstance(company_id, str) else None,
+        "contact_id": contact_id,
+        "contact_email": contact_email,
+        "contact_company_id": company_id,
         "existing_lead_id": existing,
+        "recipient_issue": issue,
     }
 
 
@@ -246,7 +271,12 @@ def propose(state: AgentState) -> dict[str, Any]:
                 "lead_id": state.get("existing_lead_id"),
                 "contact_id": state.get("contact_id"),
                 "recipient_snapshot": state.get("contact_email"),
-                "to": state.get("contact_email") or "inbox@localhost",
+                "to": state.get("contact_email"),
+                **(
+                    {"recipient_issue": state.get("recipient_issue")}
+                    if state.get("recipient_issue")
+                    else {}
+                ),
                 "subject": state["lead_title"][:200],
                 "body": state["draft_response"],
             },

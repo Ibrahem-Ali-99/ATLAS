@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.errors import AppError
+from app.db.ownership import claim_abandoned, owned
 from app.domains.agents.events import add_event, list_events
 from app.domains.agents.models import AgentEvent, AgentRun, RunStatus
 from app.domains.agents.workflow import RunContext, bind_run, build_graph, release_run
@@ -43,10 +44,13 @@ def start_run(
         origin=inquiry.origin,
     )
     db.add(run)
-    db.commit()
-    db.refresh(run)
-    logger.info("agent_run_started", run_id=str(run.id), organization_id=str(organization_id))
-    return _drive(db, run, chat, resume=False)
+    db.flush()
+    # Owned before it is visible, so recovery never sees it running without an owner.
+    with owned("agent_run", run.id):
+        db.commit()
+        db.refresh(run)
+        logger.info("agent_run_started", run_id=str(run.id), organization_id=str(organization_id))
+        return _drive(db, run, chat, resume=False)
 
 
 def resume_run(
@@ -64,7 +68,10 @@ def resume_run(
             "approval_required",
             "An admin has to approve or reject the proposed actions",
         )
-    return _drive(db, run, chat, resume=True)
+    with owned("agent_run", run.id) as mine:
+        if not mine:
+            raise AppError(409, "already_executing", "This run is already being processed")
+        return _drive(db, run, chat, resume=True)
 
 
 def get_run(db: Session, organization_id: uuid.UUID, run_id: uuid.UUID) -> AgentRun:
@@ -236,14 +243,16 @@ def _reconcile(db: Session, run_id: uuid.UUID, snapshot: Any) -> None:
 def recover_runs(db: Session) -> None:
     """Mark runs left in progress by a stopped process as interrupted."""
 
-    stuck = list(db.scalars(select(AgentRun).where(AgentRun.status == RunStatus.running)))
-    if not stuck:
-        return
     now = datetime.now(UTC)
-    for run in stuck:
+    for run in db.scalars(select(AgentRun).where(AgentRun.status == RunStatus.running)).all():
+        if not claim_abandoned(db, "agent_run", run.id):
+            continue
+        db.refresh(run)
+        if run.status != RunStatus.running:
+            continue
         run.status = RunStatus.failed
         run.error_code = "interrupted"
-        run.error_message = "The API restarted before this run finished."
+        run.error_message = "The process running this stopped before it finished."
         run.finished_at = now
     db.commit()
 

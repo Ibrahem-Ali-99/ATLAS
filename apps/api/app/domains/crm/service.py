@@ -9,6 +9,10 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
 from app.domains.campaigns.models import MarketingConsent
+from app.domains.crm.integrity import (
+    ensure_contact_can_change_company,
+    validate_links,
+)
 from app.domains.crm.models import (
     Company,
     Contact,
@@ -78,6 +82,14 @@ def _lead(
 def _owner(db: Session, organization_id: uuid.UUID, user_id: uuid.UUID) -> None:
     if get_membership(db, user_id, organization_id) is None:
         raise AppError(422, "invalid_owner", "Owner must belong to this organization")
+
+
+def _uuid_or(values: dict[str, object], key: str, stored: uuid.UUID | None) -> uuid.UUID | None:
+    """The value a partial update will leave in ``key``: the supplied one, else the stored one."""
+    if key not in values:
+        return stored
+    value = values[key]
+    return value if isinstance(value, uuid.UUID) else None
 
 
 def _apply(record: object, values: dict[str, object]) -> None:
@@ -250,6 +262,7 @@ def create_contact(db: Session, organization_id: uuid.UUID, values: dict[str, ob
     company_id = values.get("company_id")
     if isinstance(company_id, uuid.UUID):
         _company(db, organization_id, company_id)
+        validate_links(db, organization_id, company_id=company_id, changed=("company_id",))
     _prepare_contact(db, organization_id, values)
     contact = Contact(organization_id=organization_id, **_with_origin(values))
     db.add(contact)
@@ -273,7 +286,11 @@ def update_contact(
         )
     )
     if "company_id" in values and isinstance(values["company_id"], uuid.UUID):
-        _company(db, organization_id, values["company_id"])
+        new_company_id = values["company_id"]
+        _company(db, organization_id, new_company_id)
+        if new_company_id != contact.company_id:
+            validate_links(db, organization_id, company_id=new_company_id, changed=("company_id",))
+        ensure_contact_can_change_company(db, organization_id, contact, new_company_id)
     _prepare_contact(db, organization_id, values, ignore_id=contact.id)
     previous_email = (contact.email or "").strip().lower()
     _apply(contact, _editable(values))
@@ -374,6 +391,12 @@ def create_lead(
         _company(db, organization_id, company_id)
     if isinstance(contact_id, uuid.UUID):
         _contact(db, organization_id, contact_id)
+    validate_links(
+        db,
+        organization_id,
+        company_id=company_id if isinstance(company_id, uuid.UUID) else None,
+        contact_id=contact_id if isinstance(contact_id, uuid.UUID) else None,
+    )
     values["owner_user_id"] = owner_id
     lead = Lead(organization_id=organization_id, **_with_origin(values))
     db.add(lead)
@@ -405,6 +428,14 @@ def update_lead(
         _company(db, organization_id, company_id)
     if isinstance(contact_id, uuid.UUID):
         _contact(db, organization_id, contact_id)
+    changed = tuple(key for key in ("company_id", "contact_id") if values.get(key) is not None)
+    validate_links(
+        db,
+        organization_id,
+        company_id=_uuid_or(values, "company_id", lead.company_id),
+        contact_id=_uuid_or(values, "contact_id", lead.contact_id),
+        changed=changed,
+    )
     _apply(lead, _editable(values))
     _persist(db, lead, commit=commit)
     return lead
@@ -461,6 +492,13 @@ def convert_lead(
 
 def restore_lead(db: Session, organization_id: uuid.UUID, lead_id: uuid.UUID) -> Lead:
     lead = _lead(db, organization_id, lead_id)
+    validate_links(
+        db,
+        organization_id,
+        company_id=lead.company_id,
+        contact_id=lead.contact_id,
+        changed=(),
+    )
     _archive(lead, False)
     db.commit()
     db.refresh(lead)
@@ -502,6 +540,13 @@ def create_inquiry(
         parent = _lead(db, organization_id, lead_id)
         if values.get("origin") is None:
             values["origin"] = parent.origin
+    validate_links(
+        db,
+        organization_id,
+        company_id=company_id if isinstance(company_id, uuid.UUID) else None,
+        lead_id=lead_id if isinstance(lead_id, uuid.UUID) else None,
+        require_lead_company=True,
+    )
     inquiry = Inquiry(organization_id=organization_id, **_with_origin(values))
     db.add(inquiry)
     _persist(db, inquiry, commit=commit)
@@ -528,6 +573,15 @@ def update_inquiry(
         _company(db, organization_id, company_id)
     if isinstance(lead_id, uuid.UUID):
         _lead(db, organization_id, lead_id)
+    changed = tuple(key for key in ("company_id", "lead_id") if values.get(key) is not None)
+    validate_links(
+        db,
+        organization_id,
+        company_id=_uuid_or(values, "company_id", inquiry.company_id),
+        lead_id=_uuid_or(values, "lead_id", inquiry.lead_id),
+        changed=changed,
+        require_lead_company=True,
+    )
     _apply(inquiry, _editable(values))
     db.commit()
     db.refresh(inquiry)

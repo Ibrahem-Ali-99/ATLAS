@@ -164,7 +164,7 @@ It uses project `atlas-prod-drill`, a loopback database port, and removes its ow
 
 ## Migrations
 
-The API entrypoint runs `alembic upgrade head` and then one uvicorn worker. That is the normal upgrade path. Before a deploy that includes a new revision:
+The API entrypoint initialises an empty database, starts on a current one and refuses an older one. To upgrade, start it once with `ATLAS_AUTO_MIGRATE=true`, then remove the variable. Before a deploy that includes a new revision:
 
 1. Take a backup and confirm `backup_ok`.
 2. Run `python3 infrastructure/production/migrate.py --check`.
@@ -179,7 +179,7 @@ To undo one reversible revision, stop traffic and run `alembic downgrade -1` onc
 
 | Situation | What to do |
 | --- | --- |
-| API container restarts | One replica comes back and runs `alembic upgrade head`. In-flight work that was accepted by n8n stays `needs_attention` until the callback arrives. |
+| API container restarts | One replica comes back after checking the schema revision; it does not upgrade stored data by itself. In-flight work that was accepted by n8n stays `needs_attention` until the callback arrives. |
 | `/api/v1/ready` fails | Read the API log. If Postgres is unhealthy, do not delete the volume. Restore only onto a new project. |
 | A migration fails during boot | The old container is already stopped. Restore the backup taken before the deploy onto a new project. Do not run a second downgrade if the plan marked the revision manual. |
 | Disk loss | Provision a new host, restore `/etc/atlas/production-backup.env` and `infrastructure/production/.env` from the password manager, and restore the newest archive onto a new project. Caddy requests a new certificate. The embedding provision pulls `nomic-embed-text:v1.5` again. |

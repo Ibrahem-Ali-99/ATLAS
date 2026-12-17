@@ -8,7 +8,7 @@ async function signIn(page: Page): Promise<void> {
   await page.getByLabel("Email address").fill(admin.email);
   await page.getByLabel("Password").fill(admin.password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page.getByRole("heading", { level: 1, name: /Good morning/ })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: /^Overview$/ })).toBeVisible();
 }
 
 async function seedOverdueFollowUp(page: Page): Promise<{ base: string; headers: Record<string, string>; companyId: string; leadId: string; opportunityId: string; taskId: string }> {
@@ -70,26 +70,28 @@ test("Intelligence Center refreshes deterministic findings and preserves review 
   try {
   await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("button", { name: "Intelligence" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Intelligence Center" })).toBeVisible();
-  await expect(page.getByRole("heading", { level: 2, name: "What needs attention" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "Findings" })).toBeVisible();
   const refresh = page.waitForResponse((response) => response.url().includes("/insights/refresh") && response.request().method() === "POST");
-  await page.getByRole("button", { name: "Refresh detection" }).click();
+  await page.getByRole("button", { name: "Run detection" }).first().click();
   expect((await refresh).status()).toBe(202);
-  await expect(page.getByText(/Detection completed/)).toBeVisible();
-  await expect(page.getByText("No workspace mutation has been performed.")).toHaveCount(0);
-  const firstInsight = page.locator(".intelligence-card-button").first();
-  await expect(firstInsight).toBeVisible();
-  await firstInsight.click();
-  await expect(page.getByRole("complementary", { name: "Insight details" })).toBeVisible();
+  await expect(page.getByText(/Detection finished/)).toBeVisible();
+  // Other specs leave their own findings in this database; open the one this test created.
+  const row = page.locator(".ic-row", { hasText: "Stage 1.6 Website Renewal Opportunity" }).first();
+  await expect(row).toBeVisible();
+  await row.click();
+  const inspector = page.getByRole("complementary", { name: "Finding details" });
+  await expect(inspector).toBeVisible();
+  await expect(inspector.getByRole("region", { name: "Severity rationale" })).toBeVisible();
+  await expect(inspector.getByRole("region", { name: "Affected records" })).toBeVisible();
+  await expect(inspector.getByRole("region", { name: "Evidence" })).toBeVisible();
   await captureApprovedEvidence(page, "docs/atlas-2-intelligence/insight-evidence.png");
-  await page.getByRole("complementary", { name: "Insight details" }).getByRole("button", { name: "Close insight details" }).click();
-  await page.getByRole("button", { name: "Prepare draft" }).first().click();
+  await inspector.getByRole("button", { name: "Prepare follow-up draft" }).click();
   await expect(page.getByRole("complementary", { name: "Proposed action" })).toBeVisible();
-  await expect(page.getByText("Approval-controlled proposal")).toBeVisible();
+  await expect(page.getByText("Proposing only. Nothing has been created, sent or executed.")).toBeVisible();
   await captureApprovedEvidence(page, "docs/atlas-2-intelligence/approval-proposal.png");
   await page.getByRole("complementary", { name: "Proposed action" }).getByRole("button", { name: "Close proposal" }).click();
-  await page.getByRole("button", { name: "Investigate" }).first().click();
+  await page.getByRole("complementary", { name: "Finding details" }).getByRole("button", { name: /Investigate in Assistant/ }).first().click();
   await expect(page.getByLabel("Ask ATLAS Assistant")).toBeVisible();
-  await expect(page.getByText("ATLAS Assistant").first()).toBeVisible();
   await captureApprovedEvidence(page, "docs/atlas-2-intelligence/investigation-assistant.png");
     await captureApprovedEvidence(page, "docs/atlas-2-intelligence/intelligence-center.png");
   } finally {

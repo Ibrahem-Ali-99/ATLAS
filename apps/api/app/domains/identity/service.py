@@ -161,12 +161,26 @@ def list_team(db: Session, organization_id: uuid.UUID) -> list[tuple[Membership,
     )
 
 
+def _lock_administrators(db: Session, organization_id: uuid.UUID) -> None:
+    """Serialize changes that could remove an administrator, until the transaction ends.
+
+    Without it, two administrators demoting each other both count two and both succeed.
+    """
+
+    db.execute(
+        select(Organization.id)
+        .where(Organization.id == organization_id)
+        .with_for_update(key_share=True)
+    )
+
+
 def update_membership_role(
     db: Session,
     organization_id: uuid.UUID,
     membership_id: uuid.UUID,
     role: MembershipRole,
 ) -> Membership:
+    _lock_administrators(db, organization_id)
     membership = db.scalar(
         select(Membership)
         .where(
@@ -200,6 +214,7 @@ def update_membership_role(
 
 
 def remove_membership(db: Session, organization_id: uuid.UUID, membership_id: uuid.UUID) -> None:
+    _lock_administrators(db, organization_id)
     membership = db.scalar(
         select(Membership)
         .where(

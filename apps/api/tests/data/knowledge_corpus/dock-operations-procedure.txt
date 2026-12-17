@@ -1,0 +1,19 @@
+DOCK OPERATIONS PROCEDURE (procedure code OP-DOCK-204)
+
+1. Appointments
+Every inbound and outbound trailer needs an appointment. Appointment requests are confirmed within 1 business day. Trailers without an appointment wait for the next free door.
+
+2. Gate hours
+The gate is open from 06:00 to 20:00 Monday to Saturday. The gate is closed on Sundays.
+
+3. Free time and detention
+Each trailer gets 2 hours of free time at the dock. After that, detention is charged at USD 75 per hour, per trailer.
+
+4. Receiving checks
+The receiving clerk counts pallets, checks seals and photographs any visible damage before signing the delivery note. Discrepancies are written on the delivery note before the driver leaves.
+
+5. Damage reports
+Damage found after receiving must be reported to the account manager within 24 hours. Reports after 24 hours are reviewed case by case.
+
+6. Pallet labels
+Every pallet needs a label showing the customer code and the product code. Unlabelled pallets are labelled at USD 0.80 per pallet.

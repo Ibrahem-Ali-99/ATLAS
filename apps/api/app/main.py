@@ -40,13 +40,13 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     try:
         from app.core.database import SessionLocal
         from app.domains.agents.service import recover_runs
-        from app.domains.automation.intents import recover_intents
+        from app.domains.automation.intents import INTENT_STALE_AFTER, recover_intents
         from app.domains.automation.workflows import recover_workflows
 
         session = SessionLocal()
         try:
             recover_runs(session)
-            recover_intents(session)
+            recover_intents(session, stale_after=INTENT_STALE_AFTER)
             recover_workflows(session)
         finally:
             session.close()

@@ -29,7 +29,8 @@ from app.domains.automation.signatures import (
 from app.domains.automation.workflows import complete_lead_callback
 from app.domains.crm import service as crm
 from app.domains.crm.models import Inquiry, Lead, LeadStatus
-from app.domains.identity.models import Membership, MembershipRole
+from app.domains.identity.lifecycle import refuse_inactive_workspace
+from app.domains.identity.models import Membership, MembershipRole, Organization
 
 logger = structlog.get_logger(__name__)
 _IDEMPOTENCY = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
@@ -153,6 +154,7 @@ def _accept(
     if len(body) > settings.webhook_max_bytes:
         raise AppError(413, "payload_too_large", "Webhook payload is too large")
     key, idempotency_key = _authenticated(db, headers, body)
+    refuse_inactive_workspace(db.get_one(Organization, key.organization_id))
     if _limited(str(key.id)):
         raise AppError(429, "rate_limited", "Too many webhook requests")
     try:
@@ -299,11 +301,16 @@ def _request_follow_up(
 ) -> dict[str, Any]:
     lead = crm.get_lead(db, organization_id, body.lead_id)
     actor = _admin_id(db, organization_id)
-    recipient = "inbox@localhost"
+    # Bind the reply to the lead's own contact. Without one the draft carries no address.
+    recipient: dict[str, Any] = {"to": None, "recipient_issue": "recipient_missing"}
     if lead.contact_id is not None:
         contact = crm.get_contact(db, organization_id, lead.contact_id)
-        if contact.email:
-            recipient = contact.email
+        if contact.archived_at is None and contact.email:
+            recipient = {
+                "contact_id": str(contact.id),
+                "to": contact.email,
+                "recipient_snapshot": contact.email,
+            }
     inquiry = Inquiry(
         organization_id=organization_id,
         subject=f"Follow-up: {lead.title}"[:200],
@@ -331,7 +338,7 @@ def _request_follow_up(
         payload={
             "lead_id": str(lead.id),
             "body": body.body,
-            "to": recipient,
+            **recipient,
             "subject": f"Follow-up: {lead.title}"[:200],
         },
         position=0,

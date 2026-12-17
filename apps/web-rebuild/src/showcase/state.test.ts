@@ -54,3 +54,46 @@ test("reset restores snapshot", () => {
   );
   assert.equal((pending?.body as { items: unknown[] }).items.length, 1);
 });
+const ORG = "/api/v1/organizations/org-1";
+
+test("an unsupported write is refused and changes nothing", () => {
+  const state = new ShowcaseState(snapshot);
+  const before = JSON.stringify(state.allResponses());
+  for (const [method, path] of [
+    ["POST", `${ORG}/insights/i-1/acknowledge`],
+    ["POST", `${ORG}/approvals/ap-1/execute`],
+    ["PATCH", `${ORG}/opportunities/o-1`],
+  ]) {
+    const response = state.applyMutation(method, path);
+    assert.equal(response.status, 409, path);
+    assert.equal((response.body as { error: { code: string } }).error.code, "showcase_read_only");
+  }
+  assert.equal(JSON.stringify(state.allResponses()), before);
+});
+
+test("writes the app makes on its own are accepted quietly", () => {
+  const state = new ShowcaseState(snapshot);
+  assert.equal(state.applyMutation("PATCH", `${ORG}/inbox/c-1/read`).status, 200);
+  assert.equal(state.applyMutation("POST", "/api/v1/auth/logout").status, 200);
+});
+
+test("a conversation started in the session keeps its turns", () => {
+  const state = new ShowcaseState(snapshot);
+  const created = state.applyMutation("POST", `${ORG}/conversations`).body as { id: string };
+  assert.ok(created.id);
+  const reply = { id: "showcase-unsupported", role: "assistant", content: "Guided examples only." };
+  const first = state.appendTurn(created.id, "First question", reply);
+  const second = state.appendTurn(created.id, "Second question", reply);
+  assert.notEqual(first.id, second.id);
+  const detail = state.get("GET", `${ORG}/conversations/${created.id}`)?.body as {
+    title: string;
+    messages: { content: string }[];
+  };
+  assert.equal(detail.title, "First question");
+  assert.deepEqual(
+    detail.messages.map((message) => message.content),
+    ["First question", "Guided examples only.", "Second question", "Guided examples only."],
+  );
+  state.reset();
+  assert.equal(state.get("GET", `${ORG}/conversations/${created.id}`), undefined);
+});

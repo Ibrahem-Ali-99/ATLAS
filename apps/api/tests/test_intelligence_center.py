@@ -82,7 +82,24 @@ def _seed_workspace(db: Session):
         currency="USD",
         created_at=NOW - timedelta(days=3),
     )
-    db.add_all([opportunity, concentration])
+    other_company = Company(
+        organization_id=organization.id, name="Harbor Dental", origin=Origin.operational
+    )
+    db.add(other_company)
+    db.flush()
+    other_opportunities = [
+        Opportunity(
+            organization_id=organization.id,
+            company_id=other_company.id,
+            owner_user_id=user.id,
+            title=f"Harbor Dental package {index}",
+            stage="proposal",
+            value=5000,
+            currency="USD",
+        )
+        for index in range(2)
+    ]
+    db.add_all([opportunity, concentration, *other_opportunities])
     db.flush()
     follow_up = WorkflowTask(
         organization_id=organization.id,
@@ -208,7 +225,7 @@ def test_detection_is_idempotent_and_updates_existing_rows(db: Session) -> None:
     assert db.scalar(select(func.count()).select_from(Insight)) == len(first_ids)
 
 
-def test_dismissed_condition_recurs_as_active_with_history(db: Session) -> None:
+def test_dismissed_condition_stays_dismissed_while_it_persists(db: Session) -> None:
     organization, user, _lead, _opportunity, _follow_up, _task = _seed_workspace(db)
     run_detection(db, organization.id)
     row = db.scalar(select(Insight).where(Insight.detector_id == "unassigned_lead"))
@@ -217,7 +234,7 @@ def test_dismissed_condition_recurs_as_active_with_history(db: Session) -> None:
     db.commit()
     run_detection(db, organization.id)
     db.refresh(row)
-    assert row.lifecycle_state == InsightState.active
+    assert row.lifecycle_state == InsightState.dismissed
 
 
 def test_condition_resolution_is_recorded(db: Session) -> None:
@@ -291,7 +308,7 @@ def test_stage15_detector_scenarios_are_evidence_backed(
         }.get(detector_id, detector_id.replace("_", "-"))
         assert row.deduplication_key.startswith(expected_prefix + ":")
     elif assertion == "detector_version":
-        assert row.detector_version == "1.0"
+        assert row.detector_version == "1.1"
     elif assertion == "suggested_investigation":
         assert len(row.suggested_investigation) >= 20
     elif assertion == "metrics":
@@ -338,12 +355,12 @@ def test_config_threshold_and_disabled_detector_are_honored(db: Session) -> None
         db,
         organization.id,
         user.id,
-        {"minimum_severity": "critical", "pipeline_concentration_threshold": 0.9},
+        {"minimum_severity": "high", "pipeline_concentration_threshold": 0.9},
     )
     run_detection(db, organization.id)
     rows = list(db.scalars(select(Insight).where(Insight.organization_id == organization.id)).all())
     assert rows
-    assert all(row.severity == "critical" for row in rows)
+    assert all(row.severity in {"high", "critical"} for row in rows)
     assert config(db, organization.id)["settings"]["pipeline_concentration_threshold"] == 0.9
 
 

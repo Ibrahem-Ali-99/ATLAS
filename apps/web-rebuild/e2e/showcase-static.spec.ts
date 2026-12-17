@@ -24,7 +24,7 @@ async function openWorkspace(page: import("@playwright/test").Page) {
   await page.goto("site/");
   await page.getByRole("button", { name: "Open interactive showcase" }).first().click();
   await expect(page).toHaveURL(/\/workspace\/?$/);
-  await expect(page.getByRole("heading", { level: 1, name: /Good (morning|afternoon|evening)/ })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: /^Overview$/ })).toBeVisible();
   await assertShowcaseHealthy(page);
 }
 
@@ -49,7 +49,7 @@ test.describe("GitHub Pages showcase static export", () => {
   test("direct workspace navigation loads overview", async ({ page }) => {
     const api = trackApi(page);
     await page.goto("workspace/");
-    await expect(page.getByRole("heading", { level: 1, name: /Good (morning|afternoon|evening)/ })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: /^Overview$/ })).toBeVisible();
     await assertShowcaseHealthy(page);
     expect(api).toEqual([]);
   });
@@ -87,11 +87,22 @@ test.describe("GitHub Pages showcase static export", () => {
   });
 
   test("automation studio loads workflow graph and runs", async ({ page }) => {
-    await openWorkspace(page);
-    await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("button", { name: "Automation Studio" }).click();
+    // Enters without the shared Overview heading check, which covers a different screen.
+    await page.goto("site/");
+    await page.getByRole("button", { name: "Open interactive showcase" }).first().click();
+    await expect(page).toHaveURL(/\/workspace\/?$/);
+    const nav = page.getByRole("navigation", { name: "Primary navigation" });
+    await nav.getByRole("button", { name: "Automation Studio" }).click();
     await expect(page.getByRole("heading", { name: "Visual workflow builder" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Run monitor" })).toBeVisible();
     await expect(page.locator(".studio-node strong").first()).toBeVisible({ timeout: 15_000 });
+    await nav.getByRole("button", { name: "Executions" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Executions" })).toBeVisible();
+    await page.getByLabel("Source").selectOption("studio_run");
+    await page.getByRole("region", { name: "Execution history" }).getByRole("button").first().click();
+    const inspector = page.getByRole("complementary", { name: "Execution details" });
+    await expect(inspector.getByRole("heading", { name: "Step timeline" })).toBeVisible();
+    await expect(inspector.getByRole("button", { name: /Retry|Cancel/ })).toHaveCount(0);
+    await page.screenshot({ path: "../../var/product-audit/implementation/phase-5/screenshots/after/showcase-executions.png" });
     await assertShowcaseHealthy(page);
   });
 

@@ -24,3 +24,18 @@ Assistant workspace permissions apply. Record and evidence reads stay within the
 - Analysis uses `sales_prioritization`, `business_analytics`, `structured_business_analytics` and `workflow_investigation`.
 - Workspace evidence and operations status use `search_knowledge`, `check_availability`, `provider_health` and `list_workflow_runs`.
 - Approval-controlled preparation uses `draft_customer_message`, `propose_follow_up`, `propose_appointment`, `propose_task` and `prepare_follow_up_tasks`.
+
+## Structured interpretation and conversation context
+
+CRM questions are interpreted deterministically before the legacy routing. The interpreter names the records in the sentence (ids, exact and suffix-normalized names, distinctive leading tokens), decides the head (opportunities, leads, tasks, companies) and the constraints (open, overdue, stalled for 30 days, unowned, priority), and builds a validated plan over the typed tools above. Ambiguous names produce a clarification instead of a guess; unknown names are reported as not stored. Nothing is resolved across organizations.
+
+Follow-ups inherit only the previous turn's subject record, re-read from the database on every turn. Filters are never inherited, an explicit new entity replaces the old subject, and an archived subject is reported as no longer available. Questions that point back at nothing ask which customer is meant.
+
+Message requests accept an optional `context` list of `{type, id}` references (company, contact, lead, opportunity, inquiry, inbox_conversation, at most 5). The server validates each against the caller's organization and loads the records itself; a foreign, missing or archived record returns 404 `context_not_found`, an inquiry or conversation with no linked record returns 422 `context_unlinked`, and conflicting references are clarified. Requests without `context` behave as before.
+
+## Mixed CRM and knowledge questions (Phase 3.2)
+
+"Which onboarding requirements apply to Aldwych Foods?" combines the current CRM profile with
+authorized document passages. The answer separates stored facts, documented statements, missing
+information, observations and a rule-based next step. It does not convert currencies, calculate
+prices, or give legal, financial or contractual conclusions.

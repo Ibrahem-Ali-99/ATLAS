@@ -29,6 +29,8 @@ class ExecutionPlan(BaseModel):
     requested_information: str = Field(default="", max_length=500)
     steps: list[PlanStep] = Field(default_factory=list, max_length=MAX_PLAN_STEPS)
     clarification: str | None = Field(default=None, max_length=500)
+    # Short string facts kept on the clarification step so the next turn can resume it.
+    context: dict[str, str] = Field(default_factory=dict)
     read_only: bool = True
     requires_approval: bool = False
 

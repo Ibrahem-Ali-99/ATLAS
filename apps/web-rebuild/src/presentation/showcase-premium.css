@@ -105,12 +105,6 @@
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
 }
 
-.studio-run-row.selected,
-.studio-step-row.selected {
-  outline: 2px solid var(--focus-ring);
-  outline-offset: 1px;
-}
-
 .agent-timeline-step {
   border-left: 2px solid var(--border-strong);
 }

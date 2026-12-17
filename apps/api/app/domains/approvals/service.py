@@ -2,16 +2,28 @@ import hashlib
 import json
 import uuid
 from collections.abc import Mapping
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import (
+    ColumnElement,
+    String,
+    and_,
+    case,
+    cast,
+    exists,
+    func,
+    or_,
+    select,
+)
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.errors import AppError
 from app.domains.agents.models import AgentRun
 from app.domains.approvals.models import ActionType, Approval, ApprovalStatus
+from app.domains.approvals.recipients import recipient_problem
 from app.domains.crm import service as crm
 from app.domains.crm.models import LeadStatus
 from app.domains.provenance.origin import Origin
@@ -126,6 +138,11 @@ def decide(
     if approval.status != ApprovalStatus.pending:
         raise AppError(409, "already_decided", "This action has already been decided")
     _reject_if_stale(db, approval)
+    if approved and approval.action_type == ActionType.prepare_customer_response:
+        problem = recipient_problem(db, organization_id, approval.payload)
+        if problem is not None:
+            db.rollback()
+            raise AppError(409, problem.code, problem.message)
     if approval.automation_run_id is not None:
         from app.domains.automation.models import StudioRunStatus
         from app.domains.automation.runtime import lock_approval_run
@@ -339,6 +356,7 @@ def _close_automation_run(db: Session, approval: Approval, code: str, message: s
 
 def _apply(db: Session, organization_id: uuid.UUID, approval: Approval) -> dict[str, Any]:
     payload = approval.payload
+    _require_available_targets(db, organization_id, approval)
     if approval.action_type == ActionType.create_lead:
         lead = crm.create_lead(
             db,
@@ -358,6 +376,40 @@ def _apply(db: Session, organization_id: uuid.UUID, approval: Approval) -> dict[
         )
         return {"lead_id": str(lead.id)}
     raise AppError(422, "invalid_action", "This action type is not supported")
+
+
+def _require_available_targets(db: Session, organization_id: uuid.UUID, approval: Approval) -> None:
+    """Re-check, at execution time, that the records the approval targets are still usable.
+
+    The CRM service accepts archived records, which is right for manual edits but wrong for a
+    decision made earlier about a record that has since left the active set.
+    """
+
+    from app.domains.crm.models import Company, Contact, Lead
+
+    payload = approval.payload
+    targets: list[tuple[type, object]] = []
+    if approval.action_type == ActionType.update_lead:
+        targets.append((Lead, payload.get("lead_id")))
+    if approval.action_type == ActionType.create_lead:
+        targets.append((Company, payload.get("company_id")))
+        targets.append((Contact, payload.get("contact_id")))
+    for model, raw in targets:
+        if not raw:
+            continue
+        found = db.scalar(
+            select(model.id).where(  # type: ignore[attr-defined]
+                model.id == _uuid_value(raw),  # type: ignore[attr-defined]
+                model.organization_id == organization_id,  # type: ignore[attr-defined]
+                model.archived_at.is_(None),  # type: ignore[attr-defined]
+            )
+        )
+        if found is None:
+            raise AppError(
+                409,
+                "record_unavailable",
+                "A record this action depends on is archived or no longer available",
+            )
 
 
 def _lead_values(payload: Mapping[str, Any]) -> dict[str, object]:
@@ -431,3 +483,155 @@ def _uuid_value(value: object) -> uuid.UUID:
         raise AppError(
             409, "approval_invalid", "The action payload no longer matches the approval"
         ) from exc
+
+
+# --- Directory ---------------------------------------------------------------------------
+
+
+def _effective_status_expr(now: datetime) -> ColumnElement[str]:
+    return case(
+        (and_(Approval.status == ApprovalStatus.pending, Approval.expires_at <= now), "expired"),
+        else_=cast(Approval.status, String),
+    )
+
+
+def _operation_expr() -> ColumnElement[str]:
+    stored = cast(Approval.action_type, String)
+    return case(
+        (
+            Approval.automation_run_id.is_not(None),
+            func.coalesce(Approval.payload["operation"].as_string(), stored),
+        ),
+        else_=stored,
+    )
+
+
+def _origin_expr() -> ColumnElement[str]:
+    from app.domains.assistant.models import AssistantProposal
+
+    from_assistant = exists().where(AssistantProposal.approval_id == Approval.id)
+    return case(
+        (Approval.automation_run_id.is_not(None), "studio"),
+        (from_assistant, "assistant"),
+        (
+            and_(
+                Approval.action_type == ActionType.prepare_customer_response,
+                Approval.payload["conversation_id"].as_string().is_not(None),
+            ),
+            "inbox",
+        ),
+        (
+            and_(
+                Approval.action_type == ActionType.request_appointment,
+                Approval.payload["attach_to"].as_string().is_(None),
+            ),
+            "calendar",
+        ),
+        else_="agent",
+    )
+
+
+def _search_clause(term: str) -> ColumnElement[bool]:
+    from app.domains.crm.models import Contact, Lead
+    from app.domains.identity.models import User
+
+    escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    pattern = f"%{escaped}%"
+    payload = Approval.payload
+    lead_match = exists().where(
+        Lead.organization_id == Approval.organization_id,
+        cast(Lead.id, String)
+        == func.coalesce(
+            payload["lead_id"].as_string(), payload["arguments"]["lead_id"].as_string()
+        ),
+        Lead.title.ilike(pattern, escape="\\"),
+    )
+    contact_match = exists().where(
+        Contact.organization_id == Approval.organization_id,
+        cast(Contact.id, String) == payload["contact_id"].as_string(),
+        Contact.full_name.ilike(pattern, escape="\\"),
+    )
+    requester_match = exists().where(
+        User.id == Approval.requested_by, User.full_name.ilike(pattern, escape="\\")
+    )
+    return or_(
+        cast(payload, String).ilike(pattern, escape="\\"),
+        lead_match,
+        contact_match,
+        requester_match,
+    )
+
+
+@dataclass(frozen=True)
+class ApprovalQuery:
+    statuses: tuple[str, ...] = ()
+    origins: tuple[str, ...] = ()
+    operations: tuple[str, ...] = ()
+    q: str = ""
+    sort: str = "newest"
+    run_id: uuid.UUID | None = None
+    page: int = 1
+    page_size: int = 20
+
+
+def _clauses(
+    organization_id: uuid.UUID, query: ApprovalQuery, now: datetime, *, skip: str | None = None
+) -> list[ColumnElement[bool]]:
+    clauses: list[ColumnElement[bool]] = [Approval.organization_id == organization_id]
+    if query.run_id is not None:
+        clauses.append(Approval.run_id == query.run_id)
+    if query.statuses and skip != "status":
+        clauses.append(_effective_status_expr(now).in_(query.statuses))
+    if query.origins and skip != "origin":
+        clauses.append(_origin_expr().in_(query.origins))
+    if query.operations and skip != "operation":
+        clauses.append(_operation_expr().in_(query.operations))
+    if query.q.strip():
+        clauses.append(_search_clause(query.q.strip()))
+    return clauses
+
+
+def _facet(
+    db: Session, organization_id: uuid.UUID, query: ApprovalQuery, now: datetime, name: str
+) -> dict[str, int]:
+    expression = {
+        "status": _effective_status_expr(now),
+        "origin": _origin_expr(),
+        "operation": _operation_expr(),
+    }[name]
+    rows = db.execute(
+        select(expression, func.count())
+        .select_from(Approval)
+        .where(*_clauses(organization_id, query, now, skip=name))
+        .group_by(expression)
+    ).all()
+    return {str(key): int(count) for key, count in rows}
+
+
+def search_approvals(
+    db: Session, organization_id: uuid.UUID, query: ApprovalQuery
+) -> tuple[list[Approval], int, dict[str, dict[str, int]]]:
+    """A filtered, sorted page over the whole matching set, with counts that ignore only their
+    own filter so every facet shows what choosing it would return."""
+
+    now = datetime.now(UTC)
+    where = _clauses(organization_id, query, now)
+    total = db.scalar(select(func.count()).select_from(Approval).where(*where)) or 0
+    order = {
+        "oldest": (Approval.created_at.asc(), Approval.id.asc()),
+        "expiring": (Approval.expires_at.asc(), Approval.id.asc()),
+    }.get(query.sort, (Approval.created_at.desc(), Approval.id.desc()))
+    items = list(
+        db.scalars(
+            select(Approval)
+            .where(*where)
+            .order_by(*order)
+            .offset((query.page - 1) * query.page_size)
+            .limit(query.page_size)
+        ).all()
+    )
+    facets = {name: _facet(db, organization_id, query, now, name) for name in _FACETS}
+    return items, total, facets
+
+
+_FACETS = ("status", "origin", "operation")

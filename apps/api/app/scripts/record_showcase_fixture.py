@@ -86,16 +86,16 @@ def _prepare_database(db_name: str) -> None:
     get_settings.cache_clear()
 
     from app.core.database import SessionLocal
-    from app.scripts.populate_review_flagship import main as populate_flagship
+    from app.scripts.populate_review_flagship import populate_flagship
     from app.scripts.seed import SeedSettings, seed_identity
 
     db = SessionLocal()
     try:
         seed_identity(db, SeedSettings())
         db.commit()
+        populate_flagship(db, reset=True)
     finally:
         db.close()
-    populate_flagship()
 
 
 def _start_api(db_name: str) -> subprocess.Popen[bytes]:
@@ -202,6 +202,19 @@ def _run_summit_prep(base: str, csrf: str, org_id: str) -> None:
         prepare_summit_recording_workspace.main()
     except Exception as exc:  # noqa: BLE001 — recording continues with seeded data
         print(f"summit prep skipped: {exc}", file=sys.stderr)
+
+
+def neutralize_tokens(value: Any) -> Any:
+    """Replace every recorded CSRF token; responses carry their own copies."""
+
+    if isinstance(value, dict):
+        return {
+            key: "showcase-recorded-csrf-not-valid" if key == "csrf_token" else neutralize_tokens(v)
+            for key, v in value.items()
+        }
+    if isinstance(value, list):
+        return [neutralize_tokens(item) for item in value]
+    return value
 
 
 def main() -> int:
@@ -353,7 +366,6 @@ def main() -> int:
         except subprocess.TimeoutExpired:
             proc.kill()
 
-    session["csrf_token"] = "showcase-recorded-csrf-not-valid"
     snapshot = {
         "version": 1,
         "session": session,
@@ -377,7 +389,8 @@ def main() -> int:
     }
     snapshot_path = _FIXTURE_DIR / "snapshot.json"
     snapshot_path.write_text(
-        json.dumps(snapshot, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+        json.dumps(neutralize_tokens(snapshot), indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
     )
 
     inventory = {

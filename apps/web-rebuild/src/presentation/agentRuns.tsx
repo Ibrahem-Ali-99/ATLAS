@@ -88,7 +88,7 @@ function synthesizeTimeline(detail: Awaited<ReturnType<typeof getRun>> | null, s
   return steps;
 }
 
-export function AgentRunsWorkspace({ onToast, onOpenApprovals, onOpenInbox }: { onToast: (message: string) => void; onOpenApprovals?: () => void; onOpenInbox?: (query: string) => void }) {
+export function AgentRunsWorkspace({ onToast, onOpenApprovals, onOpenInbox, onOpenExecutions }: { onToast: (message: string) => void; onOpenApprovals?: () => void; onOpenInbox?: (query: string) => void; onOpenExecutions?: () => void }) {
   const [runs, setRuns] = useState<AgentRun[]>([]);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("All statuses");
@@ -135,7 +135,7 @@ export function AgentRunsWorkspace({ onToast, onOpenApprovals, onOpenInbox }: { 
   const proposed = detail?.approvals || [];
   return (
     <main className="module-main operations-main">
-      <div className="module-heading"><div><div className="eyebrow"><span className="live-dot" /> Agent execution history</div><h1>Agent Runs</h1><p>Inspect agent activity, evidence, approvals, tool calls, and execution results.</p></div><Badge tone="blue">{runs.filter((run) => run.status === "Running").length} running</Badge></div>
+      <div className="module-heading"><div><div className="eyebrow"><span className="live-dot" /> Agent execution history</div><h1>Agent Runs</h1><p>Agent reasoning detail: evidence, approvals and tool calls. {onOpenExecutions ? <button type="button" className="text-button" onClick={onOpenExecutions}>Actions and workflow runs are listed in Executions</button> : null}</p></div><Badge tone="blue">{runs.filter((run) => run.status === "Running").length} running</Badge></div>
       <section className="panel operations-panel">
         <div className="operations-toolbar"><label className="module-search"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search agent runs" aria-label="Search agent runs" />{search && <button onClick={() => setSearch("")} aria-label="Clear search"><X size={14} /></button>}</label><label className="toolbar-select"><Filter size={14} /><select value={status} onChange={(event) => setStatus(event.target.value)} aria-label="Filter run status"><option>All statuses</option><option>Running</option><option>Completed</option><option>Waiting approval</option><option>Failed</option><option>Cancelled</option></select></label></div>
         <div className="operations-table runs-table" aria-label="Agent run history">
