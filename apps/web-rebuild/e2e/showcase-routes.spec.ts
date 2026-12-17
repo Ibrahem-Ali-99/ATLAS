@@ -101,3 +101,11 @@ test("the theme choice applies and survives navigation", async ({ page }) => {
   await open(page, "CRM");
   await expect(page.locator("html")).toHaveAttribute("data-theme", String(after));
 });
+
+test("intelligence counts match the recorded findings", async ({ page }) => {
+  await open(page, "Intelligence");
+  const rows = page.getByRole("region", { name: "Finding lifecycle" }).getByRole("button", { name: /^Active/ });
+  await expect(rows.locator("strong")).toHaveText("20");
+  await expect(page.getByText("Detection has not run yet")).toHaveCount(0);
+  await healthy(page);
+});

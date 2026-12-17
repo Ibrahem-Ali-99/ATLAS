@@ -516,12 +516,31 @@ function leadMetrics(responses: Record<string, ShowcaseResponse>, body: Recorded
   return metrics;
 }
 
+/** Filter counts as the API gives them: each applies every other active filter, not its own. */
+function insightFacets(responses: Record<string, ShowcaseResponse>, params: URLSearchParams): Recorded {
+  const rows = recordedRows(responses, "/insights");
+  const columns = { state: "lifecycle_state", severity: "severity", category: "category", detector: "detector_id" };
+  return Object.fromEntries(Object.entries(columns).map(([name, column]) => {
+    const others = new URLSearchParams(params);
+    others.delete(name);
+    if (name === "state") others.delete("status");
+    const counts: Record<string, number> = {};
+    for (const row of rows.filter((item) => matchesInsightFilters(item, others))) {
+      const value = String(row[column]);
+      counts[value] = (counts[value] ?? 0) + 1;
+    }
+    return [name, counts];
+  }));
+}
+
 /** Adds the figures the recording predates, computed only from records inside the same recording. */
 function withDerivedFigures(responses: Record<string, ShowcaseResponse>, path: string, response: ShowcaseResponse): ShowcaseResponse {
   const { base } = splitPath(path);
   const body = response.body as Recorded | null;
   if (!body || response.status !== 200) return response;
-  if (base.endsWith("/analytics")) {
+  if (base.endsWith("/insights")) {
+    body.facets ??= insightFacets(responses, splitPath(path).params);
+  } else if (base.endsWith("/analytics")) {
     const period = body.period as { start: string; end: string } | undefined;
     const runs = allRuns(responses);
     const inPeriod = period

@@ -1592,7 +1592,7 @@ export type IntelligencePage = {
   total: number;
   items: IntelligenceInsight[];
   facets: InsightFacets;
-  last_run: { status: string; trigger: string; started_at: string; finished_at: string | null } | null;
+  last_run?: { status: string; trigger: string; started_at: string; finished_at: string | null } | null;
 };
 export type Investigation = { insight_id: string; question: string; current_state: Record<string, unknown>; evidence: IntelligenceInsight["evidence"] };
 export type InsightProposal = { insight_id: string; supported: boolean; kind?: string; title?: string; summary: string; payload: Record<string, unknown> };

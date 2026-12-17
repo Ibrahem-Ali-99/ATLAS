@@ -176,3 +176,27 @@ test("derives the inbox unread total from the recorded conversation list", () =>
   const rows = list!.body as { unread_count: number }[];
   assert.deepEqual(total!.body, { unread_messages: rows.reduce((sum, row) => sum + row.unread_count, 0) });
 });
+
+test("counts intelligence filters from the recorded findings without inventing a detection run", () => {
+  const responses = loadResponses();
+  const base = `/api/v1/organizations/${org}/insights?page=1&page_size=50&sort=priority`;
+  const load = (query: string) =>
+    resolveShowcaseGet(responses, "GET", `${base}${query}`)!.body as {
+      total: number;
+      facets: Record<"state" | "severity" | "category" | "detector", Record<string, number>>;
+      last_run?: unknown;
+    };
+
+  const page = load("&state=active");
+  assert.ok(page.total > 0);
+  assert.equal(page.facets.state.active, page.total);
+  for (const [name, param] of [["severity", "severity"], ["category", "category"]] as const) {
+    for (const [value, count] of Object.entries(page.facets[name])) {
+      assert.equal(load(`&state=active&${param}=${value}`).total, count, `${name} ${value}`);
+    }
+  }
+  assert.equal(Object.values(page.facets.detector).reduce((sum, count) => sum + count, 0), page.total);
+  // A filter's own counts ignore that filter, as the API's do.
+  assert.deepEqual(load("&state=active&severity=medium").facets.severity, page.facets.severity);
+  assert.equal(page.last_run, undefined);
+});

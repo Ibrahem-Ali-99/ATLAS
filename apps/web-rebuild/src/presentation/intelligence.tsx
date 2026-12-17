@@ -216,7 +216,8 @@ export function IntelligenceWorkspace({
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const filtered = query.severities.length > 0 || query.categories.length > 0 || query.detectors.length > 0 || query.q.trim() !== "";
   const notice = useMemo(() => coverageNotice(coverage?.detectors ?? []), [coverage]);
-  const everDetected = Boolean(page?.last_run);
+  // Null means detection never ran; an absent value means a showcase recording that does not say.
+  const neverDetected = page?.last_run === null;
 
   async function refresh() {
     setRefreshing(true);
@@ -352,7 +353,7 @@ export function IntelligenceWorkspace({
         </button>
         </div>
         <span className="ic-lastrun" aria-live="polite">
-          {page?.last_run ? `Last detection ${relativeAge(page.last_run.finished_at ?? page.last_run.started_at)} (${page.last_run.trigger})` : loading ? "" : "Detection has not run yet"}
+          {page?.last_run ? `Last detection ${relativeAge(page.last_run.finished_at ?? page.last_run.started_at)} (${page.last_run.trigger})` : neverDetected ? "Detection has not run yet" : ""}
         </span>
       </div>
 
@@ -494,7 +495,7 @@ export function IntelligenceWorkspace({
                         Clear filters
                       </Button>
                     </>
-                  ) : !everDetected ? (
+                  ) : neverDetected ? (
                     <>
                       <strong>Detection has not run yet</strong>
                       <p>Run detection to evaluate this workspace&apos;s records against the rules.</p>
