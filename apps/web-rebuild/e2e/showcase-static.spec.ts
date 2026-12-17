@@ -46,13 +46,16 @@ test.describe("GitHub Pages showcase static export", () => {
     expect(api).toEqual([]);
   });
 
-  test("every internal link on the public pages resolves under the base path", async ({ page }) => {
+  test("every internal link, image and icon on the public pages resolves", async ({ page }) => {
     const broken: string[] = [];
     for (const route of ["site/", "demo/", "case-study/"]) {
       await page.goto(route);
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-      const links = await page.locator("a[href]").evaluateAll((anchors) =>
-        anchors.map((anchor) => (anchor as { href: string }).href));
+      const links = await page.locator('a[href], link[rel*="icon"], img[src]').evaluateAll((elements) =>
+        elements.map((element) => {
+          const { href, src } = element as { href?: string; src?: string };
+          return href ?? src ?? "";
+        }));
       const internal = links.filter((link) => new URL(link).origin === new URL(page.url()).origin);
       for (const link of new Set(internal)) {
         const status = (await page.request.get(link)).status();
