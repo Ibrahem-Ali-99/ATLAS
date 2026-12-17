@@ -1,7 +1,13 @@
+# Starting is not migrating or seeding. An empty database is initialised and seeded;
+# a database that holds data is only changed with -Migrate or -Seed.
 param(
   [switch]$WithN8n,
+  [switch]$Migrate,
+  [switch]$Seed,
   [switch]$SkipSeed,
-  [switch]$NoNewWindows
+  [switch]$NoNewWindows,
+  [int]$ApiPort = 0,
+  [int]$WebPort = 3000
 )
 
 Set-StrictMode -Version Latest
@@ -94,7 +100,11 @@ if ($envValues["ATLAS_SECRET_KEY"] -match '(?i)(replace-with|change-me|changeme|
   throw "ATLAS_SECRET_KEY must be a non-placeholder value of at least 32 characters."
 }
 
-foreach ($port in @(3000, 8000)) {
+if ($ApiPort -eq 0) {
+  $ApiPort = if ($envValues["API_PORT"]) { [int]$envValues["API_PORT"] } else { 8000 }
+}
+
+foreach ($port in @($WebPort, $ApiPort)) {
   if (Test-Port $port) {
     throw (Describe-PortConflict $port)
   }
@@ -118,24 +128,28 @@ if (-not $pgReady) { throw "PostgreSQL did not become ready. See var/dev/postgre
 
 Push-Location $api
 try {
-  Invoke-AtlasNative -FilePath "uv" -ArgumentList @("run", "alembic", "upgrade", "head") -LogPath (Join-Path $state "migrations.log") | Out-Null
-  if (-not $SkipSeed) {
+  $schemaArgs = @("run", "python", "-m", "app.scripts.schema", "ensure")
+  if ($Migrate) { $schemaArgs += "--migrate" }
+  $schema = Invoke-AtlasNative -FilePath "uv" -ArgumentList $schemaArgs -LogPath (Join-Path $state "migrations.log") -AllowFailure
+  if ($schema -eq 3) { throw "Stopped before changing data: the database needs a migration. Back it up, then rerun with -Migrate. See var/dev/migrations.log." }
+  if ($schema -ne 0 -and $schema -ne 10) { throw "The database schema check failed (exit $schema). See var/dev/migrations.log." }
+  if (($schema -eq 10 -or $Seed) -and -not $SkipSeed) {
     Invoke-AtlasNative -FilePath "uv" -ArgumentList @("run", "python", "-m", "app.scripts.seed") -LogPath (Join-Path $state "seed.log") | Out-Null
   }
 } finally { Pop-Location }
 
-$apiCommand = "Set-Location '$api'; uv run uvicorn app.main:app --reload --host 127.0.0.1 --port 8000 --no-access-log 2>&1 | Tee-Object '$state\api.log'"
-$webCommand = "Set-Location '$web'; `$env:ATLAS_API_URL='http://127.0.0.1:8000'; npm run dev -- --hostname 127.0.0.1 --port 3000 2>&1 | Tee-Object '$state\web.log'"
+$apiCommand = "Set-Location '$api'; uv run uvicorn app.main:app --reload --host 127.0.0.1 --port $ApiPort --no-access-log 2>&1 | Tee-Object '$state\api.log'"
+$webCommand = "Set-Location '$web'; `$env:ATLAS_API_URL='http://127.0.0.1:$ApiPort'; npm run dev -- --hostname 127.0.0.1 --port $WebPort 2>&1 | Tee-Object '$state\web.log'"
 if ($NoNewWindows) {
   Write-Output "Start API: $apiCommand"
   Write-Output "Start web: $webCommand"
 } else {
   Start-Process powershell.exe -ArgumentList @("-NoExit", "-Command", $apiCommand) -WorkingDirectory $repo
-  if (-not (Wait-Http "http://127.0.0.1:8000/api/v1/health" 60)) { throw "API did not become reachable. See var/dev/api.log." }
+  if (-not (Wait-Http "http://127.0.0.1:$ApiPort/api/v1/health" 60)) { throw "API did not become reachable. See var/dev/api.log." }
   Start-Process powershell.exe -ArgumentList @("-NoExit", "-Command", $webCommand) -WorkingDirectory $repo
 }
 
-Write-Output "Normal ATLAS development target: http://127.0.0.1:3000"
-Write-Output "API readiness: http://127.0.0.1:8000/api/v1/ready"
+Write-Output "Normal ATLAS development target: http://127.0.0.1:$WebPort"
+Write-Output "API readiness: http://127.0.0.1:$ApiPort/api/v1/ready"
 Write-Output "Diagnostics: $state"
 Write-Output "Shutdown: .\scripts\stop-dev.ps1"

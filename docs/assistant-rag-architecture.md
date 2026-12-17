@@ -76,3 +76,26 @@ and business mutations become approval proposals before execution. The
 qualification added no new retrieval or Assistant algorithm. A bounded private
 Groq diagnostic used fictional rubric prompts only; public inference stayed
 disabled and Ollama remained available as the local fallback capability.
+
+## Phase 3.2 additions
+
+- **Support check.** After candidate selection the `answerable` and `hybrid_full` pipelines drop
+  passages whose IDF-weighted question-term coverage is below `SUPPORT_MIN_COVERAGE` (0.3,
+  fitted on the development set; skipped for libraries under 12 chunks). It is lexical, so it
+  cannot tell a paraphrase from an absent topic. Similarity is never used as a pass mark.
+- **Mixed investigations.** A question with policy vocabulary (policy, requirements, terms,
+  SLA, billing, onboarding, contract, procedure, offering, ...) AND a customer in scope
+  (named, typed context reference, conversation focus, or "this customer") builds a typed
+  `ExecutionPlan` (`mixed_investigation`): `customer_summary`, `list_opportunities(open_only)`,
+  and one or two `search_knowledge` steps (the second is the customer's own stored inquiry
+  subject for "does the request match our offering"). `assistant/mixed.py` composes the answer
+  without a model: stored records, quoted passages, missing information, observations
+  (document disagreements, instruction-like passages excluded, question words no passage
+  contains) and a rule-based next step. Totals stay per currency. Pure document questions keep
+  the established route.
+- **Shared definitions.** The Assistant's stalled-opportunity threshold is the workspace's
+  Intelligence Center setting (`stalled_opportunity_days`, default 14). The Assistant counts days
+  since the opportunity record was updated; the Intelligence Center also counts logged lead
+  interactions, so the two lists can differ and the answer says so.
+- **Prioritization.** The value signal is relative to other open deals in the same currency;
+  nominal amounts are never compared across currencies.

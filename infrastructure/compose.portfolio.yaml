@@ -87,6 +87,8 @@ services:
       context: ../apps/api
       dockerfile: Dockerfile
     environment:
+      # Empty databases are initialised; upgrading stored data needs this to be true.
+      ATLAS_AUTO_MIGRATE: ${ATLAS_AUTO_MIGRATE:-false}
       # Development keeps the workspace chat provider on the deterministic
       # stand-in. Production rejects that provider. The public-demo flag still
       # refuses the workspace model key, live email, and n8n. Paid visitor chat

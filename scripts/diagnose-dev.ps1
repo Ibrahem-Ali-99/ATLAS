@@ -1,3 +1,4 @@
+param([int]$ApiPort = 8000)
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Continue"
 
@@ -22,7 +23,7 @@ $lines += "timestamp=$((Get-Date).ToString('o'))"
 $lines += "repo=$repo"
 $lines += "branch=$((git -C $repo branch --show-current 2>$null))"
 $lines += "commit=$((git -C $repo rev-parse HEAD 2>$null))"
-$lines += (Port 3000); $lines += (Port 3011); $lines += (Port 8000); $lines += (Port 8011); $lines += (Port 5434)
+$lines += (Port 3000); $lines += (Port 3011); $lines += (Port $ApiPort); $lines += (Port 8011); $lines += (Port 5434)
 $lines += "--- docker info ---"
 $dockerInfoLog = Join-Path $state "diagnostic-docker-info.log"
 Invoke-AtlasNative -FilePath "docker" -ArgumentList @("info") -LogPath $dockerInfoLog -AllowFailure | Out-Null
@@ -31,7 +32,7 @@ $lines += "--- compose ps ---"
 $composeLog = Join-Path $state "diagnostic-compose-ps.log"
 Invoke-AtlasNative -FilePath "docker" -ArgumentList @("compose", "-f", (Join-Path $repo 'compose.yaml'), "ps") -LogPath $composeLog -AllowFailure | Out-Null
 $lines += Get-Content -LiteralPath $composeLog
-foreach ($url in @("http://127.0.0.1:8000/api/v1/health", "http://127.0.0.1:8000/api/v1/ready", "http://127.0.0.1:3011/login", "http://127.0.0.1:3000/login")) {
+foreach ($url in @("http://127.0.0.1:$ApiPort/api/v1/health", "http://127.0.0.1:$ApiPort/api/v1/ready", "http://127.0.0.1:3011/login", "http://127.0.0.1:3000/login")) {
   try {
     $response = Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec 4
     $lines += "$url status=$($response.StatusCode)"

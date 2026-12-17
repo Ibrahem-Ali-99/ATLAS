@@ -60,6 +60,8 @@ services:
       context: ../apps/api
       dockerfile: Dockerfile
     environment:
+      # Empty databases are initialised; upgrading stored data needs this to be true.
+      ATLAS_AUTO_MIGRATE: ${ATLAS_AUTO_MIGRATE:-false}
       ATLAS_ENVIRONMENT: ${STAGING_ENVIRONMENT:?Set STAGING_ENVIRONMENT in infrastructure/staging/.env}
       ATLAS_PUBLIC_DEMO: "false"
       ATLAS_SECRET_KEY: ${STAGING_SECRET_KEY:?Set STAGING_SECRET_KEY in infrastructure/staging/.env}
