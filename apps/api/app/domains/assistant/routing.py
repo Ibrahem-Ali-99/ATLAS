@@ -9,7 +9,9 @@ import enum
 import json
 import re
 
-_MUTATION_VERB = re.compile(r"\b(update|delete|remove|create|edit|modify|send|change)\b")
+_MUTATION_VERB = re.compile(
+    r"\b(update|delete|remove|create|edit|modify|send|change|wipe|erase|purge|destroy|merge|reassign)\b"
+)
 _MUTATION_OBJECT = re.compile(
     r"\b(lead|leads|company|companies|contact|contacts|inquiry|inquiries|"
     r"document|documents|email|record|records|crm)\b"

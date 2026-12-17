@@ -10,12 +10,22 @@ import structlog
 from sqlalchemy import select
 
 from app.core.database import SessionLocal
-from app.domains.automation.intents import dispatch_intent
+from app.domains.agents.service import recover_runs as recover_agent_runs
+from app.domains.automation.intents import (
+    INTENT_STALE_AFTER,
+    dispatch_intent,
+    recover_intents,
+)
 from app.domains.automation.models import ExecutionIntent, IntentStatus, WorkflowRun, WorkflowStatus
 from app.domains.automation.runtime import recover_runs as recover_studio_runs
 from app.domains.automation.runtime import run_pending as run_studio_pending
-from app.domains.automation.workflows import dispatch_scheduled, dispatch_workflow
+from app.domains.automation.workflows import (
+    dispatch_scheduled,
+    dispatch_workflow,
+    recover_abandoned_dispatches,
+)
 from app.domains.campaigns.dispatch import dispatch_due
+from app.domains.identity.lifecycle import active_organizations, workspace_is_active
 from app.domains.observability.workers import touch
 
 logger = structlog.get_logger(__name__)
@@ -31,7 +41,10 @@ def run_once(*, evaluate_intelligence: bool = False) -> int:
     try:
         worker_id = "automation-process"
         touch(session, worker_id, "automation", status="idle")
+        recover_agent_runs(session)
         recover_studio_runs(session)
+        recover_abandoned_dispatches(session)
+        recover_intents(session, stale_after=INTENT_STALE_AFTER)
         processed = run_studio_pending(session, worker_id=worker_id)
         dispatch_scheduled(session)
         pending = list(
@@ -42,8 +55,6 @@ def run_once(*, evaluate_intelligence: bool = False) -> int:
             ).all()
         )
         for intent_id, organization_id in pending:
-            from app.domains.identity.lifecycle import workspace_is_active
-
             if not workspace_is_active(session, organization_id):
                 continue
             try:
@@ -54,15 +65,14 @@ def run_once(*, evaluate_intelligence: bool = False) -> int:
             processed += 1
         workflows = session.execute(
             select(WorkflowRun.id, WorkflowRun.organization_id)
-            .where(WorkflowRun.status == WorkflowStatus.pending)
+            .where(
+                WorkflowRun.status == WorkflowStatus.pending,
+                WorkflowRun.organization_id.in_(active_organizations()),
+            )
             .order_by(WorkflowRun.created_at, WorkflowRun.id)
             .limit(50)
         ).all()
         for run_id, organization_id in workflows:
-            from app.domains.identity.lifecycle import workspace_is_active
-
-            if not workspace_is_active(session, organization_id):
-                continue
             try:
                 dispatch_workflow(session, organization_id, run_id)
             except Exception:

@@ -1,0 +1,16 @@
+CUSTOMER ONBOARDING REQUIREMENTS
+
+1. Documents required from every customer
+A signed services agreement, a certificate of insurance with goods cover of at least USD 2,000,000, a product specification sheet for each stock item and two named operational contacts.
+
+2. Systems requirements
+Customers send advance shipping notices in the Northgate CSV template. An electronic data interchange test must be completed within 10 business days of signing before the first delivery is accepted.
+
+3. Credit and deposit
+New customers without a trade reference pay a refundable deposit of USD 5,000 before the first invoice. The billing policy describes how the deposit is released.
+
+4. Additional requirements for cold chain customers
+Cold chain customers must also sign the temperature monitoring addendum and supply a food safety certificate (HACCP) that is valid for the whole contract. Frozen customers must give their target temperature in writing.
+
+5. Timeline
+Onboarding normally takes 15 business days from the date the signed agreement is received, provided all documents above are complete.

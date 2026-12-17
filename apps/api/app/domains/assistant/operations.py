@@ -24,7 +24,9 @@ from app.domains.assistant.routing import Intent
 from app.domains.assistant.schemas import ProposalOut
 from app.domains.automation.models import WorkflowTask
 from app.domains.crm import service as crm
-from app.domains.crm.models import Company, Contact, Inquiry, Lead, LeadStatus
+from app.domains.crm.integrity import validate_links
+from app.domains.crm.metrics import ACTIVE_LEAD_STATUSES
+from app.domains.crm.models import Company, Contact, Inquiry, Lead
 from app.domains.inbox.models import InboxConversation, InboxMessage
 
 _NAME = re.compile(r"\b(?:for|about|with)\s+(.+)$", re.IGNORECASE)
@@ -334,6 +336,20 @@ def clarify_named_work(db: Session, organization_id: uuid.UUID, question: str) -
 def attach_proposal(
     db: Session, conversation: Conversation, message: Message, draft: ProposalDraft
 ) -> AssistantProposal:
+    lead_ref = draft.payload.get("lead_id") if isinstance(draft.payload, dict) else None
+    if isinstance(lead_ref, str):
+        # A repeated request supersedes the identical open proposal, so only one
+        # open proposal per operation and lead can ever be submitted.
+        for open_proposal in db.scalars(
+            select(AssistantProposal).where(
+                AssistantProposal.organization_id == conversation.organization_id,
+                AssistantProposal.conversation_id == conversation.id,
+                AssistantProposal.kind == draft.kind,
+                AssistantProposal.status == "proposed",
+                AssistantProposal.payload["lead_id"].astext == lead_ref,
+            )
+        ):
+            open_proposal.status = "dismissed"
     proposal = AssistantProposal(
         organization_id=conversation.organization_id,
         conversation_id=conversation.id,
@@ -428,6 +444,7 @@ def _create_task(
     contact_id = _optional_uuid(proposal.payload.get("contact_id"))
     if contact_id is not None and _contact(db, conversation.organization_id, contact_id) is None:
         raise AppError(404, "not_found", "Resource not found")
+    validate_links(db, conversation.organization_id, contact_id=contact_id, lead_id=lead.id)
     title = str(proposal.payload.get("title") or proposal.title)[:200]
     description = proposal.payload.get("description")
     task = WorkflowTask(
@@ -827,7 +844,7 @@ def _inbox_messages(
 
 
 def _priority_lead_title(db: Session, organization_id: uuid.UUID) -> str | None:
-    for status in (LeadStatus.new, LeadStatus.contacted, LeadStatus.qualified):
+    for status in ACTIVE_LEAD_STATUSES:
         rows, _total = crm.list_leads(
             db,
             organization_id,
@@ -885,11 +902,13 @@ def _owned_proposal(
     db: Session, conversation: Conversation, proposal_id: uuid.UUID
 ) -> AssistantProposal:
     proposal = db.scalar(
-        select(AssistantProposal).where(
+        select(AssistantProposal)
+        .where(
             AssistantProposal.id == proposal_id,
             AssistantProposal.organization_id == conversation.organization_id,
             AssistantProposal.conversation_id == conversation.id,
         )
+        .with_for_update()
     )
     if proposal is None:
         raise AppError(404, "not_found", "Resource not found")

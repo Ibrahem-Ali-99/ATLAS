@@ -111,6 +111,20 @@ def main() -> None:
     os.environ["ATLAS_SELF_SERVICE_REGISTRATION_ENABLED"] = "true"
     os.environ["ATLAS_BILLING_PROVIDER"] = "sandbox"
     os.environ["ATLAS_N8N_LEAD_WEBHOOK_URL"] = ""
+    # The repository `.env` is still read; blank anything that could reach a live service.
+    for name in (
+        "STRIPE_SECRET_KEY",
+        "STRIPE_WEBHOOK_SECRET",
+        "GOOGLE_CALENDAR_CLIENT_SECRET",
+        "LANGFUSE_PUBLIC_KEY",
+        "LANGFUSE_SECRET_KEY",
+        "RESEND_CAMPAIGN_WEBHOOK_SECRET",
+        "WHATSAPP_WEBHOOK_APP_SECRET",
+    ):
+        os.environ[f"ATLAS_{name}"] = ""
+    os.environ["ATLAS_EMAIL_LIVE_ENABLED"] = "false"
+    os.environ["ATLAS_CAMPAIGN_LIVE_ENABLED"] = "false"
+    os.environ["ATLAS_WHATSAPP_LIVE_ENABLED"] = "false"
     web_port = os.environ.get("ATLAS_E2E_WEB_PORT", "3010")
     os.environ["ATLAS_CORS_ORIGINS"] = f"http://127.0.0.1:{web_port},http://localhost:{web_port}"
     os.environ["ATLAS_EMAIL_MODE"] = "sandbox"

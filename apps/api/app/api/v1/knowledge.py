@@ -38,6 +38,7 @@ from app.domains.knowledge.schemas import (
     EvaluationQuestionCreate,
     EvaluationQuestionOut,
     EvaluationRunOut,
+    UploadLimits,
 )
 from app.domains.provenance.origin import Origin
 from app.integrations.language import (
@@ -161,6 +162,16 @@ def document_job(document_id: uuid.UUID, member: Member, db: DbSession) -> dict[
 def retry_document_job(document_id: uuid.UUID, admin: CsrfAdmin, db: DbSession) -> DocumentOut:
     return DocumentOut.model_validate(
         service.retry_ingestion_job(db, admin.organization.id, document_id)
+    )
+
+
+@router.get("/documents/limits", response_model=UploadLimits)
+def upload_limits(member: Member) -> UploadLimits:
+    """What this workspace accepts, so the upload dialog states the real limits."""
+
+    return UploadLimits(
+        max_bytes=_upload_limit(member),
+        extensions=[".pdf", ".txt", ".md", ".markdown", ".csv", ".docx"],
     )
 
 
@@ -433,6 +444,7 @@ def document_chunks(document_id: uuid.UUID, member: Member, db: DbSession) -> Ch
                 score=0,
                 section_path=chunk.section_path,
                 source_locator=chunk.source_locator,
+                embedding_model=chunk.embedding_model,
             )
             for chunk in chunks
         ]

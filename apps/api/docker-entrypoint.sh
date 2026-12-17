@@ -10,4 +10,8 @@ mkdir -p "$storage" "$models"
 chown -R atlas:atlas "$storage" "$models"
 
 exec setpriv --reuid=atlas --regid=atlas --init-groups --inh-caps=-all \
-    sh -c 'alembic upgrade head && exec "$@"' sh "$@"
+    sh -c 'python -m app.scripts.schema ensure
+code=$?
+# 0: current. 10: an empty database was initialised. Anything else stops the start.
+[ "$code" -eq 0 ] || [ "$code" -eq 10 ] || exit "$code"
+exec "$@"' sh "$@"

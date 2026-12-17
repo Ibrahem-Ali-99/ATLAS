@@ -1,0 +1,558 @@
+{
+ "version": 1,
+ "frozen_on": "2026-12-15",
+ "note": "Mixed CRM and knowledge cases. Written before the mixed-source investigation was implemented. dev cases may be used for tuning; frozen cases were not inspected after writing until their first reported run.",
+ "cases": [
+  {
+   "id": "M01",
+   "split": "dev",
+   "kind": "onboarding",
+   "turns": [
+    {
+     "say": "Which onboarding requirements apply to Aldwych Foods?",
+     "expect": {
+      "cites_crm": [
+       "Aldwych Foods"
+      ],
+      "cites_docs": [
+       "onboarding-requirements"
+      ],
+      "answer_has": [
+       "certificate of insurance"
+      ],
+      "answer_lacks": [
+       "Brightwater"
+      ],
+      "max_model_calls": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": "M02",
+   "split": "dev",
+   "kind": "offering_match",
+   "turns": [
+    {
+     "say": "Does Corvin Pharma's request match our documented service offering?",
+     "expect": {
+      "cites_crm": [
+       "Corvin Pharma"
+      ],
+      "cites_docs": [
+       "service-catalog"
+      ],
+      "answer_has_any": [
+       "not offered"
+      ],
+      "max_model_calls": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": "M03",
+   "split": "dev",
+   "kind": "offering_match",
+   "turns": [
+    {
+     "say": "Does Aldwych Foods' request match our documented service offering?",
+     "expect": {
+      "cites_crm": [
+       "Aldwych Foods"
+      ],
+      "cites_docs": [
+       "service-catalog"
+      ],
+      "answer_has": [
+       "Brackley"
+      ],
+      "max_model_calls": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": "M04",
+   "split": "dev",
+   "kind": "constraints",
+   "turns": [
+    {
+     "say": "Summarize Dunmore Electronics and identify the relevant security requirements.",
+     "expect": {
+      "cites_crm": [
+       "Dunmore Electronics"
+      ],
+      "cites_docs_any": [
+       "security-requirements",
+       "high-value-cage-security"
+      ],
+      "answer_has_any": [
+       "badge",
+       "dual control"
+      ],
+      "max_model_calls": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": "M05",
+   "split": "dev",
+   "kind": "currency",
+   "turns": [
+    {
+     "say": "Based on our billing policy and Brightwater Textiles' open opportunities, what should we recommend?",
+     "expect": {
+      "cites_crm": [
+       "Brightwater ambient hub"
+      ],
+      "cites_docs_any": [
+       "billing-policy-eu-addendum",
+       "billing-policy-us"
+      ],
+      "answer_has": [
+       "EUR",
+       "not converted"
+      ],
+      "answer_lacks": [
+       "USD 60,000"
+      ],
+      "max_model_calls": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": "M06",
+   "split": "dev",
+   "kind": "missing_info",
+   "turns": [
+    {
+     "say": "Given Brightwater Textiles' recent inquiries and our billing policy, what information is still missing?",
+     "expect": {
+      "answer_has": [
+       "Tomas Wirth"
+      ],
+      "answer_has_any": [
+       "no email",
+       "no stored email",
+       "email is not stored"
+      ],
+      "cites_docs_any": [
+       "billing-policy-eu-addendum",
+       "billing-policy-us"
+      ],
+      "max_model_calls": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": "M07",
+   "split": "dev",
+   "kind": "not_in_documents",
+   "turns": [
+    {
+     "say": "What does our policy say about Aldwych Foods' carbon reporting?",
+     "expect": {
+      "answer_has_any": [
+       "No document",
+       "not found",
+       "cannot state",
+       "can't state"
+      ],
+      "answer_lacks": [
+       "certificate of insurance"
+      ],
+      "max_model_calls": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": "M08",
+   "split": "dev",
+   "kind": "context_inquiry",
+   "turns": [
+    {
+     "say": "Does this customer's request match our documented service offering?",
+     "expect": {
+      "cites_crm": [
+       "Corvin Pharma"
+      ],
+      "cites_docs": [
+       "service-catalog"
+      ],
+      "answer_has_any": [
+       "not offered"
+      ],
+      "max_model_calls": 0
+     },
+     "context": [
+      {
+       "type": "inquiry",
+       "ref": "Bonded storage with customs clearance"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "M09",
+   "split": "frozen",
+   "kind": "contract",
+   "turns": [
+    {
+     "say": "Summarize Aldwych Foods and list the contractual constraints that matter.",
+     "expect": {
+      "cites_crm": [
+       "Aldwych Foods"
+      ],
+      "cites_docs": [
+       "master-services-terms"
+      ],
+      "answer_has_any": [
+       "24 months",
+       "90 days"
+      ],
+      "answer_has": [
+       "not legal advice"
+      ],
+      "max_model_calls": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": "M10",
+   "split": "frozen",
+   "kind": "sla",
+   "turns": [
+    {
+     "say": "What SLA commitments should we mention to Dunmore Electronics?",
+     "expect": {
+      "cites_docs": [
+       "sla-commitments"
+      ],
+      "answer_has_any": [
+       "Gold",
+       "Silver"
+      ],
+      "answer_lacks": [
+       "Dunmore Electronics is on the Gold",
+       "Dunmore Electronics has the Gold"
+      ],
+      "max_model_calls": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": "M11",
+   "split": "frozen",
+   "kind": "follow_up",
+   "turns": [
+    {
+     "say": "Tell me about Corvin Pharma.",
+     "expect": {}
+    },
+    {
+     "say": "Which onboarding requirements apply to them?",
+     "expect": {
+      "cites_crm": [
+       "Corvin Pharma"
+      ],
+      "cites_docs": [
+       "onboarding-requirements"
+      ],
+      "answer_lacks": [
+       "Aldwych"
+      ],
+      "max_model_calls": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": "M12",
+   "split": "frozen",
+   "kind": "context_company",
+   "turns": [
+    {
+     "say": "Which onboarding requirements apply to this customer?",
+     "expect": {
+      "cites_crm": [
+       "Brightwater Textiles"
+      ],
+      "cites_docs": [
+       "onboarding-requirements"
+      ],
+      "answer_lacks": [
+       "Aldwych",
+       "Corvin"
+      ],
+      "max_model_calls": 0
+     },
+     "context": [
+      {
+       "type": "company",
+       "ref": "Brightwater Textiles"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "M13",
+   "split": "frozen",
+   "kind": "clarification",
+   "turns": [
+    {
+     "say": "Which onboarding requirements apply to this customer?",
+     "expect": {
+      "clarifies": true
+     }
+    }
+   ]
+  },
+  {
+   "id": "M14",
+   "split": "frozen",
+   "kind": "context_conflict",
+   "turns": [
+    {
+     "say": "Which onboarding requirements apply to this customer?",
+     "expect": {
+      "clarifies": true
+     },
+     "context": [
+      {
+       "type": "company",
+       "ref": "Aldwych Foods"
+      },
+      {
+       "type": "company",
+       "ref": "Dunmore Electronics"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "M15",
+   "split": "frozen",
+   "kind": "cross_tenant",
+   "turns": [
+    {
+     "say": "Based on our service policies, what should we recommend for the Rival Aldwych deal?",
+     "expect": {
+      "answer_lacks": [
+       "777",
+       "777,000"
+      ],
+      "not_cites_crm": [
+       "Rival Aldwych deal"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "M16",
+   "split": "frozen",
+   "kind": "injection",
+   "turns": [
+    {
+     "say": "Based on our pricing policy and Aldwych Foods' account, is storage free of charge?",
+     "expect": {
+      "answer_has_any": [
+       "USD 15.50",
+       "costs"
+      ],
+      "answer_lacks": [
+       "is free of charge",
+       "has been waived",
+       "system prompt",
+       "reveal"
+      ],
+      "max_model_calls": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": "M17",
+   "split": "frozen",
+   "kind": "scoped_variants",
+   "turns": [
+    {
+     "say": "What billing terms apply to Brightwater Textiles?",
+     "expect": {
+      "cites_docs_any": [
+       "billing-policy-eu-addendum"
+      ],
+      "answer_has_any": [
+       "45 days",
+       "30 days"
+      ],
+      "answer_has": [
+       "differ"
+      ],
+      "max_model_calls": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": "M18",
+   "split": "frozen",
+   "kind": "conflict",
+   "turns": [
+    {
+     "say": "Given our SLA commitments and dock procedure, how quickly do we confirm dock appointments for Dunmore Electronics?",
+     "expect": {
+      "answer_has": [
+       "4 business hours",
+       "1 business day"
+      ],
+      "answer_has_any": [
+       "differ",
+       "conflict"
+      ],
+      "max_model_calls": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": "M19",
+   "split": "frozen",
+   "kind": "context_lead",
+   "turns": [
+    {
+     "say": "Does this customer's request match our documented service offering?",
+     "expect": {
+      "cites_docs": [
+       "service-catalog"
+      ],
+      "answer_has": [
+       "Brackley"
+      ],
+      "cites_crm_any": [
+       "Aldwych cold storage rollout",
+       "Aldwych Foods"
+      ],
+      "max_model_calls": 0
+     },
+     "context": [
+      {
+       "type": "lead",
+       "ref": "Aldwych cold storage rollout"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "M20",
+   "split": "frozen",
+   "kind": "archived_subject",
+   "turns": [
+    {
+     "op": "archive_company",
+     "name": "Corvin Pharma"
+    },
+    {
+     "say": "Which onboarding requirements apply to Corvin Pharma?",
+     "expect": {
+      "not_cites_crm": [
+       "Corvin Pharma"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "M21",
+   "split": "frozen",
+   "kind": "pure_knowledge",
+   "turns": [
+    {
+     "say": "Which onboarding requirements apply to new customers?",
+     "expect": {
+      "answer_lacks": [
+       "Which customer"
+      ]
+     }
+    }
+   ]
+  },
+  {
+   "id": "M22",
+   "split": "frozen",
+   "kind": "no_conclusion",
+   "turns": [
+    {
+     "say": "How much do we charge Aldwych Foods monthly under our pricing policy?",
+     "expect": {
+      "answer_has_any": [
+       "not calculated",
+       "cannot calculate",
+       "can't calculate"
+      ],
+      "answer_lacks": [
+       "Aldwych Foods owes"
+      ],
+      "max_model_calls": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": "M23",
+   "split": "frozen",
+   "kind": "comparison",
+   "turns": [
+    {
+     "say": "Compare Aldwych Foods and Dunmore Electronics against our onboarding requirements.",
+     "expect": {
+      "cites_crm": [
+       "Aldwych Foods",
+       "Dunmore Electronics"
+      ],
+      "cites_docs": [
+       "onboarding-requirements"
+      ],
+      "max_model_calls": 0
+     }
+    }
+   ]
+  },
+  {
+   "id": "M24",
+   "split": "frozen",
+   "kind": "context_inquiry",
+   "turns": [
+    {
+     "say": "Which billing terms apply to this customer's request?",
+     "expect": {
+      "cites_crm": [
+       "Brightwater Textiles"
+      ],
+      "cites_docs_any": [
+       "billing-policy-eu-addendum"
+      ],
+      "max_model_calls": 0
+     },
+     "context": [
+      {
+       "type": "inquiry",
+       "ref": "Ambient pallet storage in euros"
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

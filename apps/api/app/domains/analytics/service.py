@@ -8,7 +8,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.domains.agents.models import AgentRun, RunStatus
-from app.domains.approvals.models import ActionType, Approval, ApprovalStatus
+from app.domains.approvals.models import ActionType, Approval, ApprovalStatus, awaiting_decision
 from app.domains.automation.models import (
     CalendarBooking,
     EmailMessage,
@@ -18,12 +18,20 @@ from app.domains.automation.models import (
     WorkflowTask,
 )
 from app.domains.campaigns.models import Campaign, CampaignDelivery
+from app.domains.crm.metrics import (
+    lead_metrics,
+    open_opportunity_condition,
+    overdue_task_conditions,
+    pipeline_snapshot,
+)
 from app.domains.crm.models import Company, Inquiry, Interaction, Lead, LeadStatus, Opportunity
+from app.domains.executions.service import ExecutionFilter, export_rows, summarize
 from app.domains.inbox.models import InboxConversation, InboxMessage, InboxStatus
 from app.domains.observability.models import EvaluationRun, OperationTrace
 from app.domains.provenance.origin import DataScope, Origin, provenance_notice, scope_clause
 
 WINDOW_DAYS = 30
+# "open" here means awaiting qualification. Active leads use crm.metrics.ACTIVE_LEAD_STATUSES.
 OPEN_STATUSES = (LeadStatus.new, LeadStatus.contacted)
 CLOSED_STATUSES = (LeadStatus.won, LeadStatus.lost)
 
@@ -37,7 +45,10 @@ def snapshot(
     end_date: date | None = None,
     owner_user_id: uuid.UUID | None = None,
     channel: str | None = None,
+    include_studio: bool = False,
 ) -> dict[str, Any]:
+    """``include_studio`` follows the Executions rule: true only for administrators."""
+
     today = datetime.now(UTC).date()
     selected_start = start_date or today - timedelta(days=days - 1)
     selected_end = end_date or today
@@ -52,17 +63,26 @@ def snapshot(
         "provenance_notice": provenance_notice(scope, origins),
         "companies_total": _count(db, Company, organization_id, scope),
         "leads_total": _count(db, Lead, organization_id, scope),
+        "lead_metrics": lead_metrics(db, _filters(Lead, organization_id, scope)),
         "inquiries_total": _count(db, Inquiry, organization_id, scope),
+        # Inquiries have no status yet, so this equals inquiries_total. It is kept for API
+        # compatibility; interfaces label the figure "Inquiries".
         "open_inquiries": _count(db, Inquiry, organization_id, scope),
+        "executions": _executions(
+            db, organization_id, include_studio, selected_start, selected_end
+        ),
+        "pipeline": _pipeline(db, organization_id, scope, owner_user_id),
         "lead_status": _grouped(db, Lead.status, Lead, organization_id, scope),
         "qualification": {
             "qualified": _status_count(db, organization_id, (LeadStatus.qualified,), scope),
             "unqualified": _status_count(db, organization_id, (LeadStatus.unqualified,), scope),
             "open": _status_count(db, organization_id, OPEN_STATUSES, scope),
+            "awaiting_qualification": _status_count(db, organization_id, OPEN_STATUSES, scope),
             "closed": _status_count(db, organization_id, CLOSED_STATUSES, scope),
             "definition": (
                 "qualified and unqualified are those lead statuses. "
-                "open is new or contacted. closed is won or lost."
+                "open (also awaiting_qualification) is new or contacted. closed is won or lost. "
+                "Active leads are reported in lead_metrics."
             ),
         },
         "conversion": _conversion(db, organization_id, scope),
@@ -94,6 +114,32 @@ def snapshot(
     }
 
 
+def _executions(
+    db: Session, organization_id: uuid.UUID, include_studio: bool, first: date, last: date
+) -> dict[str, Any]:
+    """Runs from every execution source. Not filtered by provenance, like the Executions view."""
+
+    period = ExecutionFilter(
+        include_studio=include_studio,
+        started_after=datetime.combine(first, datetime.min.time(), UTC),
+        started_before=datetime.combine(last + timedelta(days=1), datetime.min.time(), UTC),
+    )
+    current = summarize(db, organization_id, ExecutionFilter(include_studio=include_studio))
+    return {
+        "period": summarize(db, organization_id, period).model_dump(mode="json"),
+        "current_by_state": current.by_state,
+    }
+
+
+def _pipeline(
+    db: Session, organization_id: uuid.UUID, scope: DataScope, owner_user_id: uuid.UUID | None
+) -> dict[str, Any]:
+    filters = _filters(Opportunity, organization_id, scope)
+    if owner_user_id:
+        filters.append(Opportunity.owner_user_id == owner_user_id)
+    return {"as_of": datetime.now(UTC).isoformat(), **pipeline_snapshot(db, filters)}
+
+
 def _sales(
     db: Session,
     organization_id: uuid.UUID,
@@ -110,6 +156,14 @@ def _sales(
         filters.append(Opportunity.owner_user_id == owner_user_id)
     opportunities_total = int(
         db.scalar(select(func.count()).select_from(Opportunity).where(*filters)) or 0
+    )
+    open_opportunities = int(
+        db.scalar(
+            select(func.count())
+            .select_from(Opportunity)
+            .where(*filters, open_opportunity_condition())
+        )
+        or 0
     )
     rows = db.execute(
         select(
@@ -139,9 +193,7 @@ def _sales(
             .select_from(WorkflowTask)
             .where(
                 WorkflowTask.organization_id == organization_id,
-                WorkflowTask.status != "completed",
-                WorkflowTask.due_at.is_not(None),
-                WorkflowTask.due_at < datetime.now(UTC),
+                *overdue_task_conditions(datetime.now(UTC)),
             )
         )
         or 0
@@ -165,6 +217,7 @@ def _sales(
     won_currencies = _won_currencies(db, filters)
     return {
         "opportunities_total": opportunities_total,
+        "open_opportunities": open_opportunities,
         "lead_to_opportunity": _lead_conversion(db, organization_id, scope, start, end),
         "win_rate": None if closed == 0 else round(won_count / closed, 6),
         "loss_rate": None if closed == 0 else round(lost_count / closed, 6),
@@ -641,7 +694,14 @@ def _approvals(db: Session, organization_id: uuid.UUID, scope: DataScope) -> dic
         item["status"]: item["count"]
         for item in _grouped(db, Approval.status, Approval, organization_id, scope)
     }
-    pending = grouped.get(ApprovalStatus.pending.value, 0)
+    pending = int(
+        db.scalar(
+            select(func.count())
+            .select_from(Approval)
+            .where(*_filters(Approval, organization_id, scope), awaiting_decision())
+        )
+        or 0
+    )
     completed = grouped.get(ApprovalStatus.executed.value, 0) + grouped.get(
         ApprovalStatus.rejected.value, 0
     )
@@ -995,10 +1055,21 @@ def report_csv(
     end: datetime,
     owner_user_id: uuid.UUID | None,
     channel: str | None,
+    include_studio: bool = False,
 ) -> tuple[str, str]:
-    headers, rows = _report_rows(
-        db, organization_id, scope, report, start, end, owner_user_id, channel
-    )
+    if report == "executions":
+        period = ExecutionFilter(
+            include_studio=include_studio,
+            started_after=start,
+            # ``end`` is the last instant of the final day and the bound is exclusive.
+            started_before=end + timedelta(microseconds=1),
+        )
+        headers = ["source", "state", "started_at", "finished_at"]
+        rows = export_rows(db, organization_id, period)
+    else:
+        headers, rows = _report_rows(
+            db, organization_id, scope, report, start, end, owner_user_id, channel
+        )
     buffer = io.StringIO()
     writer = csv.writer(buffer)
     writer.writerow(headers)

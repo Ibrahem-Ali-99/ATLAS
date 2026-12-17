@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import re
 import uuid
 from collections import defaultdict, deque
@@ -24,9 +25,11 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.errors import AppError
+from app.db.ownership import claim_abandoned, owned
 from app.domains.approvals.models import ActionType, Approval, ApprovalStatus
 from app.domains.approvals.service import payload_hash
 from app.domains.automation.models import (
+    STUDIO_TASK_MARKER,
     AutomationStudioRun,
     AutomationStudioStep,
     AutomationStudioVersion,
@@ -44,8 +47,11 @@ from app.domains.automation.studio import (
 )
 from app.domains.crm import service as crm
 from app.domains.crm.models import Inquiry, Lead, LeadStatus
+from app.domains.identity.lifecycle import active_organizations, workspace_is_active
 from app.domains.identity.models import Membership, MembershipRole, User
 from app.domains.provenance.origin import Origin
+
+logger = logging.getLogger(__name__)
 
 MAX_CAUSAL_DEPTH = 5
 MAX_RUN_STEPS = 100
@@ -239,6 +245,34 @@ def _config_issues(node: GraphNode) -> list[GraphIssue]:
                 "invalid_lead_field", "Only bounded lead fields may be updated.", node_id=node.id
             )
         )
+    return issues
+
+
+def record_reference_issues(
+    db: Session, organization_id: uuid.UUID, graph: GraphDefinition
+) -> list[GraphIssue]:
+    """Check literal record ids in a graph belong to this workspace."""
+
+    issues: list[GraphIssue] = []
+    for node in graph.nodes:
+        for key in ("lead_id", "owner_id", "assignee_user_id"):
+            value = node.config.get(key)
+            if value is None or value == "" or (isinstance(value, str) and value.startswith("$")):
+                continue
+            try:
+                record_id = uuid.UUID(str(value))
+                if key == "lead_id":
+                    crm.get_lead(db, organization_id, record_id)
+                else:
+                    _ensure_member(db, organization_id, record_id)
+            except (ValueError, AppError):
+                issues.append(
+                    _issue(
+                        "record_reference_unavailable",
+                        f"'{key}' does not name an available record in this workspace.",
+                        node_id=node.id,
+                    )
+                )
     return issues
 
 
@@ -493,10 +527,13 @@ def create_run(
         )
     )
     if existing is not None:
+        _require_same_workflow(existing, workflow.id)
         if execute and existing.state in {StudioRunStatus.queued, StudioRunStatus.retry_scheduled}:
             execute_run(db, existing.id, worker_id="manual")
         return existing
-    depth = int(trigger_input.get("causal_depth", 0)) if isinstance(trigger_input, dict) else 0
+    depth = trigger_input.get("causal_depth", 0)
+    if type(depth) is not int or depth < 0:
+        raise AppError(422, "invalid_trigger_input", "causal_depth must be a non-negative integer")
     if depth > MAX_CAUSAL_DEPTH:
         raise AppError(
             429, "causal_depth_exceeded", "The automation chain exceeded its safety depth"
@@ -517,8 +554,12 @@ def create_run(
         causal_depth=depth,
         max_steps=min(MAX_RUN_STEPS, max(len(compiled.order) * 2, len(compiled.order))),
     )
-    db.add(run)
-    db.flush()
+    try:
+        db.add(run)
+        db.flush()
+    except IntegrityError as exc:
+        db.rollback()
+        return _existing_run(db, organization_id, workflow_id, idempotency_key, exc, execute)
     for ordinal, node_id in enumerate(compiled.order):
         node = next(item for item in graph.nodes if item.id == node_id)
         db.add(
@@ -533,23 +574,44 @@ def create_run(
                 idempotency_key=hashlib.sha256(f"{run.id}:{node.id}".encode()).hexdigest(),
             )
         )
-    try:
-        db.commit()
-    except IntegrityError as exc:
-        db.rollback()
-        existing = db.scalar(
-            select(AutomationStudioRun).where(
-                AutomationStudioRun.idempotency_key == idempotency_key
-            )
-        )
-        if existing is None:
-            raise AppError(409, "duplicate_run", "The automation run already exists") from exc
-        run = existing
+    db.commit()
     db.refresh(run)
     if execute:
         execute_run(db, run.id, worker_id="manual")
         db.refresh(run)
     return run
+
+
+def _existing_run(
+    db: Session,
+    organization_id: uuid.UUID,
+    workflow_id: uuid.UUID,
+    idempotency_key: str,
+    cause: IntegrityError,
+    execute: bool,
+) -> AutomationStudioRun:
+    """Resolve a concurrent insert of the same key.
+
+    The key is unique across the database, so the lookup stays inside the workspace.
+    """
+    existing = db.scalar(
+        select(AutomationStudioRun).where(
+            AutomationStudioRun.organization_id == organization_id,
+            AutomationStudioRun.idempotency_key == idempotency_key,
+        )
+    )
+    if existing is None:
+        raise AppError(409, "duplicate_run", "That idempotency key is already in use") from cause
+    _require_same_workflow(existing, workflow_id)
+    if execute:
+        execute_run(db, existing.id, worker_id="manual")
+        db.refresh(existing)
+    return existing
+
+
+def _require_same_workflow(run: AutomationStudioRun, workflow_id: uuid.UUID) -> None:
+    if run.workflow_id != workflow_id:
+        raise AppError(409, "duplicate_run", "That idempotency key is already in use")
 
 
 def dispatch_event(
@@ -588,19 +650,22 @@ def dispatch_event(
         key = hashlib.sha256(
             f"studio:{workflow.id}:{version.id}:{trigger_type}:{event_identity}".encode()
         ).hexdigest()
-        created.append(
-            create_run(
-                db,
-                organization_id,
-                workflow.id,
-                actor_user_id=actor_user_id,
-                trigger_type=trigger_type,
-                trigger_input=trigger_input,
-                idempotency_key=key,
-                authorization_principal="event_automation",
-                execute=execute,
+        try:
+            created.append(
+                create_run(
+                    db,
+                    organization_id,
+                    workflow.id,
+                    actor_user_id=actor_user_id,
+                    trigger_type=trigger_type,
+                    trigger_input=trigger_input,
+                    idempotency_key=key,
+                    authorization_principal="event_automation",
+                    execute=execute,
+                )
             )
-        )
+        except AppError as exc:
+            logger.warning("studio workflow %s did not start: %s", workflow.id, exc.code)
     return created
 
 
@@ -614,6 +679,8 @@ def dispatch_scheduled(db: Session, *, now: datetime | None = None) -> int:
     ).all()
     count = 0
     for workflow in rows:
+        if not workspace_is_active(db, workflow.organization_id):
+            continue
         if workflow.published_version is None:
             continue
         version = db.scalar(
@@ -654,22 +721,29 @@ def dispatch_scheduled(db: Session, *, now: datetime | None = None) -> int:
 
 
 def execute_run(db: Session, run_id: uuid.UUID, *, worker_id: str) -> AutomationStudioRun:
-    run = db.get(AutomationStudioRun, run_id)
+    with owned("studio_run", run_id) as mine:
+        if not mine:
+            return db.get_one(AutomationStudioRun, run_id, populate_existing=True)
+        return _execute_owned(db, run_id, worker_id=worker_id)
+
+
+def _execute_owned(db: Session, run_id: uuid.UUID, *, worker_id: str) -> AutomationStudioRun:
+    run = db.scalar(
+        select(AutomationStudioRun)
+        .where(AutomationStudioRun.id == run_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
     if run is None:
         raise AppError(404, "not_found", "Automation run not found")
+    if run.state not in {StudioRunStatus.queued, StudioRunStatus.retry_scheduled}:
+        # Finished, waiting for a decision, or already claimed by another executor.
+        db.commit()
+        return run
     version = db.get(AutomationStudioVersion, run.version_id)
     if version is None or version.organization_id != run.organization_id:
         return _fail_run(db, run, "version_missing", "The pinned workflow version is unavailable")
     compiled = compile_graph(GraphDefinition.model_validate(version.definition))
-    if run.state in {
-        StudioRunStatus.succeeded,
-        StudioRunStatus.failed,
-        StudioRunStatus.rejected,
-        StudioRunStatus.cancelled,
-    }:
-        return run
-    if run.state == StudioRunStatus.awaiting_approval:
-        return run
     run.state = StudioRunStatus.running
     run.lease_owner = worker_id
     run.lease_until = datetime.now(UTC) + timedelta(minutes=5)
@@ -853,7 +927,7 @@ def _execute_node(
             action_type=ActionType.create_task
             if target.type == "create_task"
             else ActionType.update_lead,
-            position=step.ordinal,
+            position=_approval_position(db, run.id, step.ordinal),
             payload=payload,
             payload_hash=payload_hash(payload),
             origin=_run_origin(db, run),
@@ -920,6 +994,13 @@ def _execute_node(
     raise AppError(422, "unsupported_node", f"Node type '{node.type}' is not executable")
 
 
+def _approval_position(db: Session, run_id: uuid.UUID, ordinal: int) -> int:
+    latest = db.scalar(
+        select(func.max(Approval.position)).where(Approval.automation_run_id == run_id)
+    )
+    return ordinal if latest is None else max(ordinal, latest + 1)
+
+
 def _approval_payload(
     db: Session,
     run: AutomationStudioRun,
@@ -975,21 +1056,27 @@ def _task_arguments(
     assignee = _resolve_record_id(db, run, config.get("assignee_user_id"), outputs, required=False)
     if assignee is not None:
         _ensure_member(db, run.organization_id, assignee)
+    described = str(config.get("description") or "").strip()[:4000]
     return {
+        # Left out when empty, so approvals raised before descriptions were applied still match.
+        **({"description": described} if described else {}),
         "lead_id": str(lead_id) if lead_id else None,
         "assignee_user_id": str(assignee) if assignee else None,
         "title": str(config["title"])[:200],
         "priority": str(config.get("priority", "normal")),
+        "due_in_seconds": config.get("due_in_seconds"),
     }
 
 
 def _create_studio_task(
     db: Session, run: AutomationStudioRun, step: AutomationStudioStep, arguments: dict[str, Any]
 ) -> dict[str, Any]:
-    marker = f"automation_studio:{step.idempotency_key}"
+    marker = f"{STUDIO_TASK_MARKER}{step.idempotency_key}"
     existing = db.scalar(
         select(WorkflowTask).where(
-            WorkflowTask.organization_id == run.organization_id, WorkflowTask.description == marker
+            WorkflowTask.organization_id == run.organization_id,
+            WorkflowTask.source == "automation_studio",
+            WorkflowTask.description.endswith(marker, autoescape=True),
         )
     )
     if existing is not None:
@@ -1004,11 +1091,14 @@ def _create_studio_task(
         organization_id=run.organization_id,
         lead_id=lead_id,
         title=arguments["title"],
-        description=marker,
+        description="\n\n".join(filter(None, [arguments.get("description"), marker])),
         assignee_user_id=assignee,
         priority=arguments["priority"],
         source="automation_studio",
     )
+    due = arguments.get("due_in_seconds")
+    if isinstance(due, int):
+        task.due_at = datetime.now(UTC) + timedelta(seconds=due)
     db.add(task)
     db.flush()
     return {"task_id": str(task.id), "lead_id": str(lead_id) if lead_id else None}
@@ -1102,8 +1192,15 @@ def resume_approval(
     try:
         if target_step is None or target_step.state != StudioStepStatus.pending:
             raise AppError(409, "approval_binding_invalid", "The approved operation is not pending")
-        result = _execute_approved_operation(db, run, approval, target_step)
+        with db.begin_nested():
+            result = _execute_approved_operation(db, run, approval, target_step)
     except AppError as exc:
+        boundary = _approval_step(db, run.id, approval.id)
+        if boundary is not None:
+            boundary.state = StudioStepStatus.failed
+            boundary.error_code = exc.code
+            boundary.error_message = exc.message[:500]
+            boundary.finished_at = datetime.now(UTC)
         approval.status = ApprovalStatus.failed
         approval.execution_error = exc.message[:500]
         run.state = StudioRunStatus.failed
@@ -1130,7 +1227,9 @@ def resume_approval(
     target_step.started_at = target_step.started_at or datetime.now(UTC)
     target_step.finished_at = datetime.now(UTC)
     run.approval_id = None
-    run.state = StudioRunStatus.running
+    # Queued, so the claim in execute_run (or the worker, after a crash) picks it up.
+    run.state = StudioRunStatus.queued
+    run.next_attempt_at = None
     db.commit()
     return execute_run(db, run.id, worker_id="approval-resume")
 
@@ -1228,7 +1327,7 @@ def cancel_run(
 
 
 def retry_run(db: Session, organization_id: uuid.UUID, run_id: uuid.UUID) -> AutomationStudioRun:
-    run = _owned_run(db, organization_id, run_id)
+    run = _owned_run(db, organization_id, run_id, lock=True)
     if run.state != StudioRunStatus.failed:
         raise AppError(409, "invalid_transition", "Only failed runs can be retried")
     failed = db.scalar(
@@ -1246,6 +1345,7 @@ def retry_run(db: Session, organization_id: uuid.UUID, run_id: uuid.UUID) -> Aut
     run.next_attempt_at = datetime.now(UTC)
     run.error_code = None
     run.error_message = None
+    run.finished_at = None
     db.commit()
     return execute_run(db, run.id, worker_id="retry")
 
@@ -1264,21 +1364,23 @@ def run_pending(db: Session, *, limit: int = 50, worker_id: str = "automation-pr
                     AutomationStudioRun.next_attempt_at.is_(None)
                     | (AutomationStudioRun.next_attempt_at <= now)
                 ),
+                # Queued work of a suspended workspace waits and must not fill the batch.
+                AutomationStudioRun.organization_id.in_(active_organizations()),
             )
             .order_by(AutomationStudioRun.created_at.asc())
             .limit(limit)
             .with_for_update(skip_locked=True)
         )
     )
-    from app.domains.identity.lifecycle import workspace_is_active
-
     count = 0
     for run_id in ids:
-        run = db.get(AutomationStudioRun, run_id)
-        if run is not None and not workspace_is_active(db, run.organization_id):
-            continue
         count += 1
-        execute_run(db, run_id, worker_id=worker_id)
+        try:
+            execute_run(db, run_id, worker_id=worker_id)
+        except Exception:
+            # One broken run must not starve the rest; its lease expires and it is recovered.
+            db.rollback()
+            logger.exception("studio run %s failed to execute", run_id)
     return count
 
 
@@ -1295,16 +1397,41 @@ def recover_runs(db: Session) -> int:
             )
         )
     )
+    recovered = 0
     for run in rows:
-        run.state = StudioRunStatus.retry_scheduled
-        run.next_attempt_at = now
+        # An expired lease alone does not show that the worker stopped.
+        if not claim_abandoned(db, "studio_run", run.id):
+            continue
+        db.refresh(run)
+        if run.state != StudioRunStatus.running:
+            continue
+        recovered += 1
         run.lease_owner = None
         run.lease_until = None
         run.error_code = "worker_interrupted"
         run.error_message = "The worker lease expired; completed steps were preserved."
-    if rows:
-        db.commit()
-    return len(rows)
+        run.state = StudioRunStatus.retry_scheduled
+        run.next_attempt_at = now
+        for step in db.scalars(
+            select(AutomationStudioStep).where(
+                AutomationStudioStep.run_id == run.id,
+                AutomationStudioStep.state == StudioStepStatus.running,
+            )
+        ):
+            step.lease_owner = None
+            step.lease_until = None
+            step.error_code = "worker_interrupted"
+            step.error_message = run.error_message
+            if step.attempts < MAX_RETRIES:
+                step.state = StudioStepStatus.retry_scheduled
+            else:
+                step.state = StudioStepStatus.failed
+                step.finished_at = now
+                run.state = StudioRunStatus.failed
+                run.finished_at = now
+                run.next_attempt_at = None
+    db.commit()  # also releases the recovery locks
+    return recovered
 
 
 def list_runs(

@@ -10,6 +10,10 @@ from collections import defaultdict
 from datetime import UTC, datetime
 from typing import Any
 
+from app.domains.crm.metrics import probability_fraction
+
+STALLED_DAYS = 30
+
 
 def pipeline_totals(opportunities: list[dict[str, Any]]) -> dict[str, Any]:
     by_stage: dict[str, dict[str, Any]] = {}
@@ -25,10 +29,34 @@ def pipeline_totals(opportunities: list[dict[str, Any]]) -> dict[str, Any]:
     return {"calculation": "pipeline_totals", "by_stage": list(by_stage.values())}
 
 
+def _currency_peaks(opportunities: list[dict[str, Any]]) -> tuple[dict[str, float], dict[str, int]]:
+    peak: dict[str, float] = {}
+    count: dict[str, int] = defaultdict(int)
+    for row in opportunities:
+        value = row.get("value")
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            currency = str(row.get("currency") or "").upper()
+            peak[currency] = max(peak.get(currency, 0.0), float(value))
+            count[currency] += 1
+    return peak, dict(count)
+
+
 def prioritize_opportunities(
-    opportunities: list[dict[str, Any]], tasks: list[dict[str, Any]], *, now: datetime | None = None
+    opportunities: list[dict[str, Any]],
+    tasks: list[dict[str, Any]],
+    *,
+    now: datetime | None = None,
+    stalled_days: int = STALLED_DAYS,
 ) -> dict[str, Any]:
+    """Score open opportunities from signals that mean the same in every currency.
+
+    Face values are never compared across currencies. The value signal is relative to
+    the other open deals in the SAME currency (and needs at least two of them); the other
+    signals (probability, close date, overdue follow-ups, inactivity) are currency-free.
+    """
+
     now = now or datetime.now(UTC)
+    peak, count = _currency_peaks(opportunities)
     task_by_opportunity: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for task in tasks:
         key = task.get("opportunity_id")
@@ -39,15 +67,26 @@ def prioritize_opportunities(
         score = 0
         reasons: list[str] = []
         value = row.get("value")
-        if isinstance(value, (int, float)):
-            if float(value) >= 100_000:
-                score += 40
-                reasons.append("high value")
-            elif float(value) >= 25_000:
-                score += 20
-                reasons.append("material value")
+        currency = str(row.get("currency") or "").upper()
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            amount = f"{float(value):,.0f} {currency}".strip()
+            top = peak.get(currency, 0.0)
+            if count.get(currency, 0) >= 2 and top > 0:
+                share = float(value) / top
+                if share >= 0.75:
+                    score += 40
+                    reasons.append(
+                        f"among the largest open {currency or 'unlabelled'} deals ({amount})"
+                    )
+                elif share >= 0.25:
+                    score += 20
+                    reasons.append(
+                        f"mid-sized among open {currency or 'unlabelled'} deals ({amount})"
+                    )
         probability = row.get("probability")
-        if isinstance(probability, (int, float)) and float(probability) >= 0.6:
+        if isinstance(probability, (int, float)):
+            probability = probability_fraction(float(probability))
+        if probability is not None and probability >= 0.6:
             score += 20
             reasons.append("strong probability")
         close_date = row.get("expected_close_date")
@@ -64,9 +103,14 @@ def prioritize_opportunities(
         if overdue:
             score += 30
             reasons.append(f"{len(overdue)} overdue follow-up")
+        idle = row.get("idle_days")
+        if isinstance(idle, int) and idle >= stalled_days:
+            score += 15
+            reasons.append(f"no update for {idle} days")
         ranked.append(
             {
                 "id": str(row.get("id")),
+                "company": row.get("company"),
                 "title": row.get("title"),
                 "stage": row.get("stage"),
                 "value": value,
@@ -79,7 +123,12 @@ def prioritize_opportunities(
             }
         )
     ranked.sort(key=lambda item: (-int(item["score"]), str(item.get("title") or "")))
-    return {"calculation": "opportunity_priority", "opportunities": ranked}
+    return {
+        "calculation": "opportunity_priority",
+        "opportunities": ranked,
+        "currencies": sorted(peak),
+        "value_basis": "relative to other open deals in the same currency; never converted",
+    }
 
 
 def overdue_task_age(

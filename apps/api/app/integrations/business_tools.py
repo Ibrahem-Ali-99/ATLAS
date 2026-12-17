@@ -159,12 +159,14 @@ def _find_contact(db: Session, organization_id: uuid.UUID, name: str) -> dict[st
     if len(name) < 2:
         return None
     contacts, _ = crm.list_contacts(
-        db, organization_id, q=name, company_id=None, page=1, page_size=5
+        db, organization_id, q=name, company_id=None, page=1, page_size=25
     )
-    if not contacts:
-        return None
     needle = name.casefold()
-    contact = next((item for item in contacts if item.full_name.casefold() == needle), contacts[0])
+    exact = [item for item in contacts if item.full_name.casefold() == needle]
+    if len(exact) != 1:
+        # Never pick among namesakes or settle for a partial match.
+        return {"ambiguous": True, "matches": len(exact)} if exact else None
+    contact = exact[0]
     lead = db.scalar(
         select(Lead)
         .where(Lead.organization_id == organization_id, Lead.contact_id == contact.id)

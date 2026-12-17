@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
 from app.domains.agents.models import AgentEvent, AgentRun, RunStatus
-from app.domains.approvals.models import Approval, ApprovalStatus
+from app.domains.approvals.models import Approval, ApprovalStatus, awaiting_decision
 from app.domains.automation.models import (
     CalendarBooking,
     EmailMessage,
@@ -18,6 +18,8 @@ from app.domains.automation.models import (
     WorkflowStatus,
 )
 from app.domains.crm.models import Inquiry
+from app.domains.executions.schemas import ExecutionState
+from app.domains.executions.service import ExecutionFilter, list_executions, summarize
 from app.domains.integrations.calendar_models import GoogleCalendarConnection
 from app.domains.integrations.models import IntegrationConfig
 from app.domains.integrations.resend_test import test_status
@@ -49,6 +51,7 @@ def diagnostics(
     scope: DataScope = DataScope.operational,
     *,
     include_platform: bool = True,
+    include_studio: bool = False,
 ) -> dict[str, Any]:
     traces = list(
         db.scalars(
@@ -156,6 +159,7 @@ def diagnostics(
             "and the provider reported usage."
         ),
         "platform_visible": include_platform,
+        "executions": _executions(db, organization_id, include_studio),
         "workers": _present_workers(workers, now) if include_platform else [],
         "activity": _activity(db, organization_id, scope, now),
         "ingestion_jobs": [
@@ -171,6 +175,23 @@ def diagnostics(
             }
             for row in ingestion
         ],
+    }
+
+
+def _executions(db: Session, organization_id: uuid.UUID, include_studio: bool) -> dict[str, Any]:
+    """Current run states and the newest runs that need a person to look at them."""
+
+    every = ExecutionFilter(include_studio=include_studio)
+    problems = ExecutionFilter(
+        include_studio=include_studio,
+        states=(ExecutionState.failed, ExecutionState.needs_attention),
+    )
+    recent = list_executions(db, organization_id, problems, page=1, page_size=10)
+    return {
+        "studio_included": include_studio,
+        "by_state": summarize(db, organization_id, every).by_state,
+        "problems_total": recent.total,
+        "recent_problems": [item.model_dump(mode="json") for item in recent.items],
     }
 
 
@@ -240,12 +261,18 @@ def _activity(
             select(Approval)
             .where(
                 *_scoped(Approval, organization_id, scope),
-                Approval.status == ApprovalStatus.pending,
+                awaiting_decision(now),
             )
             .order_by(Approval.created_at.asc())
             .limit(50)
         )
     )
+    pending_total = db.scalar(
+        select(func.count())
+        .select_from(Approval)
+        .where(*_scoped(Approval, organization_id, scope), awaiting_decision(now))
+    )
+    # Oldest first, so the delayed ones are all inside this window up to its size.
     delayed = [item for item in pending if now - _aware(item.created_at) >= _RECENT]
     oldest = None
     if pending:
@@ -298,7 +325,7 @@ def _activity(
             "production_enabled": resend.production_delivery_enabled,
         },
         "approvals": {
-            "pending": len(pending),
+            "pending": int(pending_total or 0),
             "delayed": len(delayed),
             "oldest_pending_hours": oldest,
         },

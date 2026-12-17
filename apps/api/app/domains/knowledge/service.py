@@ -1,7 +1,11 @@
 import hashlib
+import threading
 import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 import structlog
 from sqlalchemy import delete, func, or_, select, update
@@ -10,7 +14,7 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.database import SessionLocal
 from app.core.errors import AppError
-from app.domains.knowledge.chunking import chunk_blocks
+from app.domains.knowledge.chunking import chunk_blocks, embedding_text
 from app.domains.knowledge.extract import extract_blocks, extract_text
 from app.domains.knowledge.models import (
     Chunk,
@@ -209,27 +213,24 @@ def replace_document(
             "duplicate_document",
             f"This file is already in the library as {duplicate.title}",
         )
-    path = (
-        Path(document.storage_path)
-        if document.storage_path
-        else _storage_path(organization_id, document.id)
-    )
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(payload)
-    document.filename = safe_name[:255]
-    document.media_type = _media_type_for(safe_name, media_type)
-    document.document_type = _document_type(safe_name)
-    document.version_number += 1
+    # Stage the new file beside the current one. Chunks, filename, digest and version stay
+    # as they are until the worker has indexed the new file; then one transaction swaps
+    # them. A failed replacement therefore leaves the previous version searchable.
+    version = document.version_number + 1
+    staged = _replacement_path(document, version)
+    staged.parent.mkdir(parents=True, exist_ok=True)
+    staged.write_bytes(payload)
     document.source_metadata = {
         **(document.source_metadata or {}),
-        "format": document.document_type,
-        "parser_version": "phase2b-1",
+        PENDING_KEY: {
+            "version": version,
+            "filename": safe_name[:255],
+            "media_type": _media_type_for(safe_name, media_type),
+            "document_type": _document_type(safe_name),
+            "byte_size": len(payload),
+            "sha256": digest,
+        },
     }
-    document.byte_size = len(payload)
-    document.storage_path = str(path)
-    document.content_sha256 = digest
-    lock_embedding_index(db, organization_id)
-    db.execute(delete(Chunk).where(Chunk.document_id == document.id))
     _queue_ingestion(db, document)
     db.commit()
     db.refresh(document)
@@ -352,6 +353,9 @@ def claim_ingestion_job(worker_id: str, lease_seconds: int = 60) -> IngestionJob
         if job is None:
             db.rollback()
             return None
+        if job.status == IngestionJobStatus.running and job.attempts >= job.max_attempts:
+            _abandon(db, job)
+            return None
         job.status = IngestionJobStatus.running
         job.attempts += 1
         job.lease_owner = worker_id
@@ -362,6 +366,57 @@ def claim_ingestion_job(worker_id: str, lease_seconds: int = 60) -> IngestionJob
         return job
     finally:
         db.close()
+
+
+def _abandon(db: Session, job: IngestionJob) -> None:
+    """Stop retrying a job whose every attempt ended with its worker stopping."""
+
+    job.status = IngestionJobStatus.failed
+    job.lease_owner = None
+    job.lease_expires_at = None
+    job.error_message = "Indexing was interrupted on every attempt"
+    document = db.get(Document, job.document_id)
+    if document is not None:
+        _record_failure(db, document, job.error_message)
+        _discard_pending(document)
+    db.commit()
+
+
+@contextmanager
+def _lease_renewed(job: IngestionJob, worker_id: str) -> Iterator[None]:
+    """Keep the claim alive while indexing runs; it lapses if this process stops."""
+
+    if job.lease_expires_at is None or job.heartbeat_at is None:
+        yield
+        return
+    lease = job.lease_expires_at - job.heartbeat_at
+    stop = threading.Event()
+
+    def renew() -> None:
+        while not stop.wait(lease.total_seconds() / 3):
+            try:
+                with SessionLocal() as db:
+                    now = datetime.now(UTC)
+                    db.execute(
+                        update(IngestionJob)
+                        .where(
+                            IngestionJob.id == job.id,
+                            IngestionJob.status == IngestionJobStatus.running,
+                            IngestionJob.lease_owner == worker_id,
+                        )
+                        .values(lease_expires_at=now + lease, heartbeat_at=now)
+                    )
+                    db.commit()
+            except Exception:
+                logger.warning("knowledge_lease_renewal_failed", job_id=str(job.id))
+
+    thread = threading.Thread(target=renew, daemon=True)
+    thread.start()
+    try:
+        yield
+    finally:
+        stop.set()
+        thread.join()
 
 
 def retry_ingestion_job(
@@ -401,7 +456,8 @@ def retry_ingestion_job(
 def run_ingestion_job(
     job: IngestionJob, worker_id: str, embedder: EmbeddingClient | None = None
 ) -> None:
-    ingest_document(job.document_id, embedder, job_id=job.id, worker_id=worker_id)
+    with _lease_renewed(job, worker_id):
+        ingest_document(job.document_id, embedder, job_id=job.id, worker_id=worker_id)
     db = SessionLocal()
     try:
         document = db.get(Document, job.document_id)
@@ -424,7 +480,11 @@ def run_ingestion_job(
         current.lease_owner = None
         current.lease_expires_at = None
         current.heartbeat_at = now
-        if document is not None and document.status == DocumentStatus.ready:
+        if (
+            document is not None
+            and document.status == DocumentStatus.ready
+            and not document.error_message
+        ):
             current.status = IngestionJobStatus.succeeded
             current.error_message = None
         else:
@@ -441,6 +501,8 @@ def run_ingestion_job(
             current.next_attempt_at = datetime.now(UTC) + timedelta(
                 seconds=min(300, 2**current.attempts)
             )
+            if current.status == IngestionJobStatus.failed and document is not None:
+                _discard_pending(document)
         db.commit()
     finally:
         db.close()
@@ -461,16 +523,24 @@ def ingest_document(
         document.status = DocumentStatus.processing
         document.error_message = None
         db.commit()
-        stored = _stored_file(document.storage_path)
+        pending = _pending(document)
+        stored = _stored_file(
+            str(_replacement_path(document, int(pending["version"])))
+            if pending
+            else document.storage_path
+        )
         if stored is None:
             _record_failure(db, document, "The stored document could not be read")
             return
         payload = stored.read_bytes()
-        blocks = extract_blocks(document.filename, payload)
+        source_name = str(pending["filename"]) if pending else document.filename
+        source_type = str(pending["document_type"]) if pending else document.document_type
+        blocks = extract_blocks(source_name, payload)
         try:
             strategy = (
                 "section"
-                if document.document_type in {"docx", "md", "markdown", "csv"}
+                if source_type in {"docx", "md", "markdown", "csv"}
+                or any(block.section_path for block in blocks)
                 else "fixed"
             )
             pieces = chunk_blocks(blocks, strategy=strategy)
@@ -482,7 +552,9 @@ def ingest_document(
             return
         resolved = resolve_settings(db, document.organization_id, "embedding")
         client = embedder or get_embedding_client(db, document.organization_id)
-        vectors = client.embed([piece.content for piece in pieces])
+        vectors = client.embed(
+            [embedding_text(piece.section_path, piece.content) for piece in pieces]
+        )
         if len(vectors) != len(pieces) or any(
             len(vector) != resolved.embedding_dimensions for vector in vectors
         ):
@@ -517,10 +589,30 @@ def ingest_document(
             .where(Chunk.document_id == document.id)
             .values(
                 search_vector=func.to_tsvector(
-                    "english", func.concat(document.title, "\n", Chunk.content)
+                    "english",
+                    func.concat(
+                        document.title,
+                        "\n",
+                        func.coalesce(Chunk.section_path, ""),
+                        "\n",
+                        Chunk.content,
+                    ),
                 )
             )
         )
+        retired: Path | None = None
+        if pending:
+            retired = Path(document.storage_path) if document.storage_path else None
+            document.filename = str(pending["filename"])
+            document.media_type = str(pending["media_type"])
+            document.document_type = str(pending["document_type"])
+            document.byte_size = int(pending["byte_size"])
+            document.content_sha256 = str(pending["sha256"])
+            document.version_number = int(pending["version"])
+            document.storage_path = str(stored)
+            metadata = {**(document.source_metadata or {}), "format": document.document_type}
+            metadata.pop(PENDING_KEY, None)
+            document.source_metadata = metadata
         document.status = DocumentStatus.ready
         document.error_message = None
         if job_id is not None and worker_id is not None:
@@ -537,6 +629,8 @@ def ingest_document(
                 logger.warning("knowledge_ingestion_lease_lost", job_id=str(job_id))
                 return
         db.commit()
+        if retired is not None and retired != stored:
+            _unlink_stored(retired)
     except AppError as exc:
         db.rollback()
         _fail_existing(db, document_id, exc.message)
@@ -554,6 +648,8 @@ def _record_failure(db: Session, document: Document, message: str) -> None:
         or 0
     )
     document.status = DocumentStatus.ready if indexed else DocumentStatus.failed
+    if indexed and _pending(document):
+        message = f"Replacement not indexed: {message}. The previous version is still searchable."
     document.error_message = message[:500]
     db.commit()
 
@@ -625,13 +721,17 @@ def _duplicate_document(
     *,
     ignore_id: uuid.UUID | None = None,
 ) -> Document | None:
-    query = select(Document).where(
+    base = select(Document).where(
         Document.organization_id == organization_id,
         Document.archived_at.is_(None),
     )
     if ignore_id is not None:
-        query = query.where(Document.id != ignore_id)
-    for document in db.scalars(query):
+        base = base.where(Document.id != ignore_id)
+    match = db.scalars(base.where(Document.content_sha256 == digest).limit(1)).first()
+    if match is not None:
+        return match
+    # Only documents stored before digests were recorded need their file hashed.
+    for document in db.scalars(base.where(Document.content_sha256.is_(None))):
         current = _known_digest(document)
         if current is not None and document.content_sha256 is None:
             document.content_sha256 = current
@@ -640,8 +740,33 @@ def _duplicate_document(
     return None
 
 
+PENDING_KEY = "pending_replacement"
+
+
+def _pending(document: Document) -> dict[str, Any] | None:
+    value = (document.source_metadata or {}).get(PENDING_KEY)
+    return value if isinstance(value, dict) else None
+
+
+def _replacement_path(document: Document, version: int) -> Path:
+    base = _storage_path(document.organization_id, document.id)
+    return base.with_name(f"{base.name}.v{version}")
+
+
+def _discard_pending(document: Document) -> None:
+    """Drop a replacement that exhausted its retries. The live version is untouched."""
+
+    pending = _pending(document)
+    if pending is None:
+        return
+    metadata = dict(document.source_metadata or {})
+    metadata.pop(PENDING_KEY, None)
+    document.source_metadata = metadata
+    _unlink_stored(_replacement_path(document, int(str(pending["version"]))))
+
+
 def _require_idle(document: Document) -> None:
-    if document.status in {DocumentStatus.pending, DocumentStatus.processing}:
+    if document.status in {DocumentStatus.pending, DocumentStatus.processing} or _pending(document):
         raise AppError(
             409,
             "document_busy",

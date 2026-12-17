@@ -241,8 +241,20 @@ class AutomationStudioStep(Base):
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
+# Studio stores its duplicate-protection key as the last line of a task description.
+STUDIO_TASK_MARKER = "automation_studio:"
+
+
 class WorkflowTask(Base):
     __tablename__ = "workflow_tasks"
+
+    @property
+    def user_description(self) -> str | None:
+        """The description a person wrote, without the Studio duplicate-protection key."""
+        if self.source != "automation_studio" or self.description is None:
+            return self.description
+        return self.description.rpartition(STUDIO_TASK_MARKER)[0].rstrip() or None
+
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     organization_id: Mapped[uuid.UUID] = mapped_column(
         Uuid, ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True

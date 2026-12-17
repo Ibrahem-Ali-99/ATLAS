@@ -11,7 +11,9 @@ from app.api.v1 import (
     calendar,
     campaigns,
     crm,
+    crm_views,
     demo,
+    executions,
     health,
     hooks,
     inbox,
@@ -36,10 +38,12 @@ router.include_router(organizations.router, tags=["organizations"])
 router.include_router(platform.router)
 router.include_router(providers.router)
 router.include_router(crm.router)
+router.include_router(crm_views.router)
 router.include_router(knowledge.router)
 router.include_router(assistant.router)
 router.include_router(agents.router)
 router.include_router(approvals.router)
+router.include_router(executions.router)
 router.include_router(automation.router)
 router.include_router(automation_studio.router, tags=["automation-studio"])
 router.include_router(billing.router)

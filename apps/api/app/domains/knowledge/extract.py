@@ -42,7 +42,7 @@ def extract_blocks(filename: str, payload: bytes) -> list[TextBlock]:
     if lowered.endswith(".pdf"):
         return _pdf_pages(payload)
     if lowered.endswith(".txt"):
-        return [TextBlock(None, _decode_text(payload))]
+        return _text_blocks(payload)
     if lowered.endswith((".md", ".markdown")):
         return _markdown_blocks(payload)
     if lowered.endswith(".csv"):
@@ -71,9 +71,83 @@ def _pdf_pages(payload: bytes) -> list[TextBlock]:
     except PdfReadError as exc:
         raise AppError(422, "invalid_document", "The file is not a readable PDF") from exc
     pages: list[TextBlock] = []
-    for index, page in enumerate(reader.pages, start=1):
-        pages.append(TextBlock(index, page.extract_text() or ""))
+    total = 0
+    try:
+        for index, page in enumerate(reader.pages, start=1):
+            text = page.extract_text() or ""
+            total += len(text)
+            if total > MAX_EXTRACTED_CHARS:
+                raise AppError(422, "invalid_document", "The extracted document is too large")
+            pages.append(TextBlock(index, text))
+    except AppError:
+        raise
+    except Exception as exc:
+        # The parser reads untrusted bytes and raises many unrelated exception types.
+        raise AppError(422, "invalid_document", "The file is not a readable PDF") from exc
     return pages
+
+
+_NUMBERED_HEADING = re.compile(r"^(\d+(?:\.\d+)*)[.)]?\s+\S")
+_HEADING_END = (".", "!", "?", ";", ",", ":")
+
+
+def _plain_heading(line: str, previous_blank: bool) -> int | None:
+    """Heading level of a plain-text line, or None.
+
+    Recognised: an ALL-CAPS line (document or part title) and a short numbered line
+    such as "3. Free time and detention". Anything that reads like a sentence is body text.
+    """
+
+    text = line.strip()
+    if not text or len(text) > 90 or text.endswith(_HEADING_END):
+        return None
+    letters = [char for char in text if char.isalpha()]
+    if len(letters) >= 4 and all(char.isupper() for char in letters):
+        return 1
+    match = _NUMBERED_HEADING.match(text)
+    if match and previous_blank and len(text.split()) <= 10:
+        return 2 + match.group(1).count(".")
+    return None
+
+
+def _text_blocks(payload: bytes) -> list[TextBlock]:
+    """Split plain text at recognised headings so a chunk stays inside one section.
+
+    Text with no recognisable heading stays one block, exactly as before.
+    """
+
+    text = _decode_text(payload)
+    lines = text.splitlines()
+    blocks: list[TextBlock] = []
+    section: list[str] = []
+    current: list[str] = []
+    found = False
+    previous_blank = True
+
+    def flush() -> None:
+        content = "\n".join(current).strip()
+        if content:
+            blocks.append(
+                TextBlock(None, content, " > ".join(section) or None, f"section:{len(blocks) + 1}")
+            )
+
+    for line in lines:
+        level = _plain_heading(line, previous_blank)
+        if level is not None:
+            found = True
+            flush()
+            section[:] = section[: level - 1]
+            section.append(line.strip())
+            current[:] = [line.strip()]
+        elif line.strip():
+            current.append(line.rstrip())
+        previous_blank = not line.strip()
+    flush()
+    if not found:
+        return [TextBlock(None, text)]
+    if sum(len(block.text) for block in blocks) > MAX_EXTRACTED_CHARS:
+        raise AppError(422, "invalid_document", "The extracted document is too large")
+    return blocks
 
 
 def _markdown_blocks(payload: bytes) -> list[TextBlock]:

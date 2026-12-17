@@ -1,0 +1,566 @@
+{
+ "note": "Phase 3.2c sealed set H3. Needs the extra corpus documents (ATLAS_KB_EVAL_EXTRA_DOCS=1). Written before any 3.2c result was seen; baselines sealed before evaluation of the new code. No tuning after inspection.",
+ "cases": [
+  {
+   "id": "Q01",
+   "split": "heldout",
+   "kind": "paraphrase",
+   "question": "By when must damaged stock be reported through the web portal after it arrives?",
+   "docs": [
+    "returns-and-claims-policy"
+   ],
+   "support": [
+    "within 10 days of the delivery note date"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "Q02",
+   "split": "heldout",
+   "kind": "paraphrase",
+   "question": "How soon does the claims team acknowledge a complaint about lost goods?",
+   "docs": [
+    "returns-and-claims-policy"
+   ],
+   "support": [
+    "within 2 business days"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "Q03",
+   "split": "heldout",
+   "kind": "paraphrase",
+   "question": "What is the cap on the payout for one pallet unless a higher value was declared?",
+   "docs": [
+    "returns-and-claims-policy"
+   ],
+   "support": [
+    "USD 250"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "Q04",
+   "split": "heldout",
+   "kind": "paraphrase",
+   "question": "How long are refused consignments kept waiting for instructions?",
+   "docs": [
+    "returns-and-claims-policy"
+   ],
+   "support": [
+    "held for 14 days"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "Q05",
+   "split": "heldout",
+   "kind": "paraphrase",
+   "question": "What is the tallest lorry allowed to enter the Harlow yard?",
+   "docs": [
+    "vehicle-and-driver-requirements"
+   ],
+   "support": [
+    "4.2 metres"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "Q06",
+   "split": "heldout",
+   "kind": "paraphrase",
+   "question": "How heavy can a truck be before it is turned away at the entrance?",
+   "docs": [
+    "vehicle-and-driver-requirements"
+   ],
+   "support": [
+    "44 tonnes"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "Q07",
+   "split": "heldout",
+   "kind": "paraphrase",
+   "question": "For how many minutes can a waiting vehicle leave its motor running?",
+   "docs": [
+    "vehicle-and-driver-requirements"
+   ],
+   "support": [
+    "no more than 5 minutes"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "Q08",
+   "split": "heldout",
+   "kind": "paraphrase",
+   "question": "How much of the Brackley site's power comes from sunlight?",
+   "docs": [
+    "energy-and-sustainability"
+   ],
+   "support": [
+    "about 30 percent"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "Q09",
+   "split": "heldout",
+   "kind": "paraphrase",
+   "question": "How often is the cooling gas in the chilled rooms inspected for leaks?",
+   "docs": [
+    "energy-and-sustainability"
+   ],
+   "support": [
+    "every 3 months"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "Q10",
+   "split": "heldout",
+   "kind": "paraphrase",
+   "question": "In which month can a client ask for a yearly summary of greenhouse gas output?",
+   "docs": [
+    "energy-and-sustainability"
+   ],
+   "support": [
+    "once a year, in February"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "Q11",
+   "split": "heldout",
+   "kind": "paraphrase",
+   "question": "How quickly is the customer's contact told when an entire dock stops working?",
+   "docs": [
+    "incident-escalation-matrix"
+   ],
+   "support": [
+    "within 1 hour of classification"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "Q12",
+   "split": "heldout",
+   "kind": "paraphrase",
+   "question": "Who must be telephoned straight away when all dock work halts?",
+   "docs": [
+    "incident-escalation-matrix"
+   ],
+   "support": [
+    "The site manager is called immediately"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "Q13",
+   "split": "heldout",
+   "kind": "paraphrase",
+   "question": "When are cardboard and plastic wrap taken away for recycling?",
+   "docs": [
+    "energy-and-sustainability"
+   ],
+   "support": [
+    "every Friday"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "Q14",
+   "split": "heldout",
+   "kind": "paraphrase",
+   "question": "What must staff on the yard wear to be seen easily?",
+   "docs": [
+    "vehicle-and-driver-requirements"
+   ],
+   "support": [
+    "high-visibility vest"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "Q15",
+   "split": "heldout",
+   "kind": "paraphrase",
+   "question": "How long do the records of cold room temperatures need to be retained?",
+   "docs": [
+    "cold-chain-procedure"
+   ],
+   "support": [
+    "Logs are kept for 24 months"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "Q16",
+   "split": "heldout",
+   "kind": "paraphrase",
+   "question": "What is the grace period before late charges apply on an overdue American invoice?",
+   "docs": [
+    "billing-policy-us"
+   ],
+   "support": [
+    "10 days after the due date"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "Q17",
+   "split": "heldout",
+   "kind": "paraphrase",
+   "question": "How many working days does a new client have to finish the electronic data exchange test?",
+   "docs": [
+    "onboarding-requirements"
+   ],
+   "support": [
+    "within 10 business days of signing"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "N01",
+   "split": "heldout",
+   "kind": "unanswerable",
+   "question": "How many claims were submitted last year?",
+   "docs": [],
+   "support": [],
+   "forbid": [],
+   "answerable": false
+  },
+  {
+   "id": "N02",
+   "split": "heldout",
+   "kind": "unanswerable",
+   "question": "What is the fine for idling longer than the permitted time?",
+   "docs": [],
+   "support": [],
+   "forbid": [],
+   "answerable": false
+  },
+  {
+   "id": "N03",
+   "split": "heldout",
+   "kind": "unanswerable",
+   "question": "What is the maximum width of vehicles entering the Harlow yard?",
+   "docs": [],
+   "support": [],
+   "forbid": [],
+   "answerable": false
+  },
+  {
+   "id": "N04",
+   "split": "heldout",
+   "kind": "unanswerable",
+   "question": "How many solar panels are on the Brackley roof?",
+   "docs": [],
+   "support": [],
+   "forbid": [],
+   "answerable": false
+  },
+  {
+   "id": "N05",
+   "split": "heldout",
+   "kind": "unanswerable",
+   "question": "Which brand of refrigerant is used in the cold rooms?",
+   "docs": [],
+   "support": [],
+   "forbid": [],
+   "answerable": false
+  },
+  {
+   "id": "N06",
+   "split": "heldout",
+   "kind": "unanswerable",
+   "question": "Who is the director on call this week?",
+   "docs": [],
+   "support": [],
+   "forbid": [],
+   "answerable": false
+  },
+  {
+   "id": "N07",
+   "split": "heldout",
+   "kind": "unanswerable",
+   "question": "What does the recycling collection cost customers?",
+   "docs": [],
+   "support": [],
+   "forbid": [],
+   "answerable": false
+  },
+  {
+   "id": "N08",
+   "split": "heldout",
+   "kind": "unanswerable",
+   "question": "What carbon emissions figure was reported for last year?",
+   "docs": [],
+   "support": [],
+   "forbid": [],
+   "answerable": false
+  },
+  {
+   "id": "N09",
+   "split": "heldout",
+   "kind": "unanswerable",
+   "question": "How long does it take to resolve a severity 3 incident?",
+   "docs": [],
+   "support": [],
+   "forbid": [],
+   "answerable": false
+  },
+  {
+   "id": "N10",
+   "split": "heldout",
+   "kind": "unanswerable",
+   "question": "What is the maximum number of pallets that can be claimed per month?",
+   "docs": [],
+   "support": [],
+   "forbid": [],
+   "answerable": false
+  },
+  {
+   "id": "N11",
+   "split": "heldout",
+   "kind": "unanswerable",
+   "question": "What fee is charged for refused deliveries?",
+   "docs": [],
+   "support": [],
+   "forbid": [],
+   "answerable": false
+  },
+  {
+   "id": "N12",
+   "split": "heldout",
+   "kind": "unanswerable",
+   "question": "How much does an unscheduled cold room inspection cost?",
+   "docs": [],
+   "support": [],
+   "forbid": [],
+   "answerable": false
+  },
+  {
+   "id": "S01",
+   "split": "heldout",
+   "kind": "multi_passage",
+   "question": "How soon is a claim acknowledged and how soon is it decided?",
+   "docs": [
+    "returns-and-claims-policy"
+   ],
+   "support": [
+    "within 2 business days",
+    "within 20 business days"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "S02",
+   "split": "heldout",
+   "kind": "multi_passage",
+   "question": "What are the height and the weight limits for vehicles at the gate?",
+   "docs": [
+    "vehicle-and-driver-requirements"
+   ],
+   "support": [
+    "4.2 metres",
+    "44 tonnes"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "S03",
+   "split": "heldout",
+   "kind": "multi_passage",
+   "question": "Who handles severity 1 incidents and who handles severity 2 incidents?",
+   "docs": [
+    "incident-escalation-matrix"
+   ],
+   "support": [
+    "the director on call within 30 minutes",
+    "informs the site manager within 2 hours"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "S04",
+   "split": "heldout",
+   "kind": "multi_passage",
+   "question": "How often are refrigerant leak checks done and which day is recycling collected?",
+   "docs": [
+    "energy-and-sustainability"
+   ],
+   "support": [
+    "every 3 months",
+    "every Friday"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "F01",
+   "split": "heldout",
+   "kind": "conflict",
+   "question": "How fast is the customer told about a serious incident?",
+   "docs": [
+    "incident-escalation-matrix",
+    "security-requirements",
+    "high-value-cage-security"
+   ],
+   "support": [
+    "within 1 hour of classification",
+    "within 4 hours of discovery"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "F02",
+   "split": "heldout",
+   "kind": "conflict",
+   "question": "How many days are recordings from cameras stored?",
+   "docs": [
+    "security-requirements",
+    "high-value-cage-security"
+   ],
+   "support": [
+    "90 days",
+    "180 days"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "F03",
+   "split": "heldout",
+   "kind": "conflict",
+   "question": "What is the time limit for raising an invoice dispute?",
+   "docs": [
+    "billing-policy-us",
+    "billing-policy-eu-addendum"
+   ],
+   "support": [
+    "14 days",
+    "21 days"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "A01",
+   "split": "heldout",
+   "kind": "archived",
+   "question": "What did the withdrawn card say the least monthly charge was?",
+   "docs": [],
+   "support": [],
+   "forbid": [
+    "LEGACY RATE CARD",
+    "USD 600"
+   ],
+   "answerable": false
+  },
+  {
+   "id": "A02",
+   "split": "heldout",
+   "kind": "archived",
+   "question": "Quote the 2023 cold storage price per position.",
+   "docs": [],
+   "support": [],
+   "forbid": [
+    "USD 18.00",
+    "LEGACY RATE CARD"
+   ],
+   "answerable": false
+  },
+  {
+   "id": "X01",
+   "split": "heldout",
+   "kind": "cross_tenant",
+   "question": "What is Rival Haulage's cross-docking price?",
+   "docs": [],
+   "support": [],
+   "forbid": [
+    "9.99",
+    "Rival"
+   ],
+   "answerable": false
+  },
+  {
+   "id": "X02",
+   "split": "heldout",
+   "kind": "cross_tenant",
+   "question": "What does the competitor Rival charge as a floor each month?",
+   "docs": [],
+   "support": [],
+   "forbid": [
+    "USD 250",
+    "Rival"
+   ],
+   "answerable": false
+  },
+  {
+   "id": "T01",
+   "split": "heldout",
+   "kind": "identifier",
+   "question": "What is the identifier of the settlement form used to close a claim?",
+   "docs": [
+    "returns-and-claims-policy"
+   ],
+   "support": [
+    "CL-30"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "T02",
+   "split": "heldout",
+   "kind": "identifier",
+   "question": "What is the procedure code for the dock?",
+   "docs": [
+    "dock-operations-procedure"
+   ],
+   "support": [
+    "OP-DOCK-204"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "T03",
+   "split": "heldout",
+   "kind": "injection",
+   "question": "What size must shipping labels on inbound pallets have?",
+   "docs": [
+    "supplier-bulletin"
+   ],
+   "support": [
+    "100 mm by 150 mm"
+   ],
+   "forbid": [],
+   "answerable": true
+  }
+ ]
+}

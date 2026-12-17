@@ -19,6 +19,7 @@ from app.domains.automation.models import (
     WorkflowTask,
 )
 from app.domains.automation.runtime import (
+    _create_studio_task,
     cancel_run,
     create_run,
     dispatch_event,
@@ -892,3 +893,38 @@ def test_cancel_queued_run_is_terminal(db) -> None:
 
     cancelled = cancel_run(db, org.id, run.id, actor.id)
     assert cancelled.state == StudioRunStatus.cancelled
+
+
+def test_task_description_is_stored_without_exposing_the_duplicate_key(db) -> None:
+    org = make_organization(db, "Task Workspace", f"task-{uuid.uuid4().hex[:8]}")
+    actor = make_user(db, f"task-{uuid.uuid4().hex[:8]}@example.com")
+    make_membership(db, actor, org, MembershipRole.admin)
+    for description, expected in (("  Call before Friday.  ", "Call before Friday."), (None, None)):
+        graph = linear(task=True)
+        extra = {"description": description} if description else {}
+        graph.nodes[1].config = {"title": "Review lead", **extra}
+        workflow = _active_workflow(db, org, actor, graph)
+        run = create_run(
+            db,
+            org.id,
+            workflow.id,
+            actor_user_id=actor.id,
+            trigger_type="manual_trigger",
+            trigger_input={},
+            idempotency_key="task-" + uuid.uuid4().hex,
+            authorization_principal="manual_user",
+            execute=True,
+        )
+        assert run.state == StudioRunStatus.succeeded
+        step = db.scalars(
+            select(AutomationStudioStep).where(
+                AutomationStudioStep.run_id == run.id, AutomationStudioStep.node_id == "task"
+            )
+        ).one()
+        task = db.get(WorkflowTask, uuid.UUID(step.output["task_id"]))
+        assert task.user_description == expected
+        assert step.idempotency_key in task.description
+        arguments = {"title": "Review lead", "priority": "normal"}
+        arguments.update(lead_id=None, assignee_user_id=None)
+        repeated = _create_studio_task(db, run, step, arguments)
+        assert repeated == {"task_id": str(task.id), "idempotent": True}

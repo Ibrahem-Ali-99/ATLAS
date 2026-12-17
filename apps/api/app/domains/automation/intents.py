@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.errors import AppError
+from app.db.ownership import claim_abandoned, owned
 from app.domains.agents.models import AgentEvent, AgentRun, RunStatus
 from app.domains.approvals.models import ActionType, Approval, ApprovalStatus
 from app.domains.automation.models import (
@@ -22,6 +23,7 @@ from app.domains.automation.models import (
 )
 from app.domains.crm import service as crm
 from app.domains.crm.models import Contact, InteractionKind, Lead
+from app.domains.identity.lifecycle import workspace_is_active
 from app.domains.inbox.models import InboxMessage
 from app.domains.provenance.origin import Origin
 from app.integrations.calendar import Slot, calendar_adapter
@@ -62,6 +64,15 @@ def dispatch_intent(
             "demo_restricted",
             "Demo sessions cannot send messages or call a live provider.",
         )
+    with owned("execution_intent", intent_id) as mine:
+        if not mine:
+            return _when_unclaimed(db, organization_id, intent_id)
+        return _dispatch_owned(db, organization_id, intent_id)
+
+
+def _dispatch_owned(
+    db: Session, organization_id: uuid.UUID, intent_id: uuid.UUID
+) -> dict[str, Any]:
     intent = _claim(db, organization_id, intent_id)
     if intent is None:
         return _when_unclaimed(db, organization_id, intent_id)
@@ -80,7 +91,7 @@ def dispatch_intent(
     except DeliveryFailed as exc:
         if intent.attempt_count < _MAX_ATTEMPTS:
             _requeue(db, intent.id, attempt.id, "delivery_failed")
-            return dispatch_intent(db, organization_id, intent_id)
+            return _dispatch_owned(db, organization_id, intent_id)
         _fail(db, intent.id, attempt.id, AttemptOutcome.failed, "delivery_failed")
         _trace_adapter(organization_id, intent.approval_id, "failed", "delivery_failed", action)
         raise AppError(
@@ -114,15 +125,29 @@ def resume_intent(db: Session, approval: Approval) -> dict[str, Any]:
     raise AppError(409, "execution_failed", "This action could not be completed")
 
 
-def recover_intents(db: Session) -> None:
+# Longer than any adapter timeout: a younger claim may still belong to a live process.
+INTENT_STALE_AFTER = timedelta(minutes=5)
+
+
+def recover_intents(db: Session, *, stale_after: timedelta = timedelta(0)) -> None:
     """Finish interrupted external work without repeating an uncertain send."""
 
     rows = list(
         db.scalars(
-            select(ExecutionIntent).where(ExecutionIntent.status == IntentStatus.dispatching)
+            select(ExecutionIntent)
+            .where(
+                ExecutionIntent.status == IntentStatus.dispatching,
+                ExecutionIntent.updated_at <= datetime.now(UTC) - stale_after,
+            )
+            .with_for_update(skip_locked=True)
         )
     )
     for intent in rows:
+        if not claim_abandoned(db, "execution_intent", intent.id):
+            continue
+        db.refresh(intent)
+        if intent.status != IntentStatus.dispatching:
+            continue
         if intent.action_type == ActionType.request_appointment:
             booking = db.scalar(
                 select(CalendarBooking).where(CalendarBooking.intent_id == intent.id)
@@ -165,6 +190,8 @@ def recover_intents(db: Session) -> None:
         )
     ).all()
     for intent_id, organization_id in pending:
+        if not workspace_is_active(db, organization_id):
+            continue
         try:
             dispatch_intent(db, organization_id, intent_id)
         except AppError:

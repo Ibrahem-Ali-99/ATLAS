@@ -11,7 +11,13 @@ from app.core.errors import AppError
 from app.domains.assistant import service as assistant_service
 from app.domains.audit.models import AuditEvent
 from app.domains.audit.service import record_event
-from app.domains.automation.models import WorkflowKind, WorkflowRun, WorkflowStatus
+from app.domains.automation.models import (
+    AutomationStudioRun,
+    StudioRunStatus,
+    WorkflowKind,
+    WorkflowRun,
+    WorkflowStatus,
+)
 from app.domains.billing.service import meter_assistant_request
 from app.domains.crm.models import Company, Contact, Inquiry, Lead
 from app.domains.identity.dependencies import Admin, CsrfAdmin, CsrfMember, DbSession, Member
@@ -90,13 +96,21 @@ def onboarding_progress(member: Member, db: DbSession) -> dict[str, bool]:
             AuditEvent.organization_id == organization_id,
             AuditEvent.action == "onboarding.assistant_grounded",
         ),
-        "workflow": select(WorkflowRun.id).where(
+        # Either a stored follow-up workflow or a Studio run has completed.
+        "workflow": select(WorkflowRun.id)
+        .where(
             WorkflowRun.organization_id == organization_id,
             WorkflowRun.origin == Origin.operational,
             WorkflowRun.kind == WorkflowKind.follow_up,
             WorkflowRun.status == WorkflowStatus.completed,
             WorkflowRun.payload["workflow_definition_id"].astext.is_not(None),
             WorkflowRun.payload["outcome"].astext.is_distinct_from("skipped"),
+        )
+        .union(
+            select(AutomationStudioRun.id).where(
+                AutomationStudioRun.organization_id == organization_id,
+                AutomationStudioRun.state == StudioRunStatus.succeeded,
+            )
         ),
     }
     result = db.execute(select(*(query.exists().label(name) for name, query in checks.items())))

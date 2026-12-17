@@ -6,19 +6,19 @@ import re
 import secrets
 import uuid
 from datetime import UTC, datetime, timedelta
-from typing import Literal
+from typing import Any, Literal
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Query, Request
 from fastapi.responses import PlainTextResponse
 from pydantic import AwareDatetime, BaseModel, EmailStr, Field, ValidationError
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import Select, func, or_, select, update
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
 from app.core.config import get_settings
 from app.core.errors import AppError
 from app.domains.agents.models import AgentRun, RunStatus
-from app.domains.approvals.models import ActionType
+from app.domains.approvals.models import ActionType, Approval, ApprovalStatus
 from app.domains.approvals.service import create_approval
 from app.domains.assistant.inference_guard import (
     DETERMINISTIC_FALLBACK,
@@ -33,6 +33,7 @@ from app.domains.crm import service as crm
 from app.domains.crm.models import Company, Contact, Inquiry, Lead, LeadStatus
 from app.domains.crm.schemas import ContactCreate
 from app.domains.identity.dependencies import CsrfAdmin, CsrfMember, DbSession, Member
+from app.domains.identity.lifecycle import workspace_is_active
 from app.domains.identity.models import Membership, Organization, User
 from app.domains.identity.service import list_team
 from app.domains.inbox.models import (
@@ -241,6 +242,39 @@ def _whatsapp_service_window(db: Session, row: InboxConversation) -> dict[str, o
     }
 
 
+def _pending_replies(db: Session, row: InboxConversation) -> list[dict[str, object]]:
+    """Replies waiting for an administrator decision, read from the persisted approvals."""
+    approvals = db.scalars(
+        select(Approval)
+        .where(
+            Approval.organization_id == row.organization_id,
+            Approval.action_type == ActionType.prepare_customer_response,
+            Approval.status == ApprovalStatus.pending,
+            Approval.payload["conversation_id"].astext == str(row.id),
+        )
+        .order_by(Approval.created_at, Approval.id)
+    ).all()
+    names = {
+        user_id: name
+        for user_id, name in db.execute(
+            select(User.id, User.full_name).where(
+                User.id.in_({approval.requested_by for approval in approvals})
+            )
+        )
+    }
+    return [
+        {
+            "approval_id": approval.id,
+            "body": str(approval.payload.get("body") or ""),
+            "recipient": str(approval.payload.get("recipient") or ""),
+            "subject": str(approval.payload.get("subject") or ""),
+            "requested_by": names.get(approval.requested_by),
+            "requested_at": approval.created_at,
+        }
+        for approval in approvals
+    ]
+
+
 def _queue_customer_name(
     contact_name: str | None, sender: str | None, direction: str | None
 ) -> str | None:
@@ -251,23 +285,33 @@ def _queue_customer_name(
     return None
 
 
-@router.get("")
-def list_inbox(
-    member: Member,
-    db: DbSession,
-    q: str | None = None,
-    assigned: Literal["all", "assigned", "unassigned", "mine"] = "all",
-    channel: Literal["all", "email", "whatsapp", "webchat"] = "all",
-    status: InboxStatus | None = None,
-    retention: Literal["active", "archived"] = "active",
-) -> list[dict[str, object]]:
-    organization_id = member.organization.id
+Assigned = Literal["all", "assigned", "unassigned", "mine"]
+ChannelFilter = Literal["all", "email", "whatsapp", "webchat"]
+Retention = Literal["active", "archived"]
+
+
+def _directory_select(
+    member: Any,
+    organization_id: uuid.UUID,
+    *,
+    q: str | None,
+    assigned: Assigned,
+    channel: ChannelFilter,
+    status: InboxStatus | None,
+    retention: Retention,
+    company_id: uuid.UUID | None = None,
+    contact_id: uuid.UUID | None = None,
+    unread: bool | None = None,
+) -> tuple[Select[Any], Select[Any]]:
+    """Build the filtered conversation select and the matching count select."""
+    user_id = member.user.id
     ranked_messages = (
         select(
             InboxMessage.conversation_id.label("conversation_id"),
             InboxMessage.body.label("body"),
             InboxMessage.sender.label("sender"),
             InboxMessage.direction.label("direction"),
+            InboxMessage.created_at.label("created_at"),
             func.row_number()
             .over(
                 partition_by=InboxMessage.conversation_id,
@@ -291,13 +335,14 @@ def list_inbox(
             latest_message.c.body,
             latest_message.c.sender,
             latest_message.c.direction,
+            Contact.company_id,
+            latest_message.c.created_at,
         )
         .outerjoin(Contact, Contact.id == InboxConversation.contact_id)
         .outerjoin(Company, Company.id == Contact.company_id)
         .outerjoin(User, User.id == InboxConversation.assigned_to)
         .outerjoin(latest_message, latest_message.c.conversation_id == InboxConversation.id)
         .where(InboxConversation.organization_id == organization_id)
-        .order_by(InboxConversation.updated_at.desc(), InboxConversation.id.desc())
     )
     if retention == "archived":
         query = query.where(InboxConversation.archived_at.is_not(None))
@@ -308,11 +353,19 @@ def list_inbox(
     elif assigned == "unassigned":
         query = query.where(InboxConversation.assigned_to.is_(None))
     elif assigned == "mine":
-        query = query.where(InboxConversation.assigned_to == member.user.id)
+        query = query.where(InboxConversation.assigned_to == user_id)
     if channel != "all":
         query = query.where(InboxConversation.channel == channel)
     if status is not None:
         query = query.where(InboxConversation.status == status)
+    if company_id is not None:
+        query = query.where(Contact.company_id == company_id)
+    if contact_id is not None:
+        query = query.where(InboxConversation.contact_id == contact_id)
+    if unread is True:
+        query = query.where(InboxConversation.unread_count > 0)
+    elif unread is False:
+        query = query.where(InboxConversation.unread_count == 0)
     if q and q.strip():
         term = q.strip()
         message_match = (
@@ -328,38 +381,147 @@ def list_inbox(
             or_(
                 InboxConversation.subject.icontains(term, autoescape=True),
                 Contact.full_name.icontains(term, autoescape=True),
+                Company.name.icontains(term, autoescape=True),
                 message_match,
             )
         )
-    return [
-        {
-            "id": row.id,
-            "subject": row.subject,
-            "channel": row.channel,
-            "status": row.status.value,
-            "unread_count": row.unread_count,
-            "contact_id": row.contact_id,
-            "lead_id": row.lead_id,
-            "assigned_to": row.assigned_to,
-            "assignee_name": assignee_name,
-            "archived_at": row.archived_at,
-            "handoff_requested": row.handoff_requested,
-            "handoff_reason": row.handoff_reason,
-            "updated_at": row.updated_at,
-            "customer_name": _queue_customer_name(contact_name, sender, direction),
-            "company_name": company_name,
-            "preview": _message_preview(preview),
-        }
-        for (
-            row,
-            contact_name,
-            company_name,
-            assignee_name,
-            preview,
-            sender,
-            direction,
-        ) in db.execute(query)
-    ]
+    count_query = select(func.count()).select_from(
+        query.with_only_columns(InboxConversation.id).order_by(None).subquery()
+    )
+    return query, count_query
+
+
+def _directory_item(
+    row: InboxConversation,
+    contact_name: str | None,
+    company_name: str | None,
+    assignee_name: str | None,
+    preview: str | None,
+    sender: str | None,
+    direction: str | None,
+    company_id: uuid.UUID | None,
+    last_message_at: datetime | None,
+) -> dict[str, object]:
+    return {
+        "id": row.id,
+        "subject": row.subject,
+        "channel": row.channel,
+        "status": row.status.value,
+        "unread_count": row.unread_count,
+        "contact_id": row.contact_id,
+        "lead_id": row.lead_id,
+        "assigned_to": row.assigned_to,
+        "assignee_name": assignee_name,
+        "archived_at": row.archived_at,
+        "handoff_requested": row.handoff_requested,
+        "handoff_reason": row.handoff_reason,
+        "updated_at": row.updated_at,
+        "customer_name": _queue_customer_name(contact_name, sender, direction),
+        "company_id": company_id,
+        "company_name": company_name,
+        "preview": _message_preview(preview),
+        "last_direction": direction,
+        "last_message_at": last_message_at,
+    }
+
+
+@router.get("")
+def list_inbox(
+    member: Member,
+    db: DbSession,
+    q: str | None = None,
+    assigned: Assigned = "all",
+    channel: ChannelFilter = "all",
+    status: InboxStatus | None = None,
+    retention: Retention = "active",
+) -> list[dict[str, object]]:
+    query, _ = _directory_select(
+        member,
+        member.organization.id,
+        q=q,
+        assigned=assigned,
+        channel=channel,
+        status=status,
+        retention=retention,
+    )
+    query = query.order_by(InboxConversation.updated_at.desc(), InboxConversation.id.desc())
+    return [_directory_item(*row) for row in db.execute(query)]
+
+
+@router.get("/unread-count")
+def inbox_unread_count(member: Member, db: DbSession) -> dict[str, int]:
+    """The navigation badge: unread customer messages in active conversations."""
+
+    total = db.scalar(
+        select(func.coalesce(func.sum(InboxConversation.unread_count), 0)).where(
+            InboxConversation.organization_id == member.organization.id,
+            InboxConversation.archived_at.is_(None),
+        )
+    )
+    return {"unread_messages": int(total or 0)}
+
+
+@router.get("/directory")
+def inbox_directory(
+    member: Member,
+    db: DbSession,
+    q: str | None = Query(default=None, max_length=200),
+    assigned: Assigned = "all",
+    channel: ChannelFilter = "all",
+    status: InboxStatus | None = None,
+    retention: Retention = "active",
+    company_id: uuid.UUID | None = None,
+    contact_id: uuid.UUID | None = None,
+    unread: bool | None = None,
+    sort: Literal["recent", "oldest"] = "recent",
+    page: int = Query(default=1, ge=1, le=10000),
+    page_size: int = Query(default=25, ge=1, le=100),
+) -> dict[str, object]:
+    """Server-side conversation directory: filters, order, pages and totals over all matches."""
+    organization_id = member.organization.id
+    query, count_query = _directory_select(
+        member,
+        organization_id,
+        q=q,
+        assigned=assigned,
+        channel=channel,
+        status=status,
+        retention=retention,
+        company_id=company_id,
+        contact_id=contact_id,
+        unread=unread,
+    )
+    order = (
+        (InboxConversation.updated_at.asc(), InboxConversation.id.asc())
+        if sort == "oldest"
+        else (InboxConversation.updated_at.desc(), InboxConversation.id.desc())
+    )
+    total = db.scalar(count_query) or 0
+    rows = db.execute(query.order_by(*order).limit(page_size).offset((page - 1) * page_size)).all()
+    base = (InboxConversation.organization_id == organization_id,)
+    live = InboxConversation.archived_at.is_(None)
+    counts = db.execute(
+        select(
+            func.count().filter(live),
+            func.count().filter(live, InboxConversation.unread_count > 0),
+            func.count().filter(live, InboxConversation.assigned_to == member.user.id),
+            func.count().filter(live, InboxConversation.assigned_to.is_(None)),
+            func.count().filter(InboxConversation.archived_at.is_not(None)),
+        ).where(*base)
+    ).one()
+    return {
+        "items": [_directory_item(*row) for row in rows],
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+        "summary": {
+            "active": counts[0],
+            "unread": counts[1],
+            "mine": counts[2],
+            "unassigned": counts[3],
+            "archived": counts[4],
+        },
+    }
 
 
 @router.get("/{conversation_id:uuid}")
@@ -401,6 +563,8 @@ def get_inbox(conversation_id: uuid.UUID, member: Member, db: DbSession) -> dict
         "assignee_name": _assignee_name(db, row),
         "customer": _customer_profile(db, row, contact),
         "whatsapp_service_window": _whatsapp_service_window(db, row),
+        "pending_replies": _pending_replies(db, row),
+        "delivery_mode": get_settings().email_mode,
         "reply_unavailable": _whatsapp_reply_unavailable(db, row),
         "whatsapp_reply_mode": _whatsapp_reply_mode(db, row),
         "reply_recipient": (
@@ -621,7 +785,7 @@ def draft_with_ai(
 def submit_for_approval(
     conversation_id: uuid.UUID, body: MessageBody, member: CsrfMember, db: DbSession
 ) -> dict[str, object]:
-    row = _conversation(db, member.organization.id, conversation_id)
+    row = _conversation(db, member.organization.id, conversation_id, lock=True)
     reply_mode = _whatsapp_reply_mode(db, row)
     template = body.template_name.strip() if isinstance(body.template_name, str) else ""
     if reply_mode == "test" and template:
@@ -692,6 +856,14 @@ def submit_for_approval(
             "recipient_not_owned",
             "The reply recipient must be the linked organization contact",
         )
+    for pending in _pending_replies(db, row):
+        if pending["recipient"] == expected_recipient and pending["body"] == body.body:
+            # The conversation row is locked, so concurrent identical submissions serialize here.
+            return {
+                "approval_id": str(pending["approval_id"]),
+                "status": "pending",
+                "duplicate": True,
+            }
     latest_inbound = db.scalar(
         select(InboxMessage.created_at)
         .where(InboxMessage.conversation_id == row.id, InboxMessage.direction == "inbound")
@@ -901,11 +1073,23 @@ def link_inbox_contact(
     )
     if contact is None:
         raise AppError(404, "contact_not_found", "Contact not found")
-    row.contact_id = contact.id
-    if row.lead_id is not None:
+    if row.lead_id is not None and row.contact_id != contact.id:
         lead = crm.get_lead(db, member.organization.id, row.lead_id)
         if lead.contact_id != contact.id:
-            row.lead_id = None
+            raise AppError(
+                409,
+                "inbox_contact_mismatch",
+                "This conversation is linked to a lead of another contact. Unlink the lead "
+                "before choosing a different contact.",
+                [
+                    {
+                        "loc": ["body", "contact_id"],
+                        "message": "The linked lead belongs to a different contact.",
+                        "type": "relationship",
+                    }
+                ],
+            )
+    row.contact_id = contact.id
     db.commit()
     return {"contact_id": row.contact_id}
 
@@ -1469,7 +1653,7 @@ def _widget(db: DbSession, public_id: str) -> WidgetConfig:
             WidgetConfig.public_id == public_id, WidgetConfig.enabled.is_(True)
         )
     )
-    if row is None:
+    if row is None or not workspace_is_active(db, row.organization_id):
         raise AppError(404, "widget_not_found", "Chat widget not found")
     return row
 

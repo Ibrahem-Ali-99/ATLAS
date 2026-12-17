@@ -1,8 +1,8 @@
 import uuid
 from datetime import UTC, date, datetime, timedelta
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import APIRouter, Response
+from fastapi import APIRouter, Query, Response
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from sqlalchemy import select
@@ -18,10 +18,12 @@ from app.domains.intelligence import service as intelligence
 from app.domains.intelligence.models import InsightCategory, InsightSeverity, InsightState
 from app.domains.intelligence.schemas import (
     DetectionRunOut,
+    DetectorCoverageOut,
     InsightConfigIn,
     InsightConfigOut,
     InsightDetail,
     InsightEventOut,
+    InsightLastRun,
     InsightOut,
     InsightPage,
     InvestigationOut,
@@ -74,6 +76,7 @@ def get_analytics(
         end_date=end_date,
         owner_user_id=owner_user_id,
         channel=channel,
+        include_studio=member.membership.role == MembershipRole.admin,
     )
 
 
@@ -98,6 +101,7 @@ def export_analytics(
         "campaigns",
         "workflows",
         "approvals",
+        "executions",
     }
     if report not in reports:
         raise AppError(422, "invalid_analytics_report", "Unsupported analytics report")
@@ -113,6 +117,7 @@ def export_analytics(
         datetime.combine(end_date, datetime.max.time(), UTC),
         owner_user_id,
         channel,
+        include_studio=member.membership.role == MembershipRole.admin,
     )
     return Response(
         content=text,
@@ -241,6 +246,7 @@ def get_diagnostics(
         member.organization.id,
         scope,
         include_platform=administrator and not organization_is_visitor(db, member.organization.id),
+        include_studio=administrator,
     )
 
 
@@ -275,16 +281,18 @@ def _prediction_out(prediction: LeadPrediction, version: ModelVersion | None) ->
 def list_insights(
     member: Member,
     db: DbSession,
-    category: InsightCategory | None = None,
-    severity: InsightSeverity | None = None,
-    state: InsightState | None = InsightState.active,
-    detector_id: str | None = None,
+    category: Annotated[list[InsightCategory] | None, Query()] = None,
+    severity: Annotated[list[InsightSeverity] | None, Query()] = None,
+    state: Annotated[list[InsightState] | None, Query()] = None,
+    detector_id: Annotated[list[str] | None, Query()] = None,
+    q: Annotated[str | None, Query(max_length=120)] = None,
     sort: str = "priority",
     page: int = 1,
     page_size: int = 20,
 ) -> InsightPage:
-    if sort not in {"priority", "recent"}:
+    if sort not in {"priority", "recent", "oldest"}:
         raise AppError(422, "invalid_insight_sort", "Unsupported insight sort")
+    states = state or [InsightState.active]
     rows, total = intelligence.list_insights(
         db,
         member.organization.id,
@@ -292,10 +300,21 @@ def list_insights(
         page_size=page_size,
         category=category,
         severity=severity,
-        state=state,
+        state=states,
         detector_id=detector_id,
         sort=sort,
+        query=q,
     )
+    facets = intelligence.insight_facets(
+        db,
+        member.organization.id,
+        category=category,
+        severity=severity,
+        state=states,
+        detector_id=detector_id,
+        query=q,
+    )
+    last_run = intelligence.last_detection_run(db, member.organization.id)
     safe_page = max(1, page)
     safe_size = min(max(1, page_size), 100)
     return InsightPage(
@@ -303,16 +322,29 @@ def list_insights(
         page_size=safe_size,
         total=total,
         items=[InsightOut.model_validate(row) for row in rows],
+        facets=facets,
+        last_run=None if last_run is None else InsightLastRun.model_validate(last_run),
+    )
+
+
+@router.get("/insights/coverage", response_model=DetectorCoverageOut)
+def get_insight_coverage(member: Member, db: DbSession) -> DetectorCoverageOut:
+    return DetectorCoverageOut.model_validate(
+        intelligence.detector_coverage(db, member.organization.id)
     )
 
 
 @router.get("/insights/{insight_id}", response_model=InsightDetail)
 def get_insight(insight_id: uuid.UUID, member: Member, db: DbSession) -> InsightDetail:
     row = intelligence.get_insight(db, member.organization.id, insight_id)
-    events = intelligence.insight_events(db, member.organization.id, insight_id)
+    described = intelligence.describe_insight(db, member.organization.id, row)
     return InsightDetail(
         **InsightOut.model_validate(row).model_dump(),
-        lifecycle_events=[InsightEventOut.model_validate(event) for event in events],
+        lifecycle_events=[InsightEventOut.model_validate(item) for item in described["events"]],
+        rule=described["rule"],
+        severity_basis=described["severity_basis"],
+        entities=described["entities"],
+        recurrence_count=described["recurrence_count"],
     )
 
 
@@ -368,7 +400,11 @@ def list_insight_detectors(member: Member, db: DbSession) -> list[dict[str, Any]
 
 @router.get("/insight-config", response_model=InsightConfigOut)
 def get_insight_config(member: Member, db: DbSession) -> InsightConfigOut:
-    return InsightConfigOut.model_validate(intelligence.config(db, member.organization.id))
+    return InsightConfigOut.model_validate(
+        intelligence.config(
+            db, member.organization.id, editable=member.membership.role == MembershipRole.admin
+        )
+    )
 
 
 @router.patch("/insight-config", response_model=InsightConfigOut)

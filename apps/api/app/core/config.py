@@ -111,6 +111,8 @@ class Settings(BaseSettings):
     embedding_timeout_seconds: float = Field(default=60, ge=1, le=180)
     max_cosine_distance: float = Field(default=0.55, ge=0, le=2)
     rag_vector_only_max_distance: float = Field(default=0.45, ge=0, le=2)
+    # Experimental evidence assessment for semantic candidates. Off: candidates stay weak.
+    rag_semantic_promotion: bool = False
     max_upload_bytes: int = Field(default=10_485_760, ge=1, le=52_428_800)
     storage_dir: str = ""
     approval_ttl_hours: int = Field(default=24, ge=1, le=168)
@@ -228,6 +230,18 @@ class Settings(BaseSettings):
                         "independent, random secrets in production"
                     )
                 key_ids.add(key_id)
+        if self.environment == "production":
+            # Unset keeps the integration closed. A set value has to be a real secret.
+            for name in (
+                "inbox_webhook_secret",
+                "whatsapp_webhook_app_secret",
+                "campaign_link_secret",
+            ):
+                value = str(getattr(self, name)).strip()
+                if value and (len(value) < 32 or _placeholder_secret(value)):
+                    raise ValueError(
+                        f"ATLAS_{name.upper()} must be a random value of 32+ characters"
+                    )
         if self.environment == "production" and not self.cookie_secure:
             raise ValueError("ATLAS_COOKIE_SECURE must be true in production")
         if self.email_mode == "live" and not self.email_live_enabled:
@@ -262,6 +276,8 @@ class Settings(BaseSettings):
                 "ATLAS_PUBLIC_EMBEDDING_AUTHORIZED requires ATLAS_PUBLIC_EMBEDDING_API_KEY"
             )
         if self.public_demo:
+            if _placeholder_secret(self.secret_key):
+                raise ValueError("ATLAS_PUBLIC_DEMO requires a random ATLAS_SECRET_KEY")
             if self.email_mode != "sandbox" or self.email_live_enabled:
                 raise ValueError("ATLAS_PUBLIC_DEMO cannot send live email")
             if self.n8n_lead_webhook_url.strip():

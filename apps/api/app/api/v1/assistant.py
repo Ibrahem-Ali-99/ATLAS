@@ -11,6 +11,7 @@ from starlette.responses import StreamingResponse
 from app.core.config import get_settings
 from app.core.errors import AppError
 from app.domains.assistant import operations, service
+from app.domains.assistant.focus import resolve_context_refs
 from app.domains.assistant.inference_guard import (
     DETERMINISTIC_FALLBACK,
     assess_public_inference,
@@ -308,6 +309,9 @@ def create_message(
     chat: Annotated[ChatClient, Depends(organization_chat)],
 ) -> ReplyOut:
     service.get_conversation(db, member.organization.id, member.user.id, conversation_id)
+    context = resolve_context_refs(
+        db, member.organization.id, [(ref.type, ref.id) for ref in body.context]
+    )
     enforce_demo_assistant(db, member.organization)
     meter_assistant_request(db, member.organization.id)
     slot = _visitor_slot(db, member, body.content)
@@ -334,6 +338,7 @@ def create_message(
             body.content,
             embedder,
             chat,
+            context,
         )
         _require_model(db, turn, chat)
         result = service.complete_turn(db, turn, chat)
@@ -385,6 +390,9 @@ def stream_message(
 ) -> StreamingResponse:
     organization_id = member.organization.id
     service.get_conversation(db, organization_id, member.user.id, conversation_id)
+    context = resolve_context_refs(
+        db, organization_id, [(ref.type, ref.id) for ref in body.context]
+    )
     enforce_demo_assistant(db, member.organization)
     meter_assistant_request(db, organization_id)
     slot = _visitor_slot(db, member, body.content)
@@ -414,6 +422,7 @@ def stream_message(
             body.content,
             embedder,
             chat,
+            context,
         )
         _require_model(db, turn, chat)
     except AppError as exc:

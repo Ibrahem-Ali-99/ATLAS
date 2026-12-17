@@ -17,6 +17,7 @@ from app.domains.assistant.catalog import answer_inquiries as read_inquiries
 from app.domains.assistant.catalog import answer_inventory as read_inventory
 from app.domains.assistant.catalog import answer_leads as read_leads
 from app.domains.assistant.context import retrieve_crm_records
+from app.domains.assistant.focus import ResolvedContext
 from app.domains.assistant.grounding import (
     EvidencePack,
     GroundedAnswer,
@@ -25,6 +26,7 @@ from app.domains.assistant.grounding import (
     ground_response,
     parse_requested_information,
 )
+from app.domains.assistant.interpretation import interpret_turn
 from app.domains.assistant.models import (
     AssistantExecution,
     Conversation,
@@ -70,6 +72,7 @@ from app.domains.assistant.routing import (
     unsupported_without_evidence,
 )
 from app.domains.assistant.schemas import MessageOut, ReplyOut, SourceOut
+from app.domains.crm.models import Lead
 from app.domains.knowledge.attribution import QUALIFIED_ANSWER
 from app.domains.knowledge.models import Chunk, Document, DocumentStatus
 from app.domains.knowledge.retrieval import (
@@ -277,6 +280,7 @@ def prepare_turn(
     content: str,
     embedder: EmbeddingClient,
     chat: ChatClient | None = None,
+    context: ResolvedContext | None = None,
 ) -> PreparedTurn:
     conversation = get_conversation(db, organization_id, user_id, conversation_id)
     if conversation.title == UNTITLED:
@@ -318,6 +322,45 @@ def prepare_turn(
             selected_plan=selected_plan,
         )
         return _from_plan(db, conversation, turn, question, history)
+    interpretation = interpret_turn(db, organization_id, conversation.id, content, context)
+    if interpretation is not None:
+        if interpretation.direct is not None:
+            return _stored_reply(db, conversation, interpretation.direct, _phases())
+        target = interpretation.task_lead
+        if target is None and interpretation.target_lead_id is not None:
+            target = db.scalar(
+                select(Lead).where(
+                    Lead.id == interpretation.target_lead_id,
+                    Lead.organization_id == organization_id,
+                    Lead.archived_at.is_(None),
+                )
+            )
+        if target is not None:
+            action = Intent.summary if interpretation.operation == "summary" else Intent.task
+            return _operation_turn(
+                db,
+                conversation,
+                user_message,
+                organization_id,
+                user_id,
+                [action],
+                content,
+                embedder,
+                target=target,
+            )
+        if interpretation.plan is not None:
+            turn = orchestrate_turn(
+                db,
+                conversation,
+                user_message,
+                content,
+                embedder,
+                chat,
+                history,
+                None,
+                selected_plan=interpretation.plan,
+            )
+            return _from_plan(db, conversation, turn, content, history)
     clock = _clock_answer(content)
     if clock is not None:
         return _stored_reply(db, conversation, clock, _phases())
@@ -545,11 +588,12 @@ def _from_plan(
             evidence_pack=evidence_pack,
         )
     answer = plan.answer or NO_RECORDS
-    records = _records_used(answer, plan.crm_records)
+    # A mixed investigation lists every stored record it summarized, so nothing is trimmed.
+    records = plan.crm_records if plan.mode == "mixed" else _records_used(answer, plan.crm_records)
     if answer == NO_RECORDS:
         conversation.needs_human_review = True
         conversation.escalation_reason = "No relevant organization evidence was found"
-    saved = _save_answer(db, conversation, answer, [], records)
+    saved = _save_answer(db, conversation, answer, plan.documents, records)
     drafts = plan.proposals or ([plan.proposal] if plan.proposal is not None else [])
     for draft in drafts:
         operations.attach_proposal(db, conversation, saved, draft)
@@ -1468,6 +1512,7 @@ def _operation_turn(
     intents: list[Intent],
     content: str,
     embedder: EmbeddingClient,
+    target: Lead | None = None,
 ) -> PreparedTurn:
     asked = operations.question_for_stored_lead(db, organization_id, content, conversation.id)
     excerpts = (
@@ -1475,7 +1520,11 @@ def _operation_turn(
         if operations.needs_stored_excerpt(content)
         else []
     )
-    leads = operations.leads_for_question(db, organization_id, asked)
+    leads = (
+        [target]
+        if target is not None
+        else operations.leads_for_question(db, organization_id, asked)
+    )
     if not leads and excerpts:
         blob = " ".join(item.content for item in excerpts[:3])
         leads = operations.leads_for_question(db, organization_id, f"{asked} {blob}")
@@ -1518,7 +1567,10 @@ def _operation_turn(
             db,
             execution,
             tool_name=_OPERATION_TOOLS[intent],
-            arguments={"lead_name": operations.requested_name(asked) or ""},
+            arguments={
+                "lead_name": operations.requested_name(asked) or "",
+                **({"lead_id": str(leads[0].id)} if len(leads) == 1 else {}),
+            },
             status="succeeded",
             duration_ms=0,
             records=list(read.crm_records),
@@ -1698,39 +1750,39 @@ def _prior_document_chunks(
         .order_by(Message.created_at.desc())
         .limit(3)
     ).all()
-    found: list[RetrievedChunk] = []
-    seen: set[uuid.UUID] = set()
+    ordered: list[uuid.UUID] = []
     for source in sources:
-        if source.chunk_id is None or source.chunk_id in seen:
-            continue
-        row = db.execute(
+        if source.chunk_id is not None and source.chunk_id not in ordered:
+            ordered.append(source.chunk_id)
+    if not ordered:
+        return []
+    rows = {
+        chunk.id: (chunk, title)
+        for chunk, title in db.execute(
             select(Chunk, Document.title)
             .join(Document, Document.id == Chunk.document_id)
             .where(
-                Chunk.id == source.chunk_id,
+                Chunk.id.in_(ordered),
                 Chunk.organization_id == organization_id,
                 Document.organization_id == organization_id,
                 Document.status == DocumentStatus.ready,
                 Document.archived_at.is_(None),
             )
-        ).one_or_none()
-        if row is None:
-            continue
-        chunk, title = row
-        seen.add(chunk.id)
-        found.append(
-            RetrievedChunk(
-                chunk_id=chunk.id,
-                document_id=chunk.document_id,
-                document_title=title,
-                chunk_index=chunk.chunk_index,
-                page_number=chunk.page_number,
-                content=chunk.content,
-                score=1.0,
-                confidence=0.85,
-            )
         )
-    return found
+    }
+    return [
+        RetrievedChunk(
+            chunk_id=chunk.id,
+            document_id=chunk.document_id,
+            document_title=title,
+            chunk_index=chunk.chunk_index,
+            page_number=chunk.page_number,
+            content=chunk.content,
+            score=1.0,
+            confidence=0.85,
+        )
+        for chunk, title in (rows[key] for key in ordered if key in rows)
+    ]
 
 
 def _referenced_kind(question: str) -> str | None:

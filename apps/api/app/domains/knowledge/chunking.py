@@ -17,6 +17,17 @@ class TextChunk:
     strategy: str = "fixed"
 
 
+def embedding_text(section_path: str | None, content: str) -> str:
+    """Text embedded for a chunk: its heading path, then its content.
+
+    A section such as "Late fees" rarely repeats the scope stated by its document
+    ("euro accounts"). The heading path carries that scope into the vector. The stored
+    chunk content, and therefore every citation, stays exactly as written.
+    """
+
+    return f"{section_path}\n{content}" if section_path else content
+
+
 def chunk_pages(pages: list[tuple[int | None, str]]) -> list[TextChunk]:
     return chunk_blocks([TextBlock(page, text) for page, text in pages])
 

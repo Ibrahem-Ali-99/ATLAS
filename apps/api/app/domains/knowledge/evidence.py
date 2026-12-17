@@ -220,9 +220,28 @@ def _identified(question: str, passages: list[PassageView]) -> list[PassageView]
     return _rank(question, kept)
 
 
+# "... for cause and for convenience": the same preposition repeated across "and" marks two
+# alternatives that each need their own answer, unlike a fixed phrase such as "terms and
+# conditions". The shared head of the question is carried into both clauses.
+_COORDINATED = re.compile(
+    r"^(?P<head>.+?\b(?P<prep>for|in|at|on|under|with|during)\s+)(?P<first>[\w'-]+(?:\s+[\w'-]+){0,2})"
+    r"\s+and\s+(?P=prep)\s+(?P<second>[\w'-]+(?:\s+[\w'-]+){0,2})(?P<tail>\s*[?.!]*)$",
+    re.IGNORECASE,
+)
+
+
 def _clauses(question: str) -> list[str]:
     parts = [part.strip() for part in _CLAUSE_SPLIT.split(question) if part.strip()]
-    return parts or [question]
+    expanded: list[str] = []
+    for part in parts or [question]:
+        found = _COORDINATED.match(part)
+        if found is None:
+            expanded.append(part)
+            continue
+        head, tail = found.group("head"), found.group("tail")
+        expanded.append(f"{head}{found.group('first')}{tail}".strip())
+        expanded.append(f"{head}{found.group('second')}{tail}".strip())
+    return expanded
 
 
 def _matches_for_clause(

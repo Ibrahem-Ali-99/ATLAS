@@ -8,6 +8,7 @@ from sqlalchemy import select
 
 from app.core.errors import AppError
 from app.domains.crm import profile, service
+from app.domains.crm.integrity import validate_links, validate_terminal_opportunity
 from app.domains.crm.models import Company, Contact, Lead, LeadStatus, Opportunity, PipelineStage
 from app.domains.crm.schemas import (
     CompanyCreate,
@@ -48,7 +49,7 @@ class StageOrderBody(BaseModel):
 
 class OpportunityBody(BaseModel):
     title: str = Field(min_length=1, max_length=200)
-    value: float | None = None
+    value: float | None = Field(default=None, allow_inf_nan=False)
     currency: str = Field(default="USD", min_length=3, max_length=3)
     expected_close_date: datetime | None = None
     probability: float | None = Field(default=None, ge=0, le=1)
@@ -63,7 +64,7 @@ class OpportunityBody(BaseModel):
 class OpportunityUpdateBody(BaseModel):
     title: str | None = Field(default=None, min_length=1, max_length=200)
     stage: str | None = None
-    value: float | None = None
+    value: float | None = Field(default=None, allow_inf_nan=False)
     probability: float | None = Field(default=None, ge=0, le=1)
     expected_close_date: datetime | None = None
     owner_user_id: uuid.UUID | None = None
@@ -261,6 +262,20 @@ def create_opportunity(
             is None
         ):
             raise AppError(404, "related_record_not_found", "Related record not found")
+    validate_links(
+        db,
+        member.organization.id,
+        company_id=body.company_id,
+        contact_id=body.contact_id,
+        lead_id=body.lead_id,
+        require_lead_company=True,
+    )
+    validate_terminal_opportunity(
+        stage=body.stage,
+        probability=body.probability,
+        expected_close_date=body.expected_close_date,
+        supplied=body.model_fields_set,
+    )
     values = body.model_dump(exclude={"owner_user_id"})
     row = Opportunity(organization_id=member.organization.id, owner_user_id=owner, **values)
     db.add(row)
@@ -326,6 +341,27 @@ def update_opportunity(
         and body.stage not in {item.value for item in LeadStatus}
     ):
         raise AppError(422, "invalid_pipeline_stage", "Pipeline stage is not configured")
+    link_keys = ("company_id", "contact_id", "lead_id")
+    validate_links(
+        db,
+        member.organization.id,
+        company_id=values["company_id"] if "company_id" in values else row.company_id,
+        contact_id=values["contact_id"] if "contact_id" in values else row.contact_id,
+        lead_id=values["lead_id"] if "lead_id" in values else row.lead_id,
+        changed=tuple(key for key in link_keys if values.get(key) is not None),
+        require_lead_company=True,
+    )
+    validate_terminal_opportunity(
+        stage=values.get("stage") or row.stage,
+        probability=values["probability"] if "probability" in values else row.probability,
+        expected_close_date=(
+            values["expected_close_date"]
+            if "expected_close_date" in values
+            else row.expected_close_date
+        ),
+        supplied=set(values) & {"probability", "expected_close_date"}
+        | ({"probability", "expected_close_date"} if "stage" in values else set()),
+    )
     previous_stage = row.stage
     for key, value in values.items():
         setattr(row, key, value)
@@ -368,6 +404,15 @@ def restore_opportunity(
     )
     if row is None:
         raise AppError(404, "opportunity_not_found", "Opportunity not found")
+    validate_links(
+        db,
+        member.organization.id,
+        company_id=row.company_id,
+        contact_id=row.contact_id,
+        lead_id=row.lead_id,
+        changed=(),
+        require_lead_company=True,
+    )
     row.archived_at = None
     db.commit()
     return _opportunity_payload(row)

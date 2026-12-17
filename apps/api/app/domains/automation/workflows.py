@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.errors import AppError
+from app.db.ownership import claim_abandoned, owned
 from app.domains.automation.models import (
     AttemptOutcome,
     ExecutionAttempt,
@@ -26,6 +27,7 @@ from app.domains.automation.signatures import open_webhook_secret, sign_webhook
 from app.domains.billing.service import enforce_workflow_execution_safeguard
 from app.domains.crm.models import Contact, Inquiry, Lead, LeadStatus, Opportunity
 from app.domains.demo.access import organization_is_visitor
+from app.domains.identity.lifecycle import workspace_is_active
 from app.domains.provenance.origin import Origin
 from app.integrations.language import get_chat_client
 from app.integrations.n8n import post_webhook
@@ -205,8 +207,6 @@ def dispatch_scheduled(db: Session) -> None:
         .with_for_update(skip_locked=True)
     ).all()
     for definition in definitions:
-        from app.domains.identity.lifecycle import workspace_is_active
-
         if not workspace_is_active(db, definition.organization_id):
             continue
         scheduled_at = definition.next_run_at or now
@@ -236,6 +236,12 @@ def dispatch_scheduled(db: Session) -> None:
 
 
 def dispatch_workflow(db: Session, organization_id: uuid.UUID, run_id: uuid.UUID) -> None:
+    with owned("workflow_run", run_id) as mine:
+        if mine:
+            _dispatch_owned(db, organization_id, run_id)
+
+
+def _dispatch_owned(db: Session, organization_id: uuid.UUID, run_id: uuid.UUID) -> None:
     run = _claim(db, organization_id, run_id)
     if run is None:
         return
@@ -599,22 +605,35 @@ def complete_lead_callback(
     return {"status": "completed", "workflow_run_id": str(workflow_run_id)}
 
 
+def recover_abandoned_dispatches(db: Session) -> None:
+    """Hold for review each dispatch whose process stopped; live ones are left alone."""
+
+    for run in db.scalars(
+        select(WorkflowRun).where(WorkflowRun.status == WorkflowStatus.dispatching)
+    ).all():
+        if not claim_abandoned(db, "workflow_run", run.id):
+            continue
+        db.refresh(run)
+        if run.status != WorkflowStatus.dispatching:
+            continue
+        if run.payload.get("outcome") == "awaiting_approval":
+            continue
+        run.status = WorkflowStatus.needs_attention
+        run.last_error = "execution_uncertain"
+    db.commit()
+
+
 def recover_workflows(db: Session) -> None:
     # n8n acknowledges a lead event before its callback. A restart cannot tell whether that
     # callback still arrived, so the run waits for review until a matching callback completes it.
-    uncertain = list(
-        db.scalars(
-            select(WorkflowRun).where(
-                WorkflowRun.status.in_([WorkflowStatus.dispatching, WorkflowStatus.accepted])
-            )
-        )
-    )
-    for run in uncertain:
+    recover_abandoned_dispatches(db)
+    for run in db.scalars(
+        select(WorkflowRun).where(WorkflowRun.status == WorkflowStatus.accepted)
+    ).all():
         if run.payload.get("outcome") == "awaiting_approval":
             continue
-        missing_callback = run.status == WorkflowStatus.accepted
         run.status = WorkflowStatus.needs_attention
-        run.last_error = "callback_missing" if missing_callback else "execution_uncertain"
+        run.last_error = "callback_missing"
     db.commit()
     org_ids = list(
         db.scalars(
@@ -622,6 +641,8 @@ def recover_workflows(db: Session) -> None:
         ).all()
     )
     for organization_id in set(org_ids):
+        if not workspace_is_active(db, organization_id):
+            continue
         try:
             dispatch_pending(db, organization_id)
         except AppError:

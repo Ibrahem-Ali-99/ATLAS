@@ -2,6 +2,7 @@ import uuid
 from datetime import UTC, datetime
 
 from fastapi import Request
+from sqlalchemy import Select, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
@@ -19,6 +20,10 @@ def is_workspace_active(organization: Organization) -> bool:
 def workspace_is_active(db: Session, organization_id: uuid.UUID) -> bool:
     organization = db.get(Organization, organization_id)
     return organization is not None and is_workspace_active(organization)
+
+
+def active_organizations() -> Select[uuid.UUID]:
+    return select(Organization.id).where(Organization.lifecycle_status == WORKSPACE_ACTIVE)
 
 
 def refuse_inactive_workspace(organization: Organization) -> None:

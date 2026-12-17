@@ -7,11 +7,12 @@ from dataclasses import dataclass
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.domains.crm.models import Company, Contact, Inquiry, Lead, LeadStatus
+from app.domains.crm.metrics import ACTIVE_LEAD_STATUSES
+from app.domains.crm.models import Company, Contact, Inquiry, Lead
 from app.domains.knowledge.models import Document, DocumentStatus
 
 CATALOG_LIMIT = 8
-ATTENTION_STATUSES = (LeadStatus.new, LeadStatus.contacted, LeadStatus.qualified)
+ATTENTION_STATUSES = ACTIVE_LEAD_STATUSES
 
 
 @dataclass(frozen=True)

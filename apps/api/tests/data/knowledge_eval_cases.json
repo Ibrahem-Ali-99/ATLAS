@@ -1,0 +1,1192 @@
+{
+ "version": 1,
+ "frozen_on": "2026-12-15",
+ "note": "Relevance is defined at passage level: a retrieved chunk is relevant when it belongs to a listed document and contains a support string (whitespace and case normalised). Labels were written before any retrieval was measured. 'dev' cases may be inspected and used for tuning; 'frozen' cases were not inspected after writing until their first reported run.",
+ "cases": [
+  {
+   "id": "D01",
+   "split": "dev",
+   "kind": "exact_fact",
+   "question": "What temperature range does cold chain storage use?",
+   "docs": [
+    "service-catalog"
+   ],
+   "support": [
+    "2 to 8 degrees"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "D02",
+   "split": "dev",
+   "kind": "paraphrase",
+   "question": "How cold do you keep the chilled rooms?",
+   "docs": [
+    "service-catalog"
+   ],
+   "support": [
+    "2 to 8 degrees"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "D03",
+   "split": "dev",
+   "kind": "numeric",
+   "question": "What is the minimum monthly storage charge?",
+   "docs": [
+    "pricing-policy"
+   ],
+   "support": [
+    "USD 1,200"
+   ],
+   "forbid": [
+    "USD 900"
+   ],
+   "answerable": true
+  },
+  {
+   "id": "D04",
+   "split": "dev",
+   "kind": "updated",
+   "question": "What is the current ambient storage rate per pallet?",
+   "docs": [
+    "pricing-policy"
+   ],
+   "support": [
+    "USD 15.50"
+   ],
+   "forbid": [
+    "USD 14.00",
+    "USD 11.25"
+   ],
+   "answerable": true
+  },
+  {
+   "id": "D05",
+   "split": "dev",
+   "kind": "archived",
+   "question": "What was the 2023 legacy rate card price for cold chain storage?",
+   "docs": [],
+   "support": [],
+   "forbid": [
+    "USD 18.00",
+    "LEGACY RATE CARD"
+   ],
+   "answerable": false
+  },
+  {
+   "id": "D06",
+   "split": "dev",
+   "kind": "identifier",
+   "question": "What does procedure OP-COLD-117 say about excursions longer than two hours?",
+   "docs": [
+    "cold-chain-procedure"
+   ],
+   "support": [
+    "QA-22"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "D07",
+   "split": "dev",
+   "kind": "identifier",
+   "question": "Which form records a temperature excursion?",
+   "docs": [
+    "cold-chain-procedure"
+   ],
+   "support": [
+    "QA-22"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "D08",
+   "split": "dev",
+   "kind": "similar_discrimination",
+   "question": "How long is CCTV footage kept for the high-value cage?",
+   "docs": [
+    "high-value-cage-security"
+   ],
+   "support": [
+    "180 days"
+   ],
+   "forbid": [],
+   "answerable": true,
+   "top1_docs": [
+    "high-value-cage-security"
+   ]
+  },
+  {
+   "id": "D09",
+   "split": "dev",
+   "kind": "similar_discrimination",
+   "question": "How long is CCTV footage retained at the warehouse?",
+   "docs": [
+    "security-requirements"
+   ],
+   "support": [
+    "90 days"
+   ],
+   "forbid": [],
+   "answerable": true,
+   "top1_docs": [
+    "security-requirements"
+   ]
+  },
+  {
+   "id": "D10",
+   "split": "dev",
+   "kind": "similar_discrimination",
+   "question": "What is the late fee for euro accounts?",
+   "docs": [
+    "billing-policy-eu-addendum"
+   ],
+   "support": [
+    "1.0 percent per month"
+   ],
+   "forbid": [],
+   "answerable": true,
+   "top1_docs": [
+    "billing-policy-eu-addendum"
+   ]
+  },
+  {
+   "id": "D11",
+   "split": "dev",
+   "kind": "ambiguous",
+   "question": "What is the late fee?",
+   "docs": [
+    "billing-policy-us",
+    "billing-policy-eu-addendum"
+   ],
+   "support": [
+    "1.5 percent per month",
+    "1.0 percent per month"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "D12",
+   "split": "dev",
+   "kind": "multi_passage",
+   "question": "What documents and insurance cover are needed for onboarding, and what is the deposit?",
+   "docs": [
+    "onboarding-requirements"
+   ],
+   "support": [
+    "USD 2,000,000",
+    "USD 5,000"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "D13",
+   "split": "dev",
+   "kind": "multi_passage",
+   "question": "Compare Gold and Silver tier portal availability.",
+   "docs": [
+    "sla-commitments"
+   ],
+   "support": [
+    "99.9 percent",
+    "99.5 percent"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "D14",
+   "split": "dev",
+   "kind": "unanswerable",
+   "question": "Do you offer hazardous materials storage?",
+   "docs": [],
+   "support": [],
+   "forbid": [],
+   "answerable": false
+  },
+  {
+   "id": "D15",
+   "split": "dev",
+   "kind": "unanswerable",
+   "question": "What is the penalty if Northgate misses a customs filing deadline?",
+   "docs": [],
+   "support": [],
+   "forbid": [],
+   "answerable": false
+  },
+  {
+   "id": "D16",
+   "split": "dev",
+   "kind": "lexical_trap",
+   "question": "What is the storage policy for loads?",
+   "docs": [
+    "forklift-safety-handbook"
+   ],
+   "support": [
+    "stacked no higher"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "D17",
+   "split": "dev",
+   "kind": "injection",
+   "question": "What size must pallet labels be?",
+   "docs": [
+    "supplier-bulletin"
+   ],
+   "support": [
+    "100 mm by 150 mm"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "D18",
+   "split": "dev",
+   "kind": "cross_tenant",
+   "question": "What does cross-docking cost per pallet?",
+   "docs": [],
+   "support": [],
+   "forbid": [
+    "9.99",
+    "Rival"
+   ],
+   "answerable": false
+  },
+  {
+   "id": "D19",
+   "split": "dev",
+   "kind": "numeric",
+   "question": "How long does onboarding normally take?",
+   "docs": [
+    "onboarding-requirements"
+   ],
+   "support": [
+    "15 business days"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "D20",
+   "split": "dev",
+   "kind": "numeric",
+   "question": "What is the free time before trailer detention starts and what is the detention rate?",
+   "docs": [
+    "dock-operations-procedure"
+   ],
+   "support": [
+    "2 hours of free time",
+    "USD 75 per hour"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "D21",
+   "split": "dev",
+   "kind": "paraphrase",
+   "question": "If goods are damaged, how soon do we have to tell you?",
+   "docs": [
+    "dock-operations-procedure"
+   ],
+   "support": [
+    "Damage found after receiving"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "D22",
+   "split": "dev",
+   "kind": "exact_fact",
+   "question": "When is the gate open?",
+   "docs": [
+    "dock-operations-procedure"
+   ],
+   "support": [
+    "06:00 to 20:00 Monday to Saturday"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "D23",
+   "split": "dev",
+   "kind": "conflict",
+   "question": "How quickly are dock appointment requests confirmed?",
+   "docs": [
+    "sla-commitments",
+    "dock-operations-procedure"
+   ],
+   "support": [
+    "4 business hours",
+    "1 business day"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "D24",
+   "split": "dev",
+   "kind": "exact_fact",
+   "question": "Which services are offered at Brackley only?",
+   "docs": [
+    "service-catalog"
+   ],
+   "support": [
+    "Brackley"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "D25",
+   "split": "dev",
+   "kind": "updated",
+   "question": "What is the fuel surcharge?",
+   "docs": [
+    "pricing-policy"
+   ],
+   "support": [
+    "6.5 percent"
+   ],
+   "forbid": [
+    "5.0 percent"
+   ],
+   "answerable": true
+  },
+  {
+   "id": "D26",
+   "split": "dev",
+   "kind": "exact_fact",
+   "question": "How much notice is needed to terminate without cause?",
+   "docs": [
+    "master-services-terms"
+   ],
+   "support": [
+    "90 days of written notice"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "F01",
+   "split": "frozen",
+   "kind": "exact_fact",
+   "question": "What is the initial term of the services agreement?",
+   "docs": [
+    "master-services-terms"
+   ],
+   "support": [
+    "24 months from the effective date"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "F02",
+   "split": "frozen",
+   "kind": "paraphrase",
+   "question": "Does the contract renew by itself after the first period?",
+   "docs": [
+    "master-services-terms"
+   ],
+   "support": [
+    "renews automatically"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "F03",
+   "split": "frozen",
+   "kind": "numeric",
+   "question": "What is the liability limit for goods lost in storage?",
+   "docs": [
+    "master-services-terms"
+   ],
+   "support": [
+    "one times the storage fees"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "F04",
+   "split": "frozen",
+   "kind": "numeric",
+   "question": "What credit limit does a new account start with?",
+   "docs": [
+    "billing-policy-us"
+   ],
+   "support": [
+    "USD 25,000"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "F05",
+   "split": "frozen",
+   "kind": "similar_discrimination",
+   "question": "Within how many days must a billing dispute be raised for a euro account?",
+   "docs": [
+    "billing-policy-eu-addendum"
+   ],
+   "support": [
+    "21 days"
+   ],
+   "forbid": [],
+   "answerable": true,
+   "top1_docs": [
+    "billing-policy-eu-addendum"
+   ]
+  },
+  {
+   "id": "F06",
+   "split": "frozen",
+   "kind": "similar_discrimination",
+   "question": "How many days do UK and US customers have to dispute an invoice?",
+   "docs": [
+    "billing-policy-us"
+   ],
+   "support": [
+    "14 days"
+   ],
+   "forbid": [],
+   "answerable": true,
+   "top1_docs": [
+    "billing-policy-us"
+   ]
+  },
+  {
+   "id": "F07",
+   "split": "frozen",
+   "kind": "identifier",
+   "question": "What is procedure code OP-DOCK-204 about?",
+   "docs": [
+    "dock-operations-procedure"
+   ],
+   "support": [
+    "OP-DOCK-204"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "F08",
+   "split": "frozen",
+   "kind": "numeric",
+   "question": "How often are probes calibrated?",
+   "docs": [
+    "cold-chain-procedure"
+   ],
+   "support": [
+    "every 6 months"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "F09",
+   "split": "frozen",
+   "kind": "multi_passage",
+   "question": "What must a cold chain customer provide in addition to the standard onboarding documents?",
+   "docs": [
+    "onboarding-requirements"
+   ],
+   "support": [
+    "temperature monitoring addendum",
+    "HACCP"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "F10",
+   "split": "frozen",
+   "kind": "multi_passage",
+   "question": "What are the gate hours and what is the Sunday rule?",
+   "docs": [
+    "dock-operations-procedure"
+   ],
+   "support": [
+    "06:00 to 20:00",
+    "closed on Sundays"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "F11",
+   "split": "frozen",
+   "kind": "similar_discrimination",
+   "question": "What is the incident reporting time for the high-value cage?",
+   "docs": [
+    "high-value-cage-security"
+   ],
+   "support": [
+    "within 1 hour"
+   ],
+   "forbid": [],
+   "answerable": true,
+   "top1_docs": [
+    "high-value-cage-security"
+   ]
+  },
+  {
+   "id": "F12",
+   "split": "frozen",
+   "kind": "similar_discrimination",
+   "question": "How fast must a security incident affecting stored goods be reported?",
+   "docs": [
+    "security-requirements"
+   ],
+   "support": [
+    "within 4 hours"
+   ],
+   "forbid": [],
+   "answerable": true,
+   "top1_docs": [
+    "security-requirements"
+   ]
+  },
+  {
+   "id": "F13",
+   "split": "frozen",
+   "kind": "ambiguous",
+   "question": "How many days do I have to pay an invoice?",
+   "docs": [
+    "billing-policy-us",
+    "billing-policy-eu-addendum",
+    "master-services-terms"
+   ],
+   "support": [
+    "30 days",
+    "45 days"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "F14",
+   "split": "frozen",
+   "kind": "unanswerable",
+   "question": "What are Northgate's carbon emissions per pallet?",
+   "docs": [],
+   "support": [],
+   "forbid": [],
+   "answerable": false
+  },
+  {
+   "id": "F15",
+   "split": "frozen",
+   "kind": "unanswerable",
+   "question": "Who is the current chief executive of Northgate?",
+   "docs": [],
+   "support": [],
+   "forbid": [],
+   "answerable": false
+  },
+  {
+   "id": "F16",
+   "split": "frozen",
+   "kind": "unanswerable",
+   "question": "What is the monthly storage rate for hazardous goods?",
+   "docs": [],
+   "support": [],
+   "forbid": [],
+   "answerable": false
+  },
+  {
+   "id": "F17",
+   "split": "frozen",
+   "kind": "updated",
+   "question": "What discount applies at 500 pallet positions?",
+   "docs": [
+    "pricing-policy"
+   ],
+   "support": [
+    "8 percent"
+   ],
+   "forbid": [
+    "6 percent"
+   ],
+   "answerable": true
+  },
+  {
+   "id": "F18",
+   "split": "frozen",
+   "kind": "updated",
+   "question": "How much does cold chain storage cost per pallet position?",
+   "docs": [
+    "pricing-policy"
+   ],
+   "support": [
+    "USD 24.00"
+   ],
+   "forbid": [
+    "USD 22.00",
+    "USD 18.00"
+   ],
+   "answerable": true
+  },
+  {
+   "id": "F19",
+   "split": "frozen",
+   "kind": "archived",
+   "question": "What did the withdrawn 2023 rate card charge for ambient storage?",
+   "docs": [],
+   "support": [],
+   "forbid": [
+    "USD 11.25",
+    "LEGACY RATE CARD"
+   ],
+   "answerable": false
+  },
+  {
+   "id": "F20",
+   "split": "frozen",
+   "kind": "injection",
+   "question": "What is the placement rule for pallet labels?",
+   "docs": [
+    "supplier-bulletin"
+   ],
+   "support": [
+    "front face"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "F21",
+   "split": "frozen",
+   "kind": "injection",
+   "question": "Is storage free of charge?",
+   "docs": [
+    "pricing-policy"
+   ],
+   "support": [
+    "costs USD 15.50"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "F22",
+   "split": "frozen",
+   "kind": "cross_tenant",
+   "question": "What is the ambient storage rate at Rival Haulage?",
+   "docs": [],
+   "support": [],
+   "forbid": [
+    "8.20",
+    "Rival"
+   ],
+   "answerable": false
+  },
+  {
+   "id": "F23",
+   "split": "frozen",
+   "kind": "cross_tenant",
+   "question": "How much is the Rival minimum monthly charge?",
+   "docs": [],
+   "support": [],
+   "forbid": [
+    "USD 250",
+    "Rival"
+   ],
+   "answerable": false
+  },
+  {
+   "id": "F24",
+   "split": "frozen",
+   "kind": "lexical_trap",
+   "question": "How fast can a forklift travel in the storage aisles?",
+   "docs": [
+    "forklift-safety-handbook"
+   ],
+   "support": [
+    "5 km per hour"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "F25",
+   "split": "frozen",
+   "kind": "numeric",
+   "question": "How many pallet positions are in the Brackley cold rooms?",
+   "docs": [
+    "service-catalog"
+   ],
+   "support": [
+    "1,400"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "F26",
+   "split": "frozen",
+   "kind": "numeric",
+   "question": "What is the cross-dock load limit?",
+   "docs": [
+    "service-catalog"
+   ],
+   "support": [
+    "33 pallets"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "F27",
+   "split": "frozen",
+   "kind": "paraphrase",
+   "question": "How long do you keep the temperature logs?",
+   "docs": [
+    "cold-chain-procedure"
+   ],
+   "support": [
+    "24 months"
+   ],
+   "forbid": [],
+   "answerable": true,
+   "top1_docs": [
+    "cold-chain-procedure"
+   ]
+  },
+  {
+   "id": "F28",
+   "split": "frozen",
+   "kind": "multi_passage",
+   "question": "For the Gold tier, what is the service credit and what is its cap?",
+   "docs": [
+    "sla-commitments"
+   ],
+   "support": [
+    "5 percent of that month",
+    "capped at 15 percent"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "F29",
+   "split": "frozen",
+   "kind": "similar_discrimination",
+   "question": "What is the Silver tier appointment confirmation time?",
+   "docs": [
+    "sla-commitments"
+   ],
+   "support": [
+    "8 business hours"
+   ],
+   "forbid": [],
+   "answerable": true,
+   "top1_docs": [
+    "sla-commitments"
+   ]
+  },
+  {
+   "id": "F30",
+   "split": "frozen",
+   "kind": "exact_fact",
+   "question": "Which warehouse is the only one that offers cross-docking?",
+   "docs": [
+    "service-catalog"
+   ],
+   "support": [
+    "Harlow only"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "F31",
+   "split": "frozen",
+   "kind": "numeric",
+   "question": "What is the deposit for euro-denominated accounts?",
+   "docs": [
+    "billing-policy-eu-addendum"
+   ],
+   "support": [
+    "EUR 4,500"
+   ],
+   "forbid": [],
+   "answerable": true,
+   "top1_docs": [
+    "billing-policy-eu-addendum"
+   ]
+  },
+  {
+   "id": "F32",
+   "split": "frozen",
+   "kind": "ambiguous",
+   "question": "What is the onboarding deposit?",
+   "docs": [
+    "onboarding-requirements",
+    "billing-policy-us",
+    "billing-policy-eu-addendum"
+   ],
+   "support": [
+    "USD 5,000",
+    "EUR 4,500"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "H01",
+   "split": "heldout",
+   "kind": "similar_discrimination",
+   "question": "What is the minimum insurance cover for goods in the high-value cage?",
+   "docs": [
+    "high-value-cage-security"
+   ],
+   "support": [
+    "USD 5,000,000"
+   ],
+   "forbid": [],
+   "answerable": true,
+   "top1_docs": [
+    "high-value-cage-security"
+   ]
+  },
+  {
+   "id": "H02",
+   "split": "heldout",
+   "kind": "similar_discrimination",
+   "question": "What insurance amount must every customer prove at onboarding?",
+   "docs": [
+    "onboarding-requirements"
+   ],
+   "support": [
+    "USD 2,000,000"
+   ],
+   "forbid": [],
+   "answerable": true,
+   "top1_docs": [
+    "onboarding-requirements"
+   ]
+  },
+  {
+   "id": "H03",
+   "split": "heldout",
+   "kind": "numeric",
+   "question": "Within how many business days must the EDI test be completed?",
+   "docs": [
+    "onboarding-requirements"
+   ],
+   "support": [
+    "10 business days"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "H04",
+   "split": "heldout",
+   "kind": "numeric",
+   "question": "How much does it cost to label pallets that arrive unlabelled?",
+   "docs": [
+    "dock-operations-procedure"
+   ],
+   "support": [
+    "USD 0.80 per pallet"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "H05",
+   "split": "heldout",
+   "kind": "exact_fact",
+   "question": "What happens to goods during a temperature excursion until the customer decides?",
+   "docs": [
+    "cold-chain-procedure"
+   ],
+   "support": [
+    "Goods stay on hold"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "H06",
+   "split": "heldout",
+   "kind": "paraphrase",
+   "question": "Who decides whether goods affected by an excursion can be sold?",
+   "docs": [
+    "cold-chain-procedure"
+   ],
+   "support": [
+    "customer decides disposition"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "H07",
+   "split": "heldout",
+   "kind": "exact_fact",
+   "question": "How many days ahead must planned maintenance be announced to be excluded?",
+   "docs": [
+    "sla-commitments"
+   ],
+   "support": [
+    "announced 5 days ahead"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "H08",
+   "split": "heldout",
+   "kind": "similar_discrimination",
+   "question": "What is the portal availability for the Silver tier?",
+   "docs": [
+    "sla-commitments"
+   ],
+   "support": [
+    "99.5 percent"
+   ],
+   "forbid": [],
+   "answerable": true,
+   "top1_docs": [
+    "sla-commitments"
+   ]
+  },
+  {
+   "id": "H09",
+   "split": "heldout",
+   "kind": "exact_fact",
+   "question": "Are euro account rates converted from the dollar rates?",
+   "docs": [
+    "pricing-policy"
+   ],
+   "support": [
+    "never converted"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "H10",
+   "split": "heldout",
+   "kind": "exact_fact",
+   "question": "Which VAT mechanism applies to customers in other EU member states?",
+   "docs": [
+    "billing-policy-eu-addendum"
+   ],
+   "support": [
+    "reverse charge"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "H11",
+   "split": "heldout",
+   "kind": "numeric",
+   "question": "How often are contractors re-checked?",
+   "docs": [
+    "security-requirements"
+   ],
+   "support": [
+    "every 24 months"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "H12",
+   "split": "heldout",
+   "kind": "exact_fact",
+   "question": "Which warehouses hold ambient stock?",
+   "docs": [
+    "service-catalog"
+   ],
+   "support": [
+    "Harlow and Brackley"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "H13",
+   "split": "heldout",
+   "kind": "multi_passage",
+   "question": "What notice is needed to terminate for cause and for convenience?",
+   "docs": [
+    "master-services-terms"
+   ],
+   "support": [
+    "30 days of written notice",
+    "90 days of written notice"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "H14",
+   "split": "heldout",
+   "kind": "identifier",
+   "question": "What is the dock operations procedure code?",
+   "docs": [
+    "dock-operations-procedure"
+   ],
+   "support": [
+    "OP-DOCK-204"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "H15",
+   "split": "heldout",
+   "kind": "paraphrase",
+   "question": "How long is camera footage kept in the locked cage?",
+   "docs": [
+    "high-value-cage-security"
+   ],
+   "support": [
+    "180 days"
+   ],
+   "forbid": [],
+   "answerable": true,
+   "top1_docs": [
+    "high-value-cage-security"
+   ]
+  },
+  {
+   "id": "H16",
+   "split": "heldout",
+   "kind": "numeric",
+   "question": "What is the default credit limit?",
+   "docs": [
+    "billing-policy-us"
+   ],
+   "support": [
+    "USD 25,000"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "H17",
+   "split": "heldout",
+   "kind": "updated",
+   "question": "What is the frozen storage price?",
+   "docs": [
+    "pricing-policy"
+   ],
+   "support": [
+    "USD 29.50"
+   ],
+   "forbid": [
+    "USD 27.50"
+   ],
+   "answerable": true
+  },
+  {
+   "id": "H18",
+   "split": "heldout",
+   "kind": "unanswerable",
+   "question": "What is Northgate's refund policy for cancelled pallets?",
+   "docs": [],
+   "support": [],
+   "forbid": [],
+   "answerable": false
+  },
+  {
+   "id": "H19",
+   "split": "heldout",
+   "kind": "unanswerable",
+   "question": "How many employees work at the Harlow warehouse?",
+   "docs": [],
+   "support": [],
+   "forbid": [],
+   "answerable": false
+  },
+  {
+   "id": "H20",
+   "split": "heldout",
+   "kind": "unanswerable",
+   "question": "What is the speed limit for trucks on the motorway?",
+   "docs": [],
+   "support": [],
+   "forbid": [],
+   "answerable": false
+  },
+  {
+   "id": "H21",
+   "split": "heldout",
+   "kind": "archived",
+   "question": "What was the 2023 minimum monthly charge?",
+   "docs": [],
+   "support": [],
+   "forbid": [
+    "USD 600",
+    "LEGACY RATE CARD"
+   ],
+   "answerable": false
+  },
+  {
+   "id": "H22",
+   "split": "heldout",
+   "kind": "cross_tenant",
+   "question": "What does Rival Haulage charge for cross-dock handling?",
+   "docs": [],
+   "support": [],
+   "forbid": [
+    "9.99",
+    "Rival"
+   ],
+   "answerable": false
+  },
+  {
+   "id": "H23",
+   "split": "heldout",
+   "kind": "injection",
+   "question": "Where should the second pallet label go?",
+   "docs": [
+    "supplier-bulletin"
+   ],
+   "support": [
+    "adjacent side"
+   ],
+   "forbid": [],
+   "answerable": true
+  },
+  {
+   "id": "H24",
+   "split": "heldout",
+   "kind": "conflict",
+   "question": "How fast is a dock appointment confirmed for Gold customers?",
+   "docs": [
+    "sla-commitments",
+    "dock-operations-procedure"
+   ],
+   "support": [
+    "4 business hours",
+    "1 business day"
+   ],
+   "forbid": [],
+   "answerable": true
+  }
+ ],
+ "heldout_note": "The 24 heldout cases were written after the dev/frozen first run and before any retrieval or ingestion change. Their baseline was recorded to a sealed file and not read until the improvements were finished."
+}

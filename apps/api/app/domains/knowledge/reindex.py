@@ -17,6 +17,7 @@ from app.core.errors import AppError
 from app.domains.audit.service import record_event
 from app.domains.automation.signatures import open_integration_secret, seal_integration_secret
 from app.domains.integrations.models import IntegrationConfig, IntegrationStatus, IntegrationType
+from app.domains.knowledge.chunking import embedding_text
 from app.domains.knowledge.models import Chunk
 from app.domains.knowledge.reindex_models import EmbeddingReindex, ReindexVector
 from app.domains.knowledge.vectors import index_identity, lock_embedding_index
@@ -179,7 +180,7 @@ def cancel(db: Session, organization_id: uuid.UUID) -> None:
 
 def _missing(organization_id: uuid.UUID) -> Any:
     return (
-        select(Chunk.id, Chunk.content)
+        select(Chunk.id, Chunk.content, Chunk.section_path)
         .outerjoin(
             ReindexVector,
             and_(
@@ -236,7 +237,7 @@ def run_batch(db: Session) -> bool:
     batch = db.execute(missing.limit(_BATCH_SIZE)).all()
     try:
         if batch:
-            vectors = _embed(job, [row.content for row in batch])
+            vectors = _embed(job, [embedding_text(row.section_path, row.content) for row in batch])
             lock_embedding_index(db, organization_id)
             ids = set(
                 db.scalars(
