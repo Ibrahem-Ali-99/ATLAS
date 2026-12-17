@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Lock, RefreshCw } from "lucide-react";
+import { ApiError } from "@/data/client";
 import { SEVERITIES, SEVERITY_LABEL, thresholdText } from "@/data/intelligenceModel";
 import {
   failureMessage,
@@ -45,6 +46,7 @@ export function DetectionRules({
   const [draft, setDraft] = useState<Draft>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [unavailable, setUnavailable] = useState("");
   const [saving, setSaving] = useState(false);
   const alive = useRef(true);
 
@@ -65,7 +67,9 @@ export function DetectionRules({
       setDetectors(catalog);
       setDraft(Object.fromEntries(loadedConfig.fields.map((field) => [field.key, String(field.value)])));
     } catch (caught) {
-      if (alive.current) setError(failureMessage(caught));
+      if (!alive.current) return;
+      if (caught instanceof ApiError && caught.code === "not_recorded") setUnavailable(caught.message);
+      else setError(failureMessage(caught));
     } finally {
       if (alive.current) setLoading(false);
     }
@@ -110,6 +114,17 @@ export function DetectionRules({
     return (
       <div className="module-loading" role="status">
         <RefreshCw size={18} className="ic-spin" /> Loading detection rules…
+      </div>
+    );
+  }
+  if (unavailable) {
+    return (
+      <div className="state-banner" role="status">
+        <Lock size={16} aria-hidden="true" />
+        <span>
+          <strong>{unavailable}</strong>
+          <small>Rule definitions and thresholds were not captured, so this read-only demonstration does not show them. A running workspace lists each rule here with its conditions.</small>
+        </span>
       </div>
     );
   }

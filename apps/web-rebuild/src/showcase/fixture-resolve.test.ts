@@ -200,3 +200,12 @@ test("counts intelligence filters from the recorded findings without inventing a
   assert.deepEqual(load("&state=active&severity=medium").facets.severity, page.facets.severity);
   assert.equal(page.last_run, undefined);
 });
+
+test("reports detection rules as not recorded instead of inventing them", () => {
+  const responses = loadResponses();
+  for (const path of ["insight-config", "insight-detectors"]) {
+    const resolved = resolveShowcaseGet(responses, "GET", `/api/v1/organizations/${org}/${path}`);
+    assert.equal(resolved?.status, 404, path);
+    assert.equal((resolved!.body as { error: { code: string } }).error.code, "not_recorded", path);
+  }
+});

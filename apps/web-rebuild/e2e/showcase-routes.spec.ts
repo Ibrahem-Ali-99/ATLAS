@@ -109,3 +109,13 @@ test("intelligence counts match the recorded findings", async ({ page }) => {
   await expect(page.getByText("Detection has not run yet")).toHaveCount(0);
   await healthy(page);
 });
+
+test("detection rules say they were not recorded and offer nothing to change", async ({ page }) => {
+  await open(page, "Intelligence");
+  await page.getByRole("tab", { name: "Detection rules" }).click();
+  const panel = page.getByRole("status").filter({ hasText: "not part of this recording" });
+  await expect(panel).toBeVisible();
+  await expect(panel.getByRole("button")).toHaveCount(0);
+  await expect(page.getByRole("alert").filter({ hasText: "demonstration" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Save settings" })).toHaveCount(0);
+});

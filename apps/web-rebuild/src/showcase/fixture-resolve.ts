@@ -565,6 +565,9 @@ function uncapturedView(responses: Record<string, ShowcaseResponse>, path: strin
   const { base } = splitPath(path);
   if (/\/documents\/[^/]+\/job$/.test(base)) return { status: 200, body: { status: "unavailable" } };
   if (base.endsWith("/insights/coverage")) return { status: 200, body: { detectors: [] } };
+  if (/\/insight-(config|detectors)$/.test(base) && !responses[requestKey("GET", path)]) {
+    return notRecorded("Detection rules are not part of this recording.");
+  }
   if (base.endsWith("/crm-fields")) return { status: 200, body: { items: [] } };
   if (/\/(company|contact|lead|opportunity)\/[^/]+\/fields$/.test(base)) return { status: 200, body: { values: {} } };
 
