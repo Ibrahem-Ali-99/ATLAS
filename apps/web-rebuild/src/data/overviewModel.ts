@@ -373,7 +373,7 @@ export function describeAgentActivity(
     };
   }
   if (status === "awaiting_approval") {
-    return { category: "Agent · awaiting approval", detail: "Waiting for a person to approve or reject the stored request.", tone: "warn" };
+    return { category: "Agent · awaiting approval", detail: "Waiting for a person to approve or reject the proposed action.", tone: "warn" };
   }
   const label = status.replaceAll("_", " ");
   return { category: "Agent", detail: label.charAt(0).toUpperCase() + label.slice(1), tone: "accent" };

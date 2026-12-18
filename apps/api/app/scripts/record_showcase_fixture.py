@@ -172,8 +172,8 @@ def _conversation_list_body(store: dict[str, Any], org_id: str) -> list[dict[str
     return None
 
 
-def _discover_refs(org_id: str, store: dict[str, Any]) -> dict[str, str]:
-    refs: dict[str, str] = {}
+def _discover_refs(org_id: str, store: dict[str, Any]) -> dict[str, Any]:
+    refs: dict[str, Any] = {}
     conv_body = _conversation_list_body(store, org_id)
     if conv_body:
         refs["conversation_id"] = conv_body[0]["id"]
@@ -255,7 +255,7 @@ def main() -> int:
     traces: list[dict[str, Any]] = []
     session: dict[str, Any] = {}
     org_id = ""
-    refs: dict[str, str] = {}
+    refs: dict[str, Any] = {}
     stream_replays: dict[str, Any] = {}
     catalog: dict[str, Any] = {}
     scenario_evidence: dict[str, Any] = {}

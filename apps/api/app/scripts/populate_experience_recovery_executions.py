@@ -70,7 +70,7 @@ def _create_definition(
     )
     if activate.status_code >= 400:
         pass
-    return workflow
+    return dict(workflow)
 
 
 def _pick_lead(

@@ -13,7 +13,10 @@ import os
 from collections import Counter
 from pathlib import Path
 
+import uuid
+
 from sqlalchemy import func, select
+from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.database import SessionLocal
@@ -26,7 +29,7 @@ _DEFAULT_ENV = _REPO_ROOT / "var" / "experience-recovery" / "review.env"
 _EVIDENCE = _REPO_ROOT / "var" / "experience-recovery" / "intelligence-refine-evidence.json"
 
 
-def _report(db, organization_id) -> dict[str, object]:
+def _report(db: Session, organization_id: uuid.UUID) -> dict[str, object]:
     rows = list(db.scalars(select(Insight).where(Insight.organization_id == organization_id)))
     by_state = Counter(row.lifecycle_state.value for row in rows)
     by_detector = Counter(row.detector_id for row in rows)
