@@ -10,10 +10,9 @@ from __future__ import annotations
 
 import json
 import os
+import uuid
 from collections import Counter
 from pathlib import Path
-
-import uuid
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
