@@ -115,7 +115,7 @@ test("authoring: edit, validate, protect unsaved changes, publish, activate and 
   // Leaving with unsaved edits asks first, and staying keeps them.
   page.once("dialog", (dialog) => void dialog.dismiss());
   await openNav(page, "Overview");
-  await expect(page.getByRole("heading", { level: 1, name: "Visual workflow builder" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: /Scheduled pipeline review/i })).toBeVisible();
 
   await page.getByRole("button", { name: "Save draft" }).click();
   await expect(page.getByText("'title' is required for Create task.", { exact: false }).first()).toBeVisible();

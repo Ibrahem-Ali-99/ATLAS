@@ -228,7 +228,7 @@ export function InboxWorkspace({
   return (
     <main className="module-main inbox-main">
       <div className="module-heading">
-        <div><div className="eyebrow"><span className="live-dot" /> Customer communications</div><h1>Inbox</h1><p>Customer conversations, connected to the records behind them.</p></div>
+        <div><div className="eyebrow"><span className="live-dot" /> Customer communications</div><h1>Inbox</h1><p>Customer conversations and the CRM records behind them.</p></div>
         <Button onClick={() => setModal("settings")}><Settings2 size={15} /> Website chat</Button>
       </div>
 
@@ -282,10 +282,10 @@ export function InboxWorkspace({
                         <span className="conv-body">
                           <span className="conv-top"><strong>{name}</strong><time dateTime={item.updated_at} title={new Date(item.updated_at).toLocaleString("en-US")}>{relativeTime(item.updated_at)}</time></span>
                           <span className="conv-subject">{item.subject}</span>
+                          {item.company_name ? <span className="conv-company-line">{item.company_name}</span> : null}
                           <span className="conv-preview">{item.last_direction === "outbound" ? <em>You: </em> : null}{item.preview ?? "No messages yet"}</span>
                           <span className="conv-meta">
                             <Icon size={12} aria-hidden="true" /><span>{CHANNEL_LABEL[item.channel] ?? item.channel}</span>
-                            {item.company_name ? <span className="conv-company">· {item.company_name}</span> : null}
                             <span className="conv-spacer" />
                             {item.status !== "open" ? <Badge tone={item.status === "resolved" ? "green" : "amber"}>{STATUS_LABEL[item.status]}</Badge> : null}
                             <span className="conv-assignee" title={item.assignee_name ?? "Unassigned"}>{item.assignee_name ? initialsOf(item.assignee_name) : "—"}</span>

@@ -52,11 +52,11 @@ export function ShowcaseBanner({ marketing = false }: { marketing?: boolean }) {
       <span className="showcase-banner-pill">{DEMO_WORKSPACE_PILL}</span>
       <span className="showcase-banner-text">{demoWorkspaceHeadline(organizationName)}</span>
       <button type="button" className="showcase-banner-link" onClick={() => setOpen((v) => !v)}>
-        {open ? "Hide details" : "About this demo"}
+        {open ? "Hide details" : "About this showcase"}
       </button>
       {!marketing ? (
         <button type="button" className="showcase-banner-reset" onClick={() => void resetDemo()}>
-          Reset demonstration
+          Reset session
         </button>
       ) : null}
       <span role="status" className="showcase-banner-notice">{refusal}</span>

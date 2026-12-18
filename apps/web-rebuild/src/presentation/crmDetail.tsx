@@ -218,7 +218,7 @@ export function RecordDrawer({
           <div className="drawer-title-with-avatar">
             {canGoBack ? <Button size="icon" variant="ghost" aria-label="Back to previous record" onClick={onBack}><ArrowLeft size={16} /></Button> : null}
             <Avatar initials={initialsOf(name)} tone={section === "Leads" ? LEAD_TONE[(row as LeadRow).status] : "neutral"} />
-            <div><h2>{name}</h2><p>{SECTION_NOUN[section]} · {recordSubtitle(section, row)}</p></div>
+            <div><p className="drawer-kicker">{SECTION_NOUN[section]}</p><h2>{name}</h2><p>{recordSubtitle(section, row)}</p></div>
           </div>
           <Button size="icon" variant="ghost" aria-label="Close record details" onClick={onClose}><X size={17} /></Button>
         </div>

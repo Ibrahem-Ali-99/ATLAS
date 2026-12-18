@@ -59,7 +59,7 @@ import {
 } from "@/data/resources";
 import { AssistantMarkdown } from "@/presentation/assistant-markdown";
 import { Badge, Button, type Tone } from "@/presentation/components";
-import { showcaseEnabled } from "@/showcase/config.ts";
+import { showcaseEnabled, useFlagshipAssistantExperience } from "@/showcase/config.ts";
 import { loadShowcaseSnapshot } from "@/showcase/loader.ts";
 import { useShowcaseCatalog } from "@/showcase/scenario-guide.tsx";
 
@@ -84,7 +84,28 @@ const suggestions = [
   "Draft a follow-up for a qualified lead",
 ];
 
+const STALE_TITLES = /^new conversation$/i;
+
+function pickBootConversation(rows: { id: string; title: string; updated_at: string }[], preferredId?: string): { id: string; title: string; updated_at: string } | undefined {
+  if (preferredId) {
+    const preferred = rows.find((row) => row.id === preferredId);
+    if (preferred) return preferred;
+  }
+  const substantive = rows.filter((row) => row.title.trim() && !STALE_TITLES.test(row.title.trim()));
+  const pool = substantive.length ? substantive : rows;
+  return [...pool].sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at))[0];
+}
+
+const FLAGSHIP_SUGGESTIONS = [
+  "According to our cold-chain procedure, how are temperature excursions handled?",
+  "What documents are required for bonded import clearance on the first shipment?",
+  "Summarize open opportunities that need a follow-up this week.",
+  "Which leads are unassigned but already qualified?",
+  "Draft a renewal note for a chilled storage account.",
+];
+
 export type AssistantWorkspaceProps = {
+  organizationSlug?: string;
   onToast: (message: string) => void;
   initialPrompt?: string;
   launch?: AssistantLaunch | null;
@@ -97,7 +118,8 @@ export type AssistantWorkspaceProps = {
   openConversation?: { id: string; nonce: number } | null;
 };
 
-export function AssistantWorkspace({ onToast, initialPrompt = "", launch = null, onLaunchConsumed, onOpenRecord, onOpenDocument, onOpenApprovals, onReturn, openConversation = null }: AssistantWorkspaceProps) {
+export function AssistantWorkspace({ organizationSlug, onToast, initialPrompt = "", launch = null, onLaunchConsumed, onOpenRecord, onOpenDocument, onOpenApprovals, onReturn, openConversation = null }: AssistantWorkspaceProps) {
+  const flagship = useFlagshipAssistantExperience(organizationSlug);
   const [attachments, setAttachments] = useState<ContextAttachment[]>([]);
   const [origin, setOrigin] = useState<LaunchOrigin | null>(null);
   const launchSeen = useRef(0);
@@ -229,7 +251,7 @@ export function AssistantWorkspace({ onToast, initialPrompt = "", launch = null,
             booted.current = true;
             const pickFirst = (preferredId?: string) => {
               if (launchSeen.current > 0 || selectedIdRef.current) return;
-              const match = (preferredId ? rows.find((row) => row.id === preferredId) : undefined) ?? rows[0];
+              const match = pickBootConversation(rows, preferredId);
               if (!match) return;
               selectedIdRef.current = match.id;
               setSelectedId(match.id);
@@ -630,7 +652,16 @@ export function AssistantWorkspace({ onToast, initialPrompt = "", launch = null,
             >
               <PanelLeft size={17} />
             </Button>
-            <div><h1>{title}</h1><p>{showcaseEnabled() ? "Summit Lane · grounded answers and citations" : "ATLAS Assistant"}</p></div>
+            <div>
+              <h1>{title}</h1>
+              <p>
+                {showcaseEnabled()
+                  ? "Summit Lane · grounded answers and citations"
+                  : flagship
+                    ? "Grounded answers, citations, and governed actions"
+                    : "Workspace assistant"}
+              </p>
+            </div>
             <Button className={`inspector-toggle${inspectorOpen ? " active" : ""}`} size="icon" variant="ghost" aria-label={inspectorOpen ? "Close context" : "Open context"} aria-pressed={inspectorOpen} onClick={() => setInspectorOpen((open) => !open)}>
               <PanelRight size={17} />
             </Button>
@@ -650,7 +681,9 @@ export function AssistantWorkspace({ onToast, initialPrompt = "", launch = null,
               stickRef.current = node.scrollHeight - node.scrollTop - node.clientHeight < 96;
             }}
           >
-            {!messages.length && !pending && !loadingThread && !loadingList ? <AssistantWelcome onSelect={(value) => { setDraft(value); composerRef.current?.focus(); }} /> : null}
+            {!messages.length && !pending && !loadingThread && !loadingList ? (
+              <AssistantWelcome flagship={flagship} onSelect={(value) => { setDraft(value); composerRef.current?.focus(); }} />
+            ) : null}
             {loadingList || (loadingThread && !messages.length) ? <p className="history-status">Loading conversation…</p> : null}
             {messages.map((message) => message.role === "user" ? (
               <article className="turn turn-user" key={message.id} aria-label="You"><p>{message.body}</p></article>
@@ -770,20 +803,22 @@ export function AssistantWorkspace({ onToast, initialPrompt = "", launch = null,
   );
 }
 
-function AssistantWelcome({ onSelect }: { onSelect: (value: string) => void }) {
+function AssistantWelcome({ flagship, onSelect }: { flagship: boolean; onSelect: (value: string) => void }) {
   const { catalog } = useShowcaseCatalog();
   const recorded = showcaseEnabled()
     ? catalog.filter((item) => item.kind === "recorded").map((item) => item.prompt)
     : [];
-  const prompts = recorded.length ? recorded.slice(0, 5) : suggestions;
+  const prompts = recorded.length ? recorded.slice(0, 5) : flagship ? FLAGSHIP_SUGGESTIONS : suggestions;
   return (
-    <div className={`assistant-welcome${showcaseEnabled() ? " assistant-examples" : ""}`}>
+    <div className={`assistant-welcome${showcaseEnabled() || flagship ? " assistant-examples premium" : ""}`}>
       <span className="assistant-logo"><Sparkles size={22} /></span>
       <h2>How can I help?</h2>
       <p>
         {showcaseEnabled()
           ? "Try an example below to see grounded answers, source citations, and tool traces."
-          : "Ask about customer activity, open work, or trusted knowledge."}
+          : flagship
+            ? "Start with a scenario below or ask about customers, pipeline, knowledge, or pending approvals."
+            : "Ask about customer activity, open work, or trusted knowledge."}
       </p>
       <div>
         {prompts.map((suggestion) => (
@@ -903,7 +938,11 @@ function AssistantAnswer({
       <span className="assistant-avatar" aria-hidden="true"><Bot size={16} /></span>
       <div className="turn-body">
         {steps.length ? <ToolProgress steps={steps} timed={!curatedReplay} open={stepsOpen} onToggle={() => setStepsOpen((open) => !open)} /> : null}
-        {curatedReplay ? <p className="assistant-curated-note">Written or edited for this demonstration. Not recorded model output.</p> : null}
+        {curatedReplay ? (
+          <p className="assistant-curated-note" role="note">
+            Prepared workspace scenario — not a live model transcript.
+          </p>
+        ) : null}
         <AnswerBody id={message.id} body={message.body} />
         {cards.length ? (
           <div className="record-row">

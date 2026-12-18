@@ -133,7 +133,7 @@ export function OpportunityBoard({
                     </div>
                     <p>{[row.company_name, row.contact_name].filter(Boolean).join(" · ") || "No company"}</p>
                     <div className="kanban-meta">
-                      <span className="crm-num">{row.value == null ? "No value" : formatMoney(row.value, row.currency)}</span>
+                      <strong className="crm-num">{row.value == null ? "No value" : formatMoney(row.value, row.currency)}</strong>
                       <span>{row.expected_close_date ? formatDate(row.expected_close_date) : "No close date"}</span>
                     </div>
                     <div className="kanban-foot">

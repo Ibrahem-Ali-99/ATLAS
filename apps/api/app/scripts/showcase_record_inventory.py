@@ -130,8 +130,15 @@ def scenario_detail_requests(org_id: str, refs: dict[str, str]) -> list[Showcase
     """Extra GETs resolved after bootstrap (conversation, agent run, studio run, inbox thread)."""
     o = org_id
     items: list[ShowcaseRequest] = []
-    if refs.get("conversation_id"):
-        cid = refs["conversation_id"]
+    conv_ids: list[str] = []
+    for key in ("conversation_id", "assistant_conversation_id"):
+        cid = refs.get(key)
+        if isinstance(cid, str) and cid not in conv_ids:
+            conv_ids.append(cid)
+    for extra in refs.get("conversation_ids") or ():
+        if isinstance(extra, str) and extra not in conv_ids:
+            conv_ids.append(extra)
+    for cid in conv_ids:
         items.append(
             ShowcaseRequest(
                 "GET",

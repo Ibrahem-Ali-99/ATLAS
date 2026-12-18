@@ -24,7 +24,7 @@ import {
 import { failureMessage, getRun, listRuns, relativeTime, resumeRun } from "@/data/resources";
 import { showcaseEnabled } from "@/showcase/config.ts";
 import { formatActionType } from "./actionLabels";
-import { Badge, Button, type Tone } from "./components";
+import { Badge, Button, ModuleHeading, ModuleMetric, ModuleMetrics, type Tone } from "./components";
 
 type RunStatus = "Running" | "Completed" | "Waiting approval" | "Failed" | "Cancelled";
 type AgentRun = {
@@ -134,8 +134,22 @@ export function AgentRunsWorkspace({ onToast, onOpenApprovals, onOpenInbox, onOp
   const timeline = selected ? synthesizeTimeline(detail, selected) : [];
   const proposed = detail?.approvals || [];
   return (
-    <main className="module-main operations-main">
-      <div className="module-heading"><div><div className="eyebrow"><span className="live-dot" /> Agent execution history</div><h1>Agent Runs</h1><p>Agent reasoning detail: evidence, approvals and tool calls. {onOpenExecutions ? <button type="button" className="text-button" onClick={onOpenExecutions}>Actions and workflow runs are listed in Executions</button> : null}</p></div><Badge tone="blue">{runs.filter((run) => run.status === "Running").length} running</Badge></div>
+    <main className="module-main operations-main module-recovery">
+      <ModuleHeading
+        kicker={<><span className="live-dot" /> Agent execution history</>}
+        title="Agent Runs"
+        description={<>Agent reasoning detail: evidence, approvals and tool calls. {onOpenExecutions ? <button type="button" className="text-button" onClick={onOpenExecutions}>Workflow and action runs are in Executions</button> : null}</>}
+      >
+        <Badge tone="blue">{runs.filter((run) => run.status === "Running").length} running</Badge>
+      </ModuleHeading>
+      {runs.length ? (
+        <ModuleMetrics>
+          <ModuleMetric label="Completed" value={runs.filter((run) => run.status === "Completed").length} detail="Stored finishes" icon={CheckCircle2} />
+          <ModuleMetric label="Waiting approval" value={runs.filter((run) => run.status === "Waiting approval").length} detail="Paused for review" icon={ShieldCheck} />
+          <ModuleMetric label="Failed" value={runs.filter((run) => run.status === "Failed").length} detail="Did not finish" icon={AlertTriangle} />
+          <ModuleMetric label="In progress" value={runs.filter((run) => run.status === "Running").length} detail="Currently running" icon={LoaderCircle} />
+        </ModuleMetrics>
+      ) : null}
       <section className="panel operations-panel">
         <div className="operations-toolbar"><label className="module-search"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search agent runs" aria-label="Search agent runs" />{search && <button onClick={() => setSearch("")} aria-label="Clear search"><X size={14} /></button>}</label><label className="toolbar-select"><Filter size={14} /><select value={status} onChange={(event) => setStatus(event.target.value)} aria-label="Filter run status"><option>All statuses</option><option>Running</option><option>Completed</option><option>Waiting approval</option><option>Failed</option><option>Cancelled</option></select></label></div>
         <div className="operations-table runs-table" aria-label="Agent run history">

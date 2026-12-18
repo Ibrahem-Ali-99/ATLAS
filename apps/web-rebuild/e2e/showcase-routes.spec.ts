@@ -48,8 +48,8 @@ test("every navigation route renders", async ({ page }) => {
 
 test("a CRM record opens and offers no live change", async ({ page }) => {
   await open(page, "CRM");
-  await page.getByRole("table").getByText("Atlas Co.", { exact: true }).click();
-  await expect(page.getByRole("heading", { level: 2, name: "Atlas Co." })).toBeVisible();
+  await page.getByRole("table").getByText("Harborline Holdings", { exact: true }).click();
+  await expect(page.getByRole("heading", { level: 2, name: "Harborline Holdings" })).toBeVisible();
   await healthy(page);
 });
 
@@ -62,6 +62,8 @@ test("an inbox conversation renders its messages", async ({ page }) => {
 
 test("a recorded answer citation opens the cited passage", async ({ page }) => {
   await open(page, "Assistant");
+  await page.locator('.turn-assistant, article[aria-label="ATLAS Assistant"]').first().waitFor({ timeout: 20_000 });
+  await page.locator(".cite-chip").first().waitFor({ timeout: 20_000 });
   await page.locator(".cite-chip").first().click();
   const context = page.getByRole("complementary", { name: "Context" });
   await context.getByRole("button", { name: "Open document in Knowledge" }).click();
@@ -106,7 +108,7 @@ test("the theme choice applies and survives navigation", async ({ page }) => {
 test("intelligence counts match the recorded findings", async ({ page }) => {
   await open(page, "Intelligence");
   const rows = page.getByRole("region", { name: "Finding lifecycle" }).getByRole("button", { name: /^Active/ });
-  await expect(rows.locator("strong")).toHaveText("20");
+  await expect(rows.locator("strong")).toHaveText("48");
   await expect(page.getByText("Detection has not run yet")).toHaveCount(0);
   await healthy(page);
 });
@@ -130,7 +132,7 @@ test("detection is labelled read-only instead of offering a run", async ({ page 
 
 test("answers written for the demonstration say so and claim no timings", async ({ page }) => {
   await open(page, "Assistant");
-  const label = "Written or edited for this demonstration. Not recorded model output.";
+  const label = "Prepared workspace scenario — not a live model transcript.";
   for (const title of [/Cold-chain/, /refusal/i]) {
     await page.locator(".assistant-history-list li").filter({ hasText: title }).getByRole("button").first().click();
     const answer = page.getByRole("article", { name: "ATLAS Assistant" }).first();
@@ -142,7 +144,7 @@ test("answers written for the demonstration say so and claim no timings", async 
   await page.getByRole("button", { name: "New conversation", exact: true }).click();
   await page.getByRole("textbox", { name: "Ask ATLAS Assistant" }).fill("What is our Glacier-class satellite uplink policy?");
   await page.getByRole("button", { name: "Send question" }).click();
-  await expect(page.getByText("That topic is not covered in the Summit Lane demo library").last()).toBeVisible();
+  await expect(page.getByText(/not part of the recorded Summit Lane showcase/i).last()).toBeVisible();
   await expect(page.getByRole("article", { name: "ATLAS Assistant" }).last().getByText(label)).toBeVisible();
   await healthy(page);
 

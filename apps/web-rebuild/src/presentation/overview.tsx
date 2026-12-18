@@ -1,15 +1,18 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
-  ArrowRight,
+  Building2,
   Check,
   CheckCircle2,
   ChevronRight,
+  LineChart,
   LoaderCircle,
+  MessageSquareText,
   Plus,
   RefreshCw,
+  Users,
   X,
 } from "lucide-react";
 import { ApiError } from "@/data/client";
@@ -22,17 +25,20 @@ import {
   type OverviewSnapshot,
 } from "@/data/overview";
 import {
+  ATTENTION_DETECTORS,
+  chartAxis,
   detectorLabel,
-  formatMoney,
-  groupInsights,
+  formatAxisTick,
+  formatMoneyDisplay,
   relativeTime,
+  stageValue,
   type ActivityEvent,
   type AttentionItem,
-  type InsightGroup,
-  type Severity,
+  type CurrencyPipeline,
+  type MoneyTotal,
 } from "@/data/overviewModel";
-import { failureMessage, loadInsights, loadOnboardingProgress, loadProviderStatus, loadWorkspaceIndustry, type IntelligenceInsight, type WorkspaceIndustry } from "@/data/resources";
-import { Badge, Button, Modal, type Tone } from "@/presentation/components";
+import { failureMessage, loadInsights, loadOnboardingProgress, loadProviderStatus, loadWorkspaceIndustry, type IntelligenceInsight, type InsightFacets, type WorkspaceIndustry } from "@/data/resources";
+import { Button, Modal } from "@/presentation/components";
 import { crmTargets, type CrmTarget } from "@/data/crmQuery";
 import type { CRMSection } from "@/presentation/crm";
 import { showcaseEnabled } from "@/showcase/config.ts";
@@ -43,10 +49,20 @@ const PERIODS = [
   { value: "90d", label: "Last 90 days" },
 ];
 
-const SEVERITY_TONE: Record<Severity, Tone> = { critical: "red", high: "red", medium: "amber", info: "blue" };
+const SEVERITY_RANK: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3 };
 
 function sectionLabel(section: string): string {
   return showcaseEnabled() && section === "Workflows" ? "Automation Studio" : section;
+}
+
+function moneyLine(values: MoneyTotal[]): string {
+  return values.length ? values.map(formatMoneyDisplay).join(" · ") : "No recorded value";
+}
+
+function currencyTone(currency: string): "eur" | "usd" | "other" {
+  if (currency === "EUR") return "eur";
+  if (currency === "USD") return "usd";
+  return "other";
 }
 
 export function Overview({
@@ -85,6 +101,8 @@ export function Overview({
   const [reviewing, setReviewing] = useState<ApprovalItem | null>(null);
   const [reviewError, setReviewError] = useState("");
   const [revision, setRevision] = useState(0);
+  const [chartCurrency, setChartCurrency] = useState("USD");
+  const insights = useActiveInsights(organizationId);
 
   useEffect(() => {
     let cancelled = false;
@@ -95,6 +113,8 @@ export function Overview({
         if (cancelled) return;
         setData(next);
         setError(null);
+        const currencies = next.pipeline.openByCurrency.map((item) => item.currency);
+        setChartCurrency((current) => (currencies.includes(current) ? current : currencies.includes("USD") ? "USD" : currencies.includes("EUR") ? "EUR" : currencies[0] ?? "USD"));
       })
       .catch((caught: unknown) => {
         if (!cancelled) setError(caught instanceof ApiError ? caught.message : "The overview could not be loaded.");
@@ -172,7 +192,11 @@ export function Overview({
 
   const periodLabel = PERIODS.find((item) => item.value === period)?.label.toLowerCase() ?? "";
   const hasWork = data.leadsTotal + data.pipeline.openCount + data.companies + data.inquiriesTotal > 0;
-  const openValueLines = data.pipeline.openValues.map(formatMoney);
+  const currencies = [...data.pipeline.openByCurrency].sort((a, b) => {
+    const rank = (currency: string) => (currency === "USD" ? 0 : currency === "EUR" ? 1 : 2);
+    return rank(a.currency) - rank(b.currency) || a.currency.localeCompare(b.currency);
+  });
+  const selected = currencies.find((item) => item.currency === chartCurrency) ?? currencies[0] ?? null;
   const industryCards = showcaseEnabled()
     ? []
     : (industry?.metrics.definitions ?? [])
@@ -235,9 +259,9 @@ export function Overview({
 
         <header className="ov-head">
           <div>
-            <div className="eyebrow"><span className="live-dot" /> {industry?.pack.name ?? "Workspace"}</div>
+            <div className="kicker">{industry?.pack.name ?? organizationName}</div>
             <h1>Overview</h1>
-            <p>{organizationName}</p>
+            <p>Current pipeline, work that needs attention, and the latest stored activity.</p>
           </div>
           <div className="page-actions">
             <label className="ov-period">
@@ -251,31 +275,21 @@ export function Overview({
         </header>
 
         <section className="ov-metrics" aria-label="Workspace metrics">
-          <MetricLink
-            label="Active leads"
-            value={data.activeLeads}
-            lines={[`of ${data.leadsTotal.toLocaleString("en-US")} ${data.leadsTotal === 1 ? "lead" : "leads"}`, data.leadsCreatedInPeriod != null ? `${data.leadsCreatedInPeriod} created in ${periodLabel}` : ""]}
-            onClick={() => onOpenCrm(crmTargets.activeLeads())}
-          />
-          <MetricLink
-            label="Open opportunities"
-            value={data.pipeline.openCount}
-            lines={openValueLines.length ? [...openValueLines.map((line) => `${line} open`), "Pipeline value, not revenue"] : ["No open pipeline value recorded"]}
-            onClick={() => onOpenCrm(crmTargets.openOpportunities())}
-          />
-          <MetricLink
-            label="Pending approvals"
-            value={data.pendingApprovals}
-            lines={[data.pendingApprovals ? "Waiting for review" : "Nothing waiting"]}
-            onClick={() => onNavigate("Approvals")}
-          />
-          <MetricLink label="Inquiries" value={data.inquiriesTotal} lines={["Recorded in this workspace"]} onClick={() => onOpenCrm(crmTargets.inquiries())} />
-          <MetricLink label="Companies" value={data.companies} lines={["Total accounts"]} onClick={() => onOpenCrm(crmTargets.companies())} />
+          <MetricLink icon={Users} label="Active leads" value={data.activeLeads} detail={`of ${data.leadsTotal.toLocaleString("en-US")} ${data.leadsTotal === 1 ? "lead" : "leads"}`} extra={data.leadsCreatedInPeriod != null ? `${data.leadsCreatedInPeriod} created in ${periodLabel}` : ""} onClick={() => onOpenCrm(crmTargets.activeLeads())} />
+          <MetricLink icon={LineChart} label="Open opportunities" value={data.pipeline.openCount} detail="Current open pipeline" onClick={() => onOpenCrm(crmTargets.openOpportunities())} />
+          <MetricLink icon={MessageSquareText} label="Inquiries" value={data.inquiriesTotal} detail="Recorded in this workspace" onClick={() => onOpenCrm(crmTargets.inquiries())} />
+          <MetricLink icon={Building2} label="Companies" value={data.companies} detail="Total accounts" onClick={() => onOpenCrm(crmTargets.companies())} />
         </section>
 
         {industryCards.length >= 2 ? (
           <section className="ov-metrics ov-metrics-secondary" aria-label={`${industry?.pack.name ?? "Industry"} metrics`}>
-            {industryCards.map((card) => <MetricStatic key={card.key} label={card.label} value={card.value} meta={card.meta} />)}
+            {industryCards.map((card) => (
+              <div key={card.key} className="ov-metric ov-metric-static">
+                <span className="ov-metric-label">{card.label}</span>
+                <strong>{card.value}</strong>
+                {card.meta ? <small>{card.meta}</small> : null}
+              </div>
+            ))}
           </section>
         ) : null}
 
@@ -291,34 +305,49 @@ export function Overview({
           </section>
         ) : null}
 
-        <div className="ov-grid">
+        <section className="ov-finance ov-pipeline" aria-label="Opportunity pipeline">
+          <div className="ov-money">
+            {currencies.length ? currencies.map((item) => <CurrencySummary key={item.currency} item={item} />) : (
+              <p className="ov-money-note">No open pipeline value is recorded.</p>
+            )}
+            <p className="ov-money-note">Pipeline value, not revenue. Currencies are never converted.</p>
+          </div>
+          <PipelineChart
+            stages={data.pipeline.open}
+            currency={selected?.currency ?? chartCurrency}
+            currencies={currencies.map((item) => item.currency)}
+            onCurrency={setChartCurrency}
+            onOpenStage={(stageKey) => onOpenCrm(crmTargets.opportunitiesInStage(stageKey))}
+            onOpenPipeline={() => onOpenCrm(crmTargets.openOpportunities())}
+          />
+        </section>
+
+        <div className="ov-grid ov-mid">
           <section className="ov-panel ov-attention" aria-labelledby="ov-attention-title">
-            <div className="ov-panel-head">
+            <div className="ov-block-head">
               <h2 id="ov-attention-title">Needs attention</h2>
-              <span>{data.attention.length ? `${data.attention.length} ${data.attention.length === 1 ? "condition" : "conditions"}` : ""}</span>
+              <p>{data.attention.length ? `${data.attention.length} stored ${data.attention.length === 1 ? "condition" : "conditions"} in this workspace.` : "No stored conditions need a person right now."}</p>
             </div>
             {data.attention.length ? (
-              <ul className="ov-list">
+              <ul className="ov-priority-list">
                 {data.attention.map((item) => (
-                  <li key={item.key} className="ov-attention-row">
-                    <span className={`ov-sev ov-sev-${item.severity}`} aria-hidden="true" />
-                    <div className="ov-row-copy">
-                      <strong><span className="sr-only">{item.severity} priority: </span>{item.title}</strong>
-                      <small>{item.detail}</small>
+                  <li key={item.key} className="ov-priority">
+                    <span className={`ov-prio-num ${item.severity === "medium" || item.severity === "info" ? "med" : "high"}`}>{item.count.toLocaleString("en-US")}</span>
+                    <div>
+                      <strong>{item.title}</strong>
+                      <p>{item.detail}</p>
                       {item.key === "pending-approvals" && data.approvals.length ? (
                         <ul className="ov-sublist" aria-label="Pending approvals">
                           {data.approvals.slice(0, 3).map((approval) => (
                             <li key={approval.id}>
                               <span><b>{approval.title}</b> {approval.detail}</span>
-                              {isAdmin ? (
-                                <Button size="sm" onClick={() => { setReviewError(""); setReviewing(approval); }}>Review</Button>
-                              ) : null}
+                              {isAdmin ? <Button size="sm" onClick={() => { setReviewError(""); setReviewing(approval); }}>Review</Button> : null}
                             </li>
                           ))}
                         </ul>
                       ) : null}
                     </div>
-                    <Button size="sm" variant="secondary" onClick={() => openAttention(item)}>{item.action} <ArrowRight size={13} /></Button>
+                    <Button size="sm" variant="secondary" onClick={() => openAttention(item)}>{item.action}</Button>
                   </li>
                 ))}
               </ul>
@@ -328,54 +357,36 @@ export function Overview({
           </section>
 
           <IntelligencePanel
-            organizationId={organizationId}
+            state={insights.state}
+            onRetry={insights.retry}
             coveredKeys={data.attention.map((item) => item.key)}
             onOpen={onOpenIntelligence}
           />
+        </div>
 
-          <section className="ov-panel ov-pipeline" aria-labelledby="ov-pipeline-title">
-            <div className="ov-panel-head">
-              <h2 id="ov-pipeline-title">Opportunity pipeline</h2>
-              <button className="text-button" onClick={() => onOpenCrm(crmTargets.openOpportunities())}>Open in CRM <ArrowRight size={13} /></button>
-            </div>
-            {data.pipeline.openCount === 0 && data.pipeline.won + data.pipeline.lost === 0 ? (
-              <div className="ov-calm"><div><strong>No opportunities yet</strong><small>Convert a qualified lead or add an opportunity to see stage counts and open value here.</small></div><Button size="sm" onClick={() => { setFormError(""); setCreateOpen(true); }}><Plus size={14} /> New opportunity</Button></div>
-            ) : (
-              <>
-                <p className="ov-note">Open value is the sum of stored opportunity values per currency. It is pipeline, not revenue, and currencies are never converted.</p>
-                <ul className="ov-stages">
-                  {data.pipeline.open.map((item) => {
-                    const widest = Math.max(1, ...data.pipeline.open.map((stage) => stage.count));
-                    return (
-                      <li key={item.stage}>
-                        <button type="button" onClick={() => onOpenCrm(crmTargets.opportunitiesInStage(item.stage))}>
-                          <span className="ov-stage-name">{item.label}</span>
-                          <span className="ov-stage-bar" aria-hidden="true"><i style={{ width: `${(item.count / widest) * 100}%` }} /></span>
-                          <span className="ov-stage-count">{item.count}<span className="sr-only"> open {item.count === 1 ? "opportunity" : "opportunities"}</span></span>
-                          <span className="ov-stage-value">{item.values.length ? item.values.map(formatMoney).join(" · ") : "No value"}{item.unvalued && item.values.length ? ` (+${item.unvalued} unvalued)` : ""}</span>
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-                <p className="ov-closed">Closed: <button type="button" className="text-button" onClick={() => onOpenCrm({ section: "Opportunities", filters: { stage: ["won"] } })}><b>{data.pipeline.won}</b> won</button> · <button type="button" className="text-button" onClick={() => onOpenCrm({ section: "Opportunities", filters: { stage: ["lost"] } })}><b>{data.pipeline.lost}</b> lost</button> <small>(counted, not valued)</small></p>
-              </>
-            )}
-          </section>
-
+        <section className="ov-lower">
+          <div className="ov-analytics">
+            <DealMixCard pipeline={data.pipeline.openByCurrency} openCount={data.pipeline.openCount} onOpen={() => onOpenCrm(crmTargets.openOpportunities())} />
+            <ClosedCard closed={data.pipeline.closed} onWon={() => onOpenCrm({ section: "Opportunities", filters: { stage: ["won"] } })} onLost={() => onOpenCrm({ section: "Opportunities", filters: { stage: ["lost"] } })} />
+            <InsightSeverityCard state={insights.state} onOpen={() => onOpenIntelligence()} />
+            <WinRateCard outcomes={data.leadOutcomes} onOpen={() => onOpenCrm({ section: "Leads" })} />
+          </div>
           <section className="ov-panel ov-activity" aria-labelledby="ov-activity-title">
-            <div className="ov-panel-head">
+            <div className="ov-block-head">
               <h2 id="ov-activity-title">Recent activity</h2>
-              <span>Latest stored records</span>
+              <p>Latest stored records.</p>
             </div>
             {data.events.length ? (
-              <ul className="ov-list">
+              <ul className="ov-activity-list">
                 {data.events.map((event) => (
                   <li key={event.id}>
-                    <button type="button" className="ov-event" onClick={() => openEvent(event)}>
-                      <Badge tone={event.kind === "approval" ? "amber" : event.kind === "agent_run" ? "purple" : "blue"}>{event.kind === "agent_run" ? "Agent" : event.kind === "approval" ? "Approval" : "CRM"}</Badge>
-                      <span className="ov-row-copy"><strong>{event.title}</strong><small>{event.detail}</small></span>
+                    <button type="button" className="ov-act" onClick={() => openEvent(event)}>
                       <time dateTime={event.at}>{relativeTime(event.at)}</time>
+                      <span>
+                        <span className={`ov-tag ${event.tone === "warn" ? "warn" : ""}`}>{event.category ?? (event.kind === "agent_run" ? "Agent" : event.kind === "approval" ? "Approval" : "CRM")}</span>
+                        <strong>{event.title}</strong>
+                        <small>{event.detail}</small>
+                      </span>
                     </button>
                   </li>
                 ))}
@@ -384,7 +395,7 @@ export function Overview({
               <div className="ov-calm"><div><strong>No recorded activity yet</strong><small>Interactions, agent runs and approvals appear here as they are stored.</small></div></div>
             )}
           </section>
-        </div>
+        </section>
 
         <SetupStrip organizationId={organizationId} onOpen={onOpenSetup} />
       </main>
@@ -406,7 +417,7 @@ export function Overview({
       </Modal>
       <Modal open={reviewing !== null} title={reviewing?.title ?? ""} description="Review the request details before confirming approval." onClose={() => { if (!saving) setReviewing(null); }}>
         <div className="approval-review">
-          <div className="review-callout"><AlertCircle size={17} /><span><strong>Review required</strong><p>Confirm the stored request before it can run.</p></span></div>
+          <div className="review-callout"><AlertCircle size={17} /><span><strong>Review required</strong><p>Confirm the proposal before it can run.</p></span></div>
           <dl>
             <div><dt>Request</dt><dd>{reviewing?.request}</dd></div>
             <div><dt>Record</dt><dd>{reviewing?.detail}</dd></div>
@@ -424,92 +435,305 @@ export function Overview({
   );
 }
 
-function MetricLink({ label, value, lines, onClick }: { label: string; value: number; lines: string[]; onClick: () => void }) {
+function MetricLink({ icon: Icon, label, value, detail, extra, onClick }: { icon: typeof Users; label: string; value: number; detail: string; extra?: string; onClick: () => void }) {
   return (
     <button type="button" className="ov-metric" onClick={onClick}>
-      <span className="ov-metric-label">{label}</span>
-      <strong>{value.toLocaleString("en-US")}</strong>
-      {lines.filter(Boolean).map((line) => <small key={line}>{line}</small>)}
+      <span className="ov-metric-icon" aria-hidden="true"><Icon size={17} /></span>
+      <span>
+        <span className="ov-metric-label">{label}</span>
+        <strong>{value.toLocaleString("en-US")}</strong>
+        <small>{detail}</small>
+        {extra ? <small>{extra}</small> : null}
+      </span>
     </button>
   );
 }
 
-function MetricStatic({ label, value, meta }: { label: string; value: string; meta: string }) {
+function CurrencySummary({ item }: { item: CurrencyPipeline }) {
+  const tone = currencyTone(item.currency);
   return (
-    <div className="ov-metric ov-metric-static">
-      <span className="ov-metric-label">{label}</span>
-      <strong>{value}</strong>
-      {meta ? <small>{meta}</small> : null}
+    <div className={`ov-money-item ${tone}`}>
+      <div className="ov-money-label"><span><i className={`ov-swatch ${tone}`} />{item.currency} open</span><span>{item.count} {item.count === 1 ? "deal" : "deals"}</span></div>
+      <strong>{formatMoneyDisplay({ currency: item.currency, amount: item.amount })}</strong>
+      <p>
+        {item.weighted != null
+          ? `Weighted ${formatMoneyDisplay({ currency: item.currency, amount: item.weighted })} · covers ${item.weightedCount} of ${item.valuedCount}`
+          : `${item.valuedCount} of ${item.count} ${item.count === 1 ? "deal has" : "deals have"} a recorded value`}
+      </p>
     </div>
+  );
+}
+
+function PipelineChart({
+  stages,
+  currency,
+  currencies,
+  onCurrency,
+  onOpenStage,
+  onOpenPipeline,
+}: {
+  stages: OverviewSnapshot["pipeline"]["open"];
+  currency: string;
+  currencies: string[];
+  onCurrency: (currency: string) => void;
+  onOpenStage: (stage: string) => void;
+  onOpenPipeline: () => void;
+}) {
+  const peak = Math.max(0, ...stages.map((stage) => stageValue(stage, currency)));
+  const axis = chartAxis(peak);
+  return (
+    <div className="ov-chart-panel">
+      <div className="ov-panel-head ov-chart-head">
+        <div>
+          <h2>Open value by stage</h2>
+          <p>{currency} recorded value. Axis maximum {formatMoneyDisplay({ currency, amount: axis.max })}.</p>
+        </div>
+        <div className="ov-chart-tools">
+          {currencies.length > 1 ? (
+            <div className="ov-seg" role="tablist" aria-label="Currency">
+              {currencies.map((item) => (
+                <button key={item} type="button" role="tab" aria-selected={item === currency} className={item === currency ? "on" : ""} onClick={() => onCurrency(item)}>{item}</button>
+              ))}
+            </div>
+          ) : null}
+          <button type="button" className="text-button" onClick={onOpenPipeline}>Open in CRM</button>
+        </div>
+      </div>
+      {stages.length ? (
+        <div className="ov-plot">
+          <div className="ov-yaxis" aria-hidden="true">{axis.ticks.map((tick) => <span key={tick}>{formatAxisTick(currency, tick)}</span>)}</div>
+          <div className="ov-plot-area">
+            <div className="ov-gridlines" aria-hidden="true">{axis.ticks.map((tick) => <i key={tick} />)}</div>
+            <div className="ov-cols" style={{ gridTemplateColumns: `repeat(${Math.max(stages.length, 1)}, minmax(0, 1fr))` }}>
+              {stages.map((stage) => {
+                const value = stageValue(stage, currency);
+                return (
+                  <button key={stage.stage} type="button" className="ov-stage" onClick={() => onOpenStage(stage.stage)}>
+                    <span className="ov-bars"><i className={`ov-bar ${currencyTone(currency)}`} style={{ height: `${Math.max(value > 0 ? 4 : 0, (value / axis.max) * 100)}%` }} /></span>
+                    <b>{stage.label}</b>
+                    <span className="ov-stage-val">{formatMoneyDisplay({ currency, amount: value })}</span>
+                    <small>{stage.count} open</small>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div className="ov-calm"><div><strong>No open opportunities</strong><small>Stage values appear here when an opportunity is open.</small></div></div>
+      )}
+      <div className="ov-chart-foot">
+        <span><i className={`ov-swatch ${currencyTone(currency)}`} />{currency} open value by stage</span>
+        <span>Current stage values, not a conversion funnel.</span>
+      </div>
+    </div>
+  );
+}
+
+function Donut({ slices, total, label }: { slices: { value: number; color: string }[]; total: number; label: string }) {
+  const radius = 48;
+  const circumference = 2 * Math.PI * radius;
+  let offset = 0;
+  return (
+    <svg className="ov-donut" viewBox="0 0 132 132" role="img" aria-label={label}>
+      <circle cx="66" cy="66" r={radius} fill="none" stroke="var(--muted)" strokeWidth="14" />
+      {slices.filter((slice) => slice.value > 0 && total > 0).map((slice) => {
+        const length = (slice.value / total) * circumference;
+        const node = <circle key={`${slice.color}-${offset}`} cx="66" cy="66" r={radius} fill="none" stroke={slice.color} strokeWidth="14" strokeDasharray={`${length} ${circumference}`} strokeDashoffset={-offset} transform="rotate(-90 66 66)" />;
+        offset += length;
+        return node;
+      })}
+      <text x="66" y="70" textAnchor="middle" fill="currentColor" fontSize="22" fontWeight="650">{total.toLocaleString("en-US")}</text>
+    </svg>
+  );
+}
+
+function DealMixCard({ pipeline, openCount, onOpen }: { pipeline: CurrencyPipeline[]; openCount: number; onOpen: () => void }) {
+  return (
+    <article className="ov-panel ov-analytic">
+      <h2>Open deals by currency</h2>
+      <p className="ov-sub">Count of open opportunities, not converted value.</p>
+      <div className="ov-donut-wrap">
+        <Donut total={openCount} label="Open deals by currency" slices={pipeline.map((item) => ({ value: item.count, color: item.currency === "EUR" ? "var(--eur)" : item.currency === "USD" ? "var(--primary)" : "var(--highlight-solid)" }))} />
+        <div className="ov-donut-meta">
+          <strong>{pipeline.map((item) => item.count).join(" / ") || "0"}</strong>
+          <span>{pipeline.map((item) => `${item.currency} deals`).join(" / ") || "No open deals"}</span>
+        </div>
+      </div>
+      <ul className="ov-legend">
+        {pipeline.map((item) => <li key={item.currency}><span><i className={`ov-swatch ${currencyTone(item.currency)}`} />{item.currency} opportunities</span><b>{item.count}</b></li>)}
+      </ul>
+      <button type="button" className="text-button" onClick={onOpen}>Open opportunities</button>
+    </article>
+  );
+}
+
+function ClosedCard({ closed, onWon, onLost }: { closed: OverviewSnapshot["pipeline"]["closed"]; onWon: () => void; onLost: () => void }) {
+  const total = closed.won + closed.lost;
+  return (
+    <article className="ov-panel ov-analytic">
+      <h2>Closed opportunities</h2>
+      <p className="ov-sub">Won and lost deals, counted and valued separately.</p>
+      <div className="ov-donut-wrap">
+        <Donut total={total} label="Closed opportunities" slices={[{ value: closed.won, color: "var(--success-solid)" }, { value: closed.lost, color: "var(--subtle-foreground)" }]} />
+        <div className="ov-donut-meta">
+          <strong>{closed.won} won</strong>
+          <span>{closed.lost} lost</span>
+        </div>
+      </div>
+      <ul className="ov-legend">
+        <li><span>Won value</span><b>{moneyLine(closed.wonValues)}</b></li>
+        <li><span>Lost value</span><b>{moneyLine(closed.lostValues)}</b></li>
+      </ul>
+      <div className="ov-inline-actions">
+        <button type="button" className="text-button" onClick={onWon}>Won deals</button>
+        <button type="button" className="text-button" onClick={onLost}>Lost deals</button>
+      </div>
+    </article>
+  );
+}
+
+function WinRateCard({ outcomes, onOpen }: { outcomes: OverviewSnapshot["leadOutcomes"]; onOpen: () => void }) {
+  const rate = outcomes.rate == null ? "—" : `${Math.round(outcomes.rate * 100)}%`;
+  const wonWidth = outcomes.closed ? (outcomes.won / outcomes.closed) * 100 : 0;
+  return (
+    <article className="ov-panel ov-analytic">
+      <h2>Lead win rate</h2>
+      <p className="ov-sub">Lead outcomes, not opportunity close value.</p>
+      <div className="ov-win">
+        <strong>{rate}</strong>
+        <span>{outcomes.closed ? `${outcomes.won} won of ${outcomes.closed} won or lost` : "No won or lost leads yet"}</span>
+        <div className="ov-win-bar" aria-hidden="true"><i style={{ width: `${wonWidth}%` }} /><b style={{ width: `${100 - wonWidth}%` }} /></div>
+      </div>
+      <ul className="ov-legend">
+        <li><span>Won leads</span><b>{outcomes.won}</b></li>
+        <li><span>Lost leads</span><b>{outcomes.lost}</b></li>
+      </ul>
+      <button type="button" className="text-button" onClick={onOpen}>Open leads</button>
+    </article>
   );
 }
 
 type InsightsState =
   | { status: "loading" }
   | { status: "error"; message: string }
-  | { status: "ready"; items: IntelligenceInsight[]; totals: { total: number; byDetector: Record<string, number> } };
+  | { status: "ready"; items: IntelligenceInsight[]; total: number; facets: InsightFacets | null };
 
-/**
- * Compact view of active findings. Loading, failure and "nothing active" are different states
- * and are shown differently; a failed request is never rendered as an empty result.
- */
-function IntelligencePanel({ organizationId, coveredKeys, onOpen }: { organizationId: string; coveredKeys: string[]; onOpen: (target?: { insightId?: string; detector?: string }) => void }) {
+function useActiveInsights(organizationId: string) {
   const [state, setState] = useState<InsightsState>({ status: "loading" });
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let cancelled = false;
     setState({ status: "loading" });
     loadInsights({ states: ["active"], pageSize: 50 })
-      .then((result) => { if (!cancelled) setState({ status: "ready", items: result.items, totals: { total: result.total, byDetector: result.facets?.detector ?? {} } }); })
+      .then((result) => { if (!cancelled) setState({ status: "ready", items: result.items, total: result.total, facets: result.facets ?? null }); })
       .catch((caught: unknown) => { if (!cancelled) setState({ status: "error", message: failureMessage(caught) }); });
     return () => {
       cancelled = true;
     };
   }, [organizationId, attempt]);
+  return { state, retry: () => setAttempt((value) => value + 1) };
+}
 
-  const grouped = state.status === "ready" ? groupInsights(state.items, coveredKeys, 3, state.totals.total > state.items.length || Object.keys(state.totals.byDetector).length ? state.totals : undefined) : null;
+function visibleFindings(items: IntelligenceInsight[], coveredKeys: string[]): IntelligenceInsight[] {
+  return items
+    .filter((item) => {
+      const covered = ATTENTION_DETECTORS[item.detector_id];
+      return !(covered && coveredKeys.includes(covered));
+    })
+    .sort((a, b) => (SEVERITY_RANK[a.severity] ?? 9) - (SEVERITY_RANK[b.severity] ?? 9) || b.affected_record_count - a.affected_record_count);
+}
+
+function IntelligencePanel({ state, onRetry, coveredKeys, onOpen }: { state: InsightsState; onRetry: () => void; coveredKeys: string[]; onOpen: (target?: { insightId?: string; detector?: string }) => void }) {
+  const findings = state.status === "ready" ? visibleFindings(state.items, coveredKeys) : [];
+  const featured = findings[0] ?? null;
+  const rest = findings.slice(1, 4);
+  const severity = state.status === "ready" ? state.facets?.severity : undefined;
   return (
     <section className="ov-panel ov-intel" aria-labelledby="ov-intel-title">
       <div className="ov-panel-head">
-        <h2 id="ov-intel-title">Business intelligence</h2>
-        <button className="text-button" onClick={() => onOpen()}>Open center <ArrowRight size={13} /></button>
+        <div>
+          <h2 id="ov-intel-title">Intelligence</h2>
+          <p className="ov-sub">
+            {state.status === "ready"
+              ? `${state.total} active ${state.total === 1 ? "finding" : "findings"}${severity ? ` · ${severity.critical ?? 0} critical · ${severity.high ?? 0} high` : ""}`
+              : "Active findings from stored records."}
+          </p>
+        </div>
+        <button className="text-button" type="button" onClick={() => onOpen()}>Open center</button>
       </div>
       {state.status === "loading" ? (
         <div className="ov-calm" role="status"><LoaderCircle size={16} className="ov-spin" /><div><strong>Loading findings…</strong></div></div>
       ) : state.status === "error" ? (
-        <div className="ov-calm" role="alert"><AlertCircle size={18} className="ov-warn" /><div><strong>Findings are unavailable</strong><small>{state.message}</small></div><Button size="sm" onClick={() => setAttempt((value) => value + 1)}><RefreshCw size={13} /> Retry</Button></div>
-      ) : grouped && grouped.total === 0 ? (
+        <div className="ov-calm" role="alert"><AlertCircle size={18} className="ov-warn" /><div><strong>Findings are unavailable</strong><small>{state.message}</small></div><Button size="sm" onClick={onRetry}><RefreshCw size={13} /> Retry</Button></div>
+      ) : !featured ? (
         <div className="ov-calm" role="status"><CheckCircle2 size={18} /><div><strong>No active findings</strong><small>The Intelligence Center has no active conditions for this workspace.</small></div></div>
-      ) : grouped ? (
+      ) : (
         <>
-          <p className="ov-note">{grouped.total} active {grouped.total === 1 ? "finding" : "findings"} across the Intelligence Center.</p>
-          {grouped.groups.length ? (
-            <ul className="ov-list">
-              {grouped.groups.map((group: InsightGroup) => (
-                <li key={group.detector}>
-                  <button type="button" className="ov-finding" onClick={() => onOpen(group.count > 1 ? { detector: group.detector } : { insightId: group.insightId })}>
-                    <Badge tone={SEVERITY_TONE[group.severity]}>{group.severity}</Badge>
-                    <span className="ov-row-copy">
-                      <strong>{group.label}</strong>
-                      <small>{detectorLabel(group.detector)}{group.affected.length ? ` · ${group.affected.join(", ")}${group.count > group.affected.length ? " …" : ""}` : ""}</small>
-                      <small className="ov-next">Next: {group.nextAction}</small>
-                    </span>
-                    <ChevronRight size={14} aria-hidden="true" />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          {grouped.hiddenAsDuplicate ? (
-            <p className="ov-note ov-note-foot">{grouped.hiddenAsDuplicate} further {grouped.hiddenAsDuplicate === 1 ? "finding concerns" : "findings concern"} conditions already listed under Needs attention.</p>
-          ) : null}
+          <article className={`ov-intel-hero ${featured.severity === "critical" ? "critical" : ""}`}>
+            <div className="ov-intel-top">
+              <span className="ov-sev-label">{featured.severity} · {detectorLabel(featured.detector_id)}</span>
+              <span className="ov-finding-meta">{featured.affected_record_count} {featured.affected_record_count === 1 ? "record" : "records"} · {relativeTime(featured.last_observed_at)}</span>
+            </div>
+            <h3>{featured.title}</h3>
+            <p>{featured.suggested_investigation || featured.description}</p>
+            <Button size="sm" variant="secondary" onClick={() => onOpen({ insightId: featured.id })}>Review finding</Button>
+          </article>
+          {rest.map((finding) => (
+            <div key={finding.id} className="ov-finding-row">
+              <div>
+                <strong>{finding.title}</strong>
+                <small>{detectorLabel(finding.detector_id)} · {finding.affected_record_count} {finding.affected_record_count === 1 ? "record" : "records"}</small>
+              </div>
+              <div className="ov-finding-meta">
+                <span>{relativeTime(finding.last_observed_at)}</span>
+                <button type="button" className="text-button" onClick={() => onOpen({ insightId: finding.id })}>Review</button>
+              </div>
+            </div>
+          ))}
         </>
-      ) : null}
+      )}
     </section>
   );
 }
 
-/** Compact, subordinate onboarding row. Completion rules and destinations are unchanged. */
+function InsightSeverityCard({ state, onOpen }: { state: InsightsState; onOpen: () => void }) {
+  const facets = state.status === "ready" ? state.facets : null;
+  const severity = facets?.severity ?? {};
+  const total = state.status === "ready" ? state.total : 0;
+  const slices = useMemo(() => [
+    { key: "critical", value: severity.critical ?? 0, color: "var(--danger-solid)" },
+    { key: "high", value: severity.high ?? 0, color: "var(--warning-solid)" },
+    { key: "medium", value: severity.medium ?? 0, color: "var(--primary)" },
+    { key: "low", value: severity.low ?? 0, color: "var(--subtle-foreground)" },
+  ], [severity.critical, severity.high, severity.medium, severity.low]);
+  return (
+    <article className="ov-panel ov-analytic">
+      <h2>Finding severity</h2>
+      <p className="ov-sub">Active findings.</p>
+      {state.status === "loading" ? <div className="ov-calm" role="status"><LoaderCircle size={16} className="ov-spin" /><div><strong>Loading findings…</strong></div></div> : null}
+      {state.status === "error" ? <div className="ov-calm" role="alert"><div><strong>Findings are unavailable</strong><small>{state.message}</small></div></div> : null}
+      {state.status === "ready" ? (
+        <>
+          <div className="ov-donut-wrap">
+            <Donut total={total} label="Finding severity" slices={slices} />
+            <div className="ov-donut-meta">
+              <strong>{severity.critical ?? 0} critical</strong>
+              <span>{severity.high ?? 0} high · {severity.medium ?? 0} medium · {severity.low ?? 0} low</span>
+            </div>
+          </div>
+          <ul className="ov-legend">
+            {slices.filter((slice) => slice.value > 0).map((slice) => (
+              <li key={slice.key}><span>{slice.key.charAt(0).toUpperCase() + slice.key.slice(1)}</span><b>{slice.value}</b></li>
+            ))}
+          </ul>
+          <button type="button" className="text-button" onClick={onOpen}>Open intelligence</button>
+        </>
+      ) : null}
+    </article>
+  );
+}
+
 function SetupStrip({ organizationId, onOpen }: { organizationId: string; onOpen: (section: string, crm?: CRMSection) => void }) {
   const storageKey = `atlas.setupChecklist.dismissed.${organizationId}`;
   const [progress, setProgress] = useState<Record<string, boolean> | null>(null);

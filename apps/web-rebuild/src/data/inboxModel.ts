@@ -164,8 +164,8 @@ export function composerPlan(facts: ThreadFacts): ComposerPlan {
     kind: blockers.length ? "blocked" : "approval",
     action: "Request approval to send",
     explain: sandbox
-      ? "This creates a pending approval for an administrator. Nothing is sent until it is approved, and delivery is sandbox-only: no real message leaves ATLAS."
-      : "This creates a pending approval for an administrator. Nothing is sent until it is approved.",
+      ? "An administrator must approve this reply before it is sent. Delivery stays in the sandbox, so no real message leaves ATLAS."
+      : "An administrator must approve this reply before it is sent.",
     blockers,
   };
 }

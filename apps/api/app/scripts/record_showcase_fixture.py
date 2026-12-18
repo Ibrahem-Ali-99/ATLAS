@@ -159,11 +159,23 @@ def _record_get(
     store[key] = {"status": response.status_code, "body": body}
 
 
-def _discover_refs(org_id: str, store: dict[str, Any]) -> dict[str, str]:
-    refs: dict[str, str] = {}
-    conv_key = _request_key("GET", f"/api/v1/organizations/{org_id}/conversations?scope=active")
-    conv_body = store.get(conv_key, {}).get("body")
-    if isinstance(conv_body, list) and conv_body:
+def _conversation_list_body(store: dict[str, Any], org_id: str) -> list[dict[str, Any]] | None:
+    for query in ("retention=active", "scope=active"):
+        conv_key = _request_key("GET", f"/api/v1/organizations/{org_id}/conversations?{query}")
+        conv_body = store.get(conv_key, {}).get("body")
+        if isinstance(conv_body, list) and conv_body:
+            return conv_body
+        if isinstance(conv_body, dict):
+            items = conv_body.get("items")
+            if isinstance(items, list) and items:
+                return items
+    return None
+
+
+def _discover_refs(org_id: str, store: dict[str, Any]) -> dict[str, Any]:
+    refs: dict[str, Any] = {}
+    conv_body = _conversation_list_body(store, org_id)
+    if conv_body:
         refs["conversation_id"] = conv_body[0]["id"]
     inbox_key = _request_key("GET", f"/api/v1/organizations/{org_id}/inbox")
     inbox_body = store.get(inbox_key, {}).get("body")
@@ -185,11 +197,21 @@ def _discover_refs(org_id: str, store: dict[str, Any]) -> dict[str, str]:
     insight_items = insight_page.get("items") if isinstance(insight_page, dict) else None
     if insight_items:
         refs["insight_id"] = insight_items[0]["id"]
-    docs_key = _request_key("GET", f"/api/v1/organizations/{org_id}/documents?page=1&page_size=100")
-    docs_body = store.get(docs_key, {}).get("body", {})
-    doc_items = docs_body.get("items") if isinstance(docs_body, dict) else None
-    if doc_items:
-        refs["document_id"] = doc_items[0]["id"]
+    for docs_query in (
+        "page=1&page_size=100&include_archived=false",
+        "page=1&page_size=100",
+    ):
+        docs_key = _request_key("GET", f"/api/v1/organizations/{org_id}/documents?{docs_query}")
+        docs_body = store.get(docs_key, {}).get("body", {})
+        doc_items = docs_body.get("items") if isinstance(docs_body, dict) else None
+        if not doc_items:
+            continue
+        warehouse = next(
+            (doc for doc in doc_items if doc.get("title") == "Warehouse service overview"),
+            doc_items[0],
+        )
+        refs["document_id"] = warehouse["id"]
+        break
     return refs
 
 
@@ -233,7 +255,7 @@ def main() -> int:
     traces: list[dict[str, Any]] = []
     session: dict[str, Any] = {}
     org_id = ""
-    refs: dict[str, str] = {}
+    refs: dict[str, Any] = {}
     stream_replays: dict[str, Any] = {}
     catalog: dict[str, Any] = {}
     scenario_evidence: dict[str, Any] = {}
@@ -318,8 +340,27 @@ def main() -> int:
             )
             if isinstance(assistant_conversation_id, str):
                 refs["assistant_conversation_id"] = assistant_conversation_id
+            conv_rows = _conversation_list_body(responses, org_id) or []
+            refs["conversation_ids"] = [
+                row["id"] for row in conv_rows if isinstance(row, dict) and row.get("id")
+            ]
+            campaigns_key = _request_key("GET", f"/api/v1/organizations/{org_id}/campaigns")
+            campaigns_body = responses.get(campaigns_key, {}).get("body")
+            campaign_rows = campaigns_body if isinstance(campaigns_body, list) else None
             for item in scenario_detail_requests(org_id, refs):
                 _record_get(client, headers, item.path_template, responses, misses)
+            if campaign_rows:
+                for row in campaign_rows:
+                    cid = row.get("id") if isinstance(row, dict) else None
+                    if not isinstance(cid, str):
+                        continue
+                    _record_get(
+                        client,
+                        headers,
+                        f"/api/v1/organizations/{org_id}/campaigns/{cid}/deliveries?offset=0",
+                        responses,
+                        misses,
+                    )
             success_wid = refs.get("studio_success_workflow_id")
             success_rid = refs.get("studio_success_run_id")
             if success_wid:
@@ -366,6 +407,11 @@ def main() -> int:
         except subprocess.TimeoutExpired:
             proc.kill()
 
+    if isinstance(catalog, dict) and refs.get("assistant_conversation_id"):
+        catalog = {
+            **catalog,
+            "primary_conversation_id": refs["assistant_conversation_id"],
+        }
     snapshot = {
         "version": 1,
         "session": session,

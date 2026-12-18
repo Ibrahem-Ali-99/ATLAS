@@ -44,25 +44,25 @@
     },
     {
       "method": "GET",
-      "path_template": "/api/v1/organizations/{org_id}/companies?page=1&page_size=100",
+      "path_template": "/api/v1/organizations/{org_id}/companies?page=1&page_size=100&include_archived=true",
       "note": "",
       "scenario": "crm"
     },
     {
       "method": "GET",
-      "path_template": "/api/v1/organizations/{org_id}/contacts?page=1&page_size=100",
+      "path_template": "/api/v1/organizations/{org_id}/contacts?page=1&page_size=100&include_archived=true",
       "note": "",
       "scenario": "crm"
     },
     {
       "method": "GET",
-      "path_template": "/api/v1/organizations/{org_id}/leads?page=1&page_size=100",
+      "path_template": "/api/v1/organizations/{org_id}/leads?page=1&page_size=100&include_archived=true",
       "note": "",
       "scenario": "crm"
     },
     {
       "method": "GET",
-      "path_template": "/api/v1/organizations/{org_id}/inquiries?page=1&page_size=100",
+      "path_template": "/api/v1/organizations/{org_id}/inquiries?page=1&page_size=100&include_archived=true",
       "note": "",
       "scenario": "crm"
     },
@@ -92,19 +92,25 @@
     },
     {
       "method": "GET",
-      "path_template": "/api/v1/organizations/{org_id}/documents?page=1&page_size=100",
+      "path_template": "/api/v1/organizations/{org_id}/documents?page=1&page_size=100&include_archived=false",
       "note": "",
       "scenario": "knowledge"
     },
     {
       "method": "GET",
-      "path_template": "/api/v1/organizations/{org_id}/conversations?scope=active",
+      "path_template": "/api/v1/organizations/{org_id}/conversations?retention=active",
       "note": "",
       "scenario": "assistant"
     },
     {
       "method": "GET",
       "path_template": "/api/v1/organizations/{org_id}/approvals?page=1&status=pending&page_size=100",
+      "note": "",
+      "scenario": "approvals"
+    },
+    {
+      "method": "GET",
+      "path_template": "/api/v1/organizations/{org_id}/approvals?page=1&status=pending",
       "note": "",
       "scenario": "approvals"
     },
@@ -179,6 +185,12 @@
       "path_template": "/api/v1/organizations/{org_id}/automation-studio/workflows",
       "note": "",
       "scenario": "studio"
+    },
+    {
+      "method": "GET",
+      "path_template": "/api/v1/organizations/{org_id}/insights?page=1&page_size=100&sort=priority&state=active",
+      "note": "",
+      "scenario": "intelligence"
     },
     {
       "method": "GET",

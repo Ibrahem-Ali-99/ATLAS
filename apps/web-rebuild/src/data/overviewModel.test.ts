@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildAttention, buildPipeline, formatMoney, groupInsights, mergeActivity, relativeTime } from "./overviewModel.ts";
+import { buildAttention, buildPipeline, chartAxis, describeAgentActivity, formatMoney, groupInsights, leadWinRate, mergeActivity, relativeTime } from "./overviewModel.ts";
 
 const zero = { pendingApprovals: 0, overdueTasks: 0, unassignedActiveLeads: 0, unassignedPartial: false, failedRuns: 0, failedDeliveries: 0 };
 
@@ -35,6 +35,42 @@ test("pipeline groups open stages, keeps currencies apart and leaves terminal st
   assert.deepEqual(summary.openValues, [{ currency: "EUR", amount: 50 }, { currency: "USD", amount: 135 }]);
   assert.equal(summary.open[0].unvalued, 1);
   assert.equal(formatMoney(summary.openValues[1]), "USD 135");
+  assert.deepEqual(summary.openByCurrency.map((item) => item.currency), ["EUR", "USD"]);
+  assert.equal(summary.closed.wonValues[0]?.amount, 999);
+  assert.equal(summary.closed.lostValues[0]?.amount, 5);
+});
+
+test("weighted pipeline covers only valued deals with a readable probability", () => {
+  const summary = buildPipeline([
+    { stage: "new", value: 100, currency: "USD", probability: 0.5 },
+    { stage: "proposal", value: 80, currency: "USD", probability: 40 },
+    { stage: "new", value: 50, currency: "EUR" },
+  ]);
+  const usd = summary.openByCurrency.find((item) => item.currency === "USD");
+  const eur = summary.openByCurrency.find((item) => item.currency === "EUR");
+  assert.equal(usd?.weighted, 82);
+  assert.equal(usd?.weightedCount, 2);
+  assert.equal(eur?.weighted, null);
+  assert.equal(eur?.count, 1);
+});
+
+test("chart axis uses a readable maximum for the selected currency", () => {
+  assert.deepEqual(chartAxis(183469), { max: 200000, ticks: [200000, 150000, 100000, 50000, 0] });
+  assert.deepEqual(chartAxis(76170), { max: 80000, ticks: [80000, 60000, 40000, 20000, 0] });
+});
+
+test("lead win rate is won leads over won plus lost leads", () => {
+  assert.deepEqual(leadWinRate(12, 12), { won: 12, lost: 12, closed: 24, rate: 0.5 });
+  assert.equal(leadWinRate(0, 0).rate, null);
+});
+
+test("an awaiting-approval run is expired after its approval deadline", () => {
+  const now = Date.parse("2026-12-17T12:00:00Z");
+  const expired = describeAgentActivity("awaiting_approval", [{ status: "pending", expires_at: "2026-12-16T12:00:00Z" }], now);
+  assert.equal(expired.category, "Agent · expired");
+  assert.match(expired.detail, /16 Dec 2026/);
+  const waiting = describeAgentActivity("awaiting_approval", [{ status: "pending", expires_at: "2026-12-18T12:00:00Z" }], now);
+  assert.equal(waiting.category, "Agent · awaiting approval");
 });
 
 test("an empty pipeline has no stages and no totals", () => {

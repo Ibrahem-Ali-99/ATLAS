@@ -35,7 +35,7 @@ import {
 import { stateLabel, stateTone } from "@/data/executions";
 import { showcaseEnabled } from "@/showcase/config.ts";
 import { loadShowcaseSnapshot } from "@/showcase/loader.ts";
-import { Badge, Button, Modal } from "./components";
+import { Badge, Button, Modal, ModuleHeading } from "./components";
 import { ExecutionsWorkspace, type ExecutionLinks } from "./executions";
 import { humanize, studioNodeTypes, toFlowEdges, toFlowNodes, toGraph, type FlowNode } from "./studioGraph";
 import { confirmLeaveStudio, setStudioDirty } from "./studioGuard";
@@ -133,19 +133,37 @@ export function AutomationStudioWorkspace({ onClose, ...links }: ExecutionLinks 
     (!statusFilter || workflow.status === statusFilter) &&
     (!search.trim() || `${workflow.name} ${workflow.description ?? ""}`.toLowerCase().includes(search.trim().toLowerCase())));
 
+  const headingActions = (
+    <>
+      {view !== "directory" ? <Button onClick={() => go("directory")}><ArrowLeft size={14} /> All workflows</Button> : onClose ? <Button onClick={onClose}><ArrowLeft size={14} /> Back to workflows</Button> : null}
+      {view === "directory" ? <Button onClick={() => go("history")}><History size={14} /> Run history</Button> : null}
+      {view !== "history" ? <Button variant={view === "directory" ? "primary" : "secondary"} onClick={() => go("templates")}><Plus size={14} /> New from template</Button> : null}
+    </>
+  );
+
   return (
-    <main className={`module-main automation-studio-main studio-view-${view}`}>
-      <div className="module-heading studio-heading-compact">
-        <div>
-          <div className="eyebrow">Automation Studio</div>
-          <h1>Visual workflow builder</h1>
+    <main className={`module-main automation-studio-main module-recovery studio-view-${view}${view === "editor" ? " studio-editor-mode" : ""}`}>
+      {view === "editor" ? (
+        <div className="module-heading studio-heading-compact">
+          <div>
+            <div className="kicker">Automation Studio</div>
+            <h1>{selected?.name ?? "Workflow editor"}</h1>
+          </div>
+          <div className="page-actions">{headingActions}</div>
         </div>
-        <div className="page-actions">
-          {view !== "directory" ? <Button onClick={() => go("directory")}><ArrowLeft size={14} /> All workflows</Button> : onClose ? <Button onClick={onClose}><ArrowLeft size={14} /> Back to workflows</Button> : null}
-          {view === "directory" ? <Button onClick={() => go("history")}><History size={14} /> Run history</Button> : null}
-          {view !== "history" ? <Button variant={view === "directory" ? "primary" : "secondary"} onClick={() => go("templates")}><Plus size={14} /> New from template</Button> : null}
-        </div>
-      </div>
+      ) : (
+        <ModuleHeading
+          kicker="Automation Studio"
+          title={view === "history" ? "Run history" : view === "templates" ? "Governed templates" : "Visual workflow builder"}
+          description={
+            showcaseEnabled()
+              ? "Recorded workflows, sandbox runs and approval steps. Changes stay in this browser session."
+              : "Design, validate and activate workflows with explicit triggers, approval gates and stored execution history."
+          }
+        >
+          {headingActions}
+        </ModuleHeading>
+      )}
 
       {loadError ? <div className="panel ex-empty" role="alert"><CircleAlert size={16} /> {loadError} <Button onClick={() => void load()}>Try again</Button></div> : null}
 

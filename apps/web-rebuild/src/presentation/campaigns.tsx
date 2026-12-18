@@ -3,7 +3,6 @@ import {
   BadgeCheck,
   Ban,
   CalendarClock,
-  Check,
   CheckCircle2,
   ChevronRight,
   Copy,
@@ -22,7 +21,7 @@ import {
   X,
 } from "lucide-react";
 import { campaignTransport, cancelCampaignRow, createCampaignRow, failureMessage, listCampaignDeliveries, listCampaignRows, listSegments, previewCampaignRow, scheduleCampaignSandbox, updateCampaignRow, type SegmentRow } from "@/data/resources";
-import { Avatar, Badge, Button, Modal, type Tone } from "./components";
+import { Avatar, Badge, Button, Modal, ModuleHeading, ModuleMetric, ModuleMetrics, type Tone } from "./components";
 
 type CampaignStatus = "Draft" | "Scheduled" | "Dispatching" | "Completed" | "Completed with errors" | "Cancelled" | "Failed";
 type Campaign = {
@@ -54,6 +53,41 @@ const campaignStatus = (value: string): CampaignStatus => STATUS[value] ?? "Draf
 
 const TONES: Record<CampaignStatus, Tone> = { Draft: "neutral", Scheduled: "blue", Dispatching: "purple", Completed: "green", "Completed with errors": "amber", Cancelled: "neutral", Failed: "red" };
 const toneFor = (status: CampaignStatus): Tone => TONES[status];
+
+const PROGRESS: Record<CampaignStatus, number> = {
+  Draft: 12,
+  Scheduled: 35,
+  Dispatching: 62,
+  Completed: 100,
+  "Completed with errors": 88,
+  Cancelled: 0,
+  Failed: 45,
+};
+
+function deliveryTone(status: string): Tone {
+  const value = status.toLowerCase();
+  if (value.includes("fail") || value === "bounced") return "red";
+  if (value.includes("pending") || value === "queued" || value === "dispatching") return "blue";
+  if (value.includes("consent") || value === "suppressed") return "amber";
+  if (value.includes("sent") || value.includes("deliver") || value === "completed") return "green";
+  return "neutral";
+}
+
+function deliveryBucket(status: string): "delivered" | "pending" | "failed" | "consent" | "other" {
+  const value = status.toLowerCase();
+  if (value.includes("fail") || value === "bounced") return "failed";
+  if (value.includes("consent") || value === "suppressed") return "consent";
+  if (value.includes("pending") || value === "queued" || value === "dispatching") return "pending";
+  if (value.includes("sent") || value.includes("deliver") || value === "completed") return "delivered";
+  return "other";
+}
+
+function aggregateDeliveries(rows: { status: string }[]) {
+  const buckets = { delivered: 0, pending: 0, failed: 0, consent: 0, other: 0 };
+  for (const row of rows) buckets[deliveryBucket(row.status)] += 1;
+  const total = rows.length || 1;
+  return { buckets, total: rows.length };
+}
 
 function toCampaign(row: { id: string; name: string; status: string; segment_id: string | null; delivery_mode: string; updated_at: string; subject: string | null; body: string | null; scheduled_at?: string | null }, segments: SegmentRow[]): Campaign {
   return {
@@ -150,12 +184,35 @@ export function CampaignsWorkspace({ onToast }: { onToast: (message: string) => 
     void cancelCampaignRow(selected.id).then(() => { onToast("Campaign schedule cancelled"); return reload(); }).catch((error: unknown) => onToast(failureMessage(error))).finally(() => setLoading(false));
   };
   useEffect(() => {
-    if (!previewOpen || !selected.id) return;
+    if (!selected.id) {
+      setDeliveries([]);
+      return;
+    }
     listCampaignDeliveries(selected.id).then(setDeliveries).catch(() => setDeliveries([]));
-  }, [previewOpen, selected.id]);
+  }, [selected.id, selected.status]);
+  const deliveryStats = useMemo(() => aggregateDeliveries(deliveries), [deliveries]);
+  const draftCount = campaigns.filter((c) => c.status === "Draft").length;
+  const liveCount = campaigns.filter((c) => c.status === "Scheduled" || c.status === "Dispatching").length;
+  const closedCount = campaigns.filter((c) => ["Completed", "Completed with errors", "Failed", "Cancelled"].includes(c.status)).length;
+  const progress = PROGRESS[selected.status] ?? 0;
+  const progressClass = selected.status === "Failed" ? "err" : selected.status === "Completed with errors" ? "warn" : selected.status === "Completed" ? "done" : "";
   return (
-    <main className="module-main campaigns-main">
-      <div className="module-heading"><div><div className="eyebrow"><span className="live-dot" /> Customer communication planning</div><h1>Campaigns</h1><p>Create reviewed campaign drafts and manage consented audiences.</p></div><Button variant="primary" onClick={() => openEditor()}><Plus size={15} /> New campaign</Button></div>
+    <main className="module-main campaigns-main module-recovery">
+      <ModuleHeading
+        kicker={<><span className="live-dot" /> Customer communication planning</>}
+        title="Campaigns"
+        description="Create reviewed campaign drafts, inspect consented audiences, and record sandbox schedules."
+      >
+        <Button variant="primary" onClick={() => openEditor()}><Plus size={15} /> New campaign</Button>
+      </ModuleHeading>
+      {campaigns.length ? (
+        <ModuleMetrics>
+          <ModuleMetric label="Drafts" value={draftCount} detail="Awaiting review" icon={Edit3} />
+          <ModuleMetric label="Scheduled or sending" value={liveCount} detail="Stored schedule or dispatch" icon={CalendarClock} />
+          <ModuleMetric label="Closed" value={closedCount} detail="Completed, cancelled or failed" icon={CheckCircle2} />
+          <ModuleMetric label="Audiences" value={segments.length} detail="Saved segments" icon={Users} />
+        </ModuleMetrics>
+      ) : null}
       <div className="campaign-layout">
         <section className="panel campaign-library">
           <div className="operations-toolbar"><label className="module-search"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search campaigns" aria-label="Search campaigns" /></label><label className="toolbar-select"><Filter size={14} /><select value={status} onChange={(event) => setStatus(event.target.value)} aria-label="Filter campaign status"><option>All statuses</option><option>Draft</option>{Object.values(STATUS).filter((item) => item !== "Draft").map((item) => <option key={item}>{item}</option>)}</select></label></div>
@@ -166,12 +223,30 @@ export function CampaignsWorkspace({ onToast }: { onToast: (message: string) => 
         ) : (
         <section className="panel campaign-detail">
           <header><div><div className="campaign-title"><h2>{selected.name}</h2><Badge tone={toneFor(selected.status)}>{selected.status}</Badge></div><p>{selected.subject}</p></div></header>
+          <div className="campaign-progress" aria-label="Campaign progress">
+            <div className="campaign-progress-head"><span>Lifecycle</span><strong>{selected.status}</strong></div>
+            <div className="campaign-progress-track" role="progressbar" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}><i className={progressClass} style={{ width: `${progress}%` }} /></div>
+            <small>{selected.status === "Draft" ? "Save content and preview the audience before scheduling." : selected.status === "Scheduled" ? "A sandbox schedule is stored. Live delivery stays disabled." : selected.status === "Dispatching" ? "Delivery rows are being recorded." : "Stored outcome from recorded delivery rows."}</small>
+          </div>
           <div className="campaign-actions"><Button size="sm" disabled={selected.restricted || !selected.id} onClick={() => openEditor(selected)}><Edit3 size={13} /> Edit</Button><Button size="sm" disabled={!selected.id} onClick={duplicate}><Copy size={13} /> Duplicate</Button><Button size="sm" disabled={!selected.id} onClick={() => setPreviewOpen(true)}><Eye size={13} /> Review</Button>{selected.status === "Scheduled" ? <Button size="sm" disabled={loading} onClick={cancelSchedule}>Cancel schedule</Button> : <Button size="sm" variant="primary" disabled={selected.restricted || selected.status !== "Draft" || !selected.id || loading} onClick={requestApproval}>{loading ? <LoaderCircle size={13} /> : <BadgeCheck size={13} />} Schedule in sandbox</Button>}</div>
           <div className="delivery-unavailable"><Link2Off size={17} /><div><strong>Delivery transport</strong><p>{transport}. Live customer delivery stays disabled.</p></div><Badge tone="amber">{transport.startsWith("live") ? "Live" : "Sandbox"}</Badge></div>
           {selected.restricted && <div className="permission-state campaign-state"><ShieldCheck size={17} /><span><strong>Restricted campaign</strong><small>Only campaign administrators can edit this record or change its audience.</small></span></div>}
           <div className="campaign-grid">
             <section><div className="section-title"><h3>Audience</h3><Users size={15} /></div><div className="audience-card"><div><strong>{selected.audience}</strong><Badge tone="blue">{selected.recipients ?? "—"} recipients</Badge></div><p>Contacts with recorded marketing consent who are not suppressed.</p><button onClick={() => setPreviewOpen(true)}>Preview recipients <ChevronRight size={13} /></button></div></section>
-            <section><div className="section-title"><h3>Consent and suppression</h3><ShieldCheck size={15} /></div><div className="consent-stats"><div><strong>{preview?.eligible ?? "—"}</strong><span>Eligible</span></div><div><strong>{preview?.suppressed ?? "—"}</strong><span>Suppressed</span></div><div><strong>{preview?.missing_consent ?? "—"}</strong><span>Missing consent</span></div></div><div className="suppression-note"><Ban size={14} /> Suppressed contacts are always excluded.</div></section>
+            <section><div className="section-title"><h3>Consent and suppression</h3><ShieldCheck size={15} /></div><div className="consent-stats"><div><strong>{preview?.eligible ?? "—"}</strong><span>Eligible</span></div><div><strong>{preview?.suppressed ?? "—"}</strong><span>Suppressed</span></div><div><strong>{preview?.missing_consent ?? "—"}</strong><span>Missing consent</span></div></div><div className="suppression-note"><Ban size={14} /> Suppressed contacts are always excluded.</div>{deliveries.length ? (
+              <div className="campaign-delivery-viz" aria-label="Recorded delivery breakdown">
+                <div className="campaign-delivery-bars">
+                  {(["delivered", "pending", "failed", "consent", "other"] as const).map((key) => deliveryStats.buckets[key] ? <i key={key} className={`camp-${key}`} style={{ flexGrow: deliveryStats.buckets[key] }} title={`${key}: ${deliveryStats.buckets[key]}`} /> : null)}
+                </div>
+                <div className="campaign-delivery-legend">
+                  {deliveryStats.buckets.delivered ? <span className="camp-delivered">{deliveryStats.buckets.delivered} delivered</span> : null}
+                  {deliveryStats.buckets.pending ? <span className="camp-pending">{deliveryStats.buckets.pending} pending</span> : null}
+                  {deliveryStats.buckets.failed ? <span className="camp-failed">{deliveryStats.buckets.failed} failed</span> : null}
+                  {deliveryStats.buckets.consent ? <span className="camp-consent">{deliveryStats.buckets.consent} consent blocked</span> : null}
+                  {deliveryStats.buckets.other ? <span>{deliveryStats.buckets.other} other</span> : null}
+                </div>
+              </div>
+            ) : <p className="detail-copy">No per-recipient delivery rows are stored yet.</p>}</section>
             <section className="campaign-content-section"><div className="section-title"><h3>Message content</h3><Mail size={15} /></div><div className="message-preview"><small>Subject</small><strong>{selected.subject || "No subject"}</strong><p style={{ whiteSpace: "pre-wrap" }}>{selected.body || "No message body is stored."}</p><span>Stored draft · delivery disabled in this workspace</span></div></section>
             <section><div className="section-title"><h3>Schedule</h3><CalendarClock size={15} /></div><div className="schedule-card"><strong>{selected.scheduledAt ? new Date(selected.scheduledAt).toLocaleString() : "Not scheduled"}</strong><span>{selected.status === "Scheduled" ? "Stored schedule" : "A sandbox schedule can be recorded from this draft"}</span></div></section>
           </div>
@@ -184,7 +259,16 @@ export function CampaignsWorkspace({ onToast }: { onToast: (message: string) => 
         <div className="dialog-footer"><Button onClick={() => setEditorOpen(false)}>Cancel</Button><Button variant="primary" disabled={name.trim().length < 3 || subject.trim().length < 3} onClick={save}><Save size={14} /> Save draft</Button></div>
       </Modal>
 
-      {previewOpen && <><button className="drawer-backdrop" aria-label="Close campaign review" onClick={() => setPreviewOpen(false)} /><aside className="drawer campaign-review"><div className="drawer-header"><div><h2>Campaign review</h2><p>{selected.name} · Stored preview</p></div><Button size="icon" variant="ghost" aria-label="Close campaign review" onClick={() => setPreviewOpen(false)}><X size={17} /></Button></div><div className="drawer-content"><div className="delivery-unavailable compact"><Link2Off size={16} /><div><strong>{transport}</strong><p>Live customer delivery stays disabled.</p></div></div><section className="drawer-section"><h3>Recipient preview</h3><div className="consent-stats"><div><strong>{preview?.eligible ?? "—"}</strong><span>Eligible</span></div><div><strong>{preview?.suppressed ?? "—"}</strong><span>Suppressed</span></div><div><strong>{preview?.missing_consent ?? "—"}</strong><span>Missing consent</span></div></div>{deliveries.length ? <div className="recipient-list">{deliveries.map((delivery) => <div key={delivery.id}><Avatar initials={delivery.email.slice(0, 2).toUpperCase()} tone="blue" /><span><strong>{delivery.email}</strong><small>{delivery.status}</small></span><Check size={14} /></div>)}</div> : <p className="detail-copy">No delivery rows are stored for this campaign.</p>}</section><section className="drawer-section"><h3>Content review</h3><div className="message-preview"><small>Subject</small><strong>{selected.subject || "No subject"}</strong><p style={{ whiteSpace: "pre-wrap" }}>{selected.body || "No message body is stored."}</p></div></section></div><div className="drawer-footer"><Button onClick={() => setPreviewOpen(false)}>Close</Button><Button variant="primary" disabled={selected.restricted || selected.status !== "Draft"} onClick={() => { setPreviewOpen(false); requestApproval(); }}>Schedule in sandbox</Button></div></aside></>}
+      {previewOpen && <><button className="drawer-backdrop" aria-label="Close campaign review" onClick={() => setPreviewOpen(false)} /><aside className="drawer campaign-review"><div className="drawer-header"><div><h2>Campaign review</h2><p>{selected.name} · Stored preview</p></div><Button size="icon" variant="ghost" aria-label="Close campaign review" onClick={() => setPreviewOpen(false)}><X size={17} /></Button></div><div className="drawer-content"><div className="delivery-unavailable compact"><Link2Off size={16} /><div><strong>{transport}</strong><p>Live customer delivery stays disabled.</p></div></div><section className="drawer-section"><h3>Recipient preview</h3><div className="consent-stats"><div><strong>{preview?.eligible ?? "—"}</strong><span>Eligible</span></div><div><strong>{preview?.suppressed ?? "—"}</strong><span>Suppressed</span></div><div><strong>{preview?.missing_consent ?? "—"}</strong><span>Missing consent</span></div></div>{deliveries.length ? <div className="recipient-list">{deliveries.map((delivery) => {
+                const bucket = deliveryBucket(delivery.status);
+                return (
+                  <div key={delivery.id} className={bucket === "failed" ? "delivery-failed" : bucket === "pending" ? "delivery-pending" : bucket === "consent" ? "delivery-consent" : ""}>
+                    <Avatar initials={delivery.email.slice(0, 2).toUpperCase()} tone="blue" />
+                    <span><strong>{delivery.email}</strong><small>{delivery.status}</small></span>
+                    <Badge tone={deliveryTone(delivery.status)}>{delivery.status}</Badge>
+                  </div>
+                );
+              })}</div> : <p className="detail-copy">No delivery rows are stored for this campaign.</p>}</section><section className="drawer-section"><h3>Content review</h3><div className="message-preview"><small>Subject</small><strong>{selected.subject || "No subject"}</strong><p style={{ whiteSpace: "pre-wrap" }}>{selected.body || "No message body is stored."}</p></div></section></div><div className="drawer-footer"><Button onClick={() => setPreviewOpen(false)}>Close</Button><Button variant="primary" disabled={selected.restricted || selected.status !== "Draft"} onClick={() => { setPreviewOpen(false); requestApproval(); }}>Schedule in sandbox</Button></div></aside></>}
     </main>
   );
 }

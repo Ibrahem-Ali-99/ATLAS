@@ -1,7 +1,18 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Check, ChevronLeft, ChevronRight, RefreshCw, Search, SlidersHorizontal, X } from "lucide-react";
+import {
+  AlertTriangle,
+  Check,
+  ChevronLeft,
+  ChevronRight,
+  LineChart,
+  RefreshCw,
+  Search,
+  SlidersHorizontal,
+  Target,
+  X,
+} from "lucide-react";
 import type { ContextAttachment, LaunchOrigin } from "@/data/assistantContext";
 import type { CrmTarget } from "@/data/crmQuery";
 import {
@@ -14,6 +25,7 @@ import {
   STATE_LABEL,
   coverageNotice,
   detectorLabel,
+  findingDistinctionLine,
   relativeAge,
   severityTone,
   type EntityAction,
@@ -380,6 +392,43 @@ export function IntelligenceWorkspace({
             </div>
           ) : null}
 
+          <section className="ic-summary" aria-label="Active finding summary">
+            <article className="ic-summary-card">
+              <span className="ic-summary-icon" aria-hidden="true">
+                <Target size={18} />
+              </span>
+              <span className="ic-summary-label">Active findings</span>
+              <strong>{facets?.state?.active ?? (loading ? "…" : 0)}</strong>
+              <small>Rule-detected conditions on stored records</small>
+            </article>
+            <article className="ic-summary-card">
+              <span className="ic-summary-icon" aria-hidden="true">
+                <LineChart size={18} />
+              </span>
+              <span className="ic-summary-label">Critical & high</span>
+              <strong>
+                {((facets?.severity?.critical ?? 0) + (facets?.severity?.high ?? 0)).toLocaleString("en-US")}
+              </strong>
+              <small>
+                {SEVERITY_LABEL.critical} {facets?.severity?.critical ?? 0} · {SEVERITY_LABEL.high}{" "}
+                {facets?.severity?.high ?? 0}
+              </small>
+            </article>
+            <div className="ic-severity-chart" role="img" aria-label="Severity distribution">
+              {SEVERITIES.map((severity) => {
+                const count = facets?.severity?.[severity] ?? 0;
+                const totalSev = SEVERITIES.reduce((sum, key) => sum + (facets?.severity?.[key] ?? 0), 0) || 1;
+                return (
+                  <div key={severity} className={`ic-severity-bar sev-${severity}`} style={{ flexGrow: Math.max(count, 0.15) }}>
+                    <span>{SEVERITY_LABEL[severity]}</span>
+                    <strong>{count}</strong>
+                    <small>{Math.round((count / totalSev) * 100)}%</small>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
           <section className="ic-states" aria-label="Finding lifecycle">
             {STATES.map((state) => {
               const count = facets?.state?.[state];
@@ -605,6 +654,7 @@ function recordCount(item: IntelligenceInsight): number {
 
 function FindingRow({ item, selected, onSelect }: { item: IntelligenceInsight; selected: boolean; onSelect: () => void }) {
   const recorded = relativeAge(item.first_detected_at);
+  const distinction = findingDistinctionLine(item);
   return (
     <button type="button" className={`ic-row sev-${item.severity} ${selected ? "selected" : ""}`} aria-current={selected ? "true" : undefined} onClick={onSelect}>
       <span className="ic-row-main">
@@ -614,6 +664,8 @@ function FindingRow({ item, selected, onSelect }: { item: IntelligenceInsight; s
           {item.lifecycle_state !== "active" ? <Badge tone={item.lifecycle_state === "resolved" ? "green" : "neutral"}>{STATE_LABEL[item.lifecycle_state as InsightState]}</Badge> : null}
         </span>
         <strong>{item.title}</strong>
+        {distinction ? <span className="ic-row-records">{distinction}</span> : null}
+        <p className="ic-row-summary">{item.description}</p>
         <small className="ic-row-next">{item.suggested_investigation}</small>
       </span>
       <span className="ic-row-meta">

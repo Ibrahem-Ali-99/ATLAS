@@ -73,10 +73,26 @@ try {
 
   await page.goto(base + "site/");
   await page.getByRole("button", { name: "Open interactive showcase" }).first().click();
-  await page.getByRole("heading", { level: 1, name: /Good (morning|afternoon|evening)/ }).waitFor({
+  await page.getByRole("heading", { level: 1, name: "Overview" }).waitFor({
     timeout: 30_000,
   });
+  async function dismissBlockingOverlays() {
+    for (const label of ["Close run details", "Close details"]) {
+      const close = page.getByRole("button", { name: label });
+      if (await close.isVisible().catch(() => false)) {
+        await close.click();
+        await page.waitForTimeout(250);
+      }
+    }
+    const backdrop = page.locator("button.drawer-backdrop");
+    if (await backdrop.isVisible().catch(() => false)) {
+      await backdrop.click();
+      await page.waitForTimeout(250);
+    }
+  }
+
   for (const shot of portfolioMap) {
+    await dismissBlockingOverlays();
     await page
       .getByRole("navigation", { name: "Primary navigation" })
       .getByRole("button", { name: shot.nav })

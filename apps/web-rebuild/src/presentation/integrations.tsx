@@ -39,7 +39,7 @@ import {
   type ProviderStatusSnapshot,
   type WebhookKeyStatus,
 } from "@/data/resources";
-import { Badge, Button, type Tone } from "./components";
+import { Badge, Button, ModuleHeading, type Tone } from "./components";
 
 type ConnectionStatus =
   | "Not configured"
@@ -553,22 +553,16 @@ export function IntegrationsWorkspace({
   };
 
   return (
-    <main className="module-main integrations-main">
-      <div className="module-heading">
-        <div>
-          <div className="eyebrow">
-            <span className="live-dot" /> Workspace connections
-          </div>
-          <h1>Integrations</h1>
-          <p>
-            Configure providers, verify live connectivity, and manage credentials. Connected means a successful
-            verification — not merely stored settings or historical activity.
-          </p>
-        </div>
+    <main className="module-main integrations-main module-recovery">
+      <ModuleHeading
+        kicker={<><span className="live-dot" /> Workspace connections</>}
+        title="Integrations"
+        description="Configure providers, verify connectivity, and manage credentials. Connected means a successful verification — not merely stored settings or historical activity."
+      >
         <Badge tone="blue">
           <Unplug size={13} /> {items.filter((item) => item.status === "Connected").length} connected · {items.filter((item) => item.status === "Sandbox").length} sandbox
         </Badge>
-      </div>
+      </ModuleHeading>
 
       <div className="integration-toolbar">
         <label className="module-search">

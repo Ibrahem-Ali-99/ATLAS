@@ -6,7 +6,11 @@ import {
   ChevronRight,
   CircleAlert,
   File,
+  FileArchive,
+  FileImage,
+  FileSpreadsheet,
   FileText,
+  FileType2,
   Filter,
   FolderOpen,
   LoaderCircle,
@@ -48,6 +52,8 @@ import {
   lifecycleOf,
   PROCESSING_STEPS,
   processingStep,
+  documentVisual,
+  type DocumentVisual,
   type Lifecycle,
   type UploadRules,
 } from "@/data/knowledgeModel";
@@ -71,6 +77,15 @@ const STATUS_FILTERS = [
 function toRow(doc: KnowledgeDoc): Row {
   const extension = doc.filename.split(".").pop()?.toUpperCase() || "FILE";
   return { doc, lifecycle: lifecycleOf(doc), type: extension };
+}
+
+function DocumentTypeIcon({ visual, size = 16 }: { visual: DocumentVisual; size?: number }) {
+  if (visual === "pdf") return <FileType2 size={size} aria-hidden="true" />;
+  if (visual === "sheet") return <FileSpreadsheet size={size} aria-hidden="true" />;
+  if (visual === "image") return <FileImage size={size} aria-hidden="true" />;
+  if (visual === "archive") return <FileArchive size={size} aria-hidden="true" />;
+  if (visual === "text") return <FileText size={size} aria-hidden="true" />;
+  return <File size={size} aria-hidden="true" />;
 }
 
 const tone = (value: Lifecycle): Tone => LIFECYCLE[value].tone;
@@ -237,7 +252,19 @@ export function KnowledgeWorkspace({ onToast, focus = null }: { organizationId?:
               ) : null}
               {!model.loading && !model.loadError && model.filtered.map((row) => (
                 <button type="button" className={`knowledge-row ${model.selectedId === row.doc.id ? "active" : ""}`} key={row.doc.id} aria-current={model.selectedId === row.doc.id} onClick={() => model.setSelectedId(row.doc.id)}>
-                  <span className="document-cell"><span className="file-icon"><FileText size={16} /></span><span><strong>{row.doc.title || row.doc.filename}</strong><small>{row.type}{row.doc.version_number && row.doc.version_number > 1 ? ` · version ${row.doc.version_number}` : ""}</small></span></span>
+                  <span className="document-cell">
+                    <span className={`file-icon type-${documentVisual(row.doc.filename, row.doc.media_type)}`}>
+                      <DocumentTypeIcon visual={documentVisual(row.doc.filename, row.doc.media_type)} />
+                    </span>
+                    <span>
+                      <strong>{row.doc.title || row.doc.filename}</strong>
+                      <small>
+                        {row.type}
+                        {row.doc.media_type ? ` · ${row.doc.media_type.split("/").pop()}` : ""}
+                        {row.doc.version_number && row.doc.version_number > 1 ? ` · version ${row.doc.version_number}` : ""}
+                      </small>
+                    </span>
+                  </span>
                   <span className="document-status"><Badge tone={tone(row.lifecycle)}>{LIFECYCLE[row.lifecycle].label}</Badge></span>
                   <span>{formatBytes(row.doc.byte_size)}</span>
                   <span title={stamp(row.doc.updated_at)}>{relativeTime(row.doc.updated_at) || "—"}</span>
@@ -316,7 +343,9 @@ function DocumentInspector({ row, focus, busy, onAct, onRemove }: { row: Row | n
   return (
     <aside className="panel document-inspector" aria-label={`${doc.title} details`}>
       <header>
-        <div className="file-icon large"><FileText size={19} /></div>
+        <div className={`file-icon large type-${documentVisual(doc.filename, doc.media_type)}`}>
+          <DocumentTypeIcon visual={documentVisual(doc.filename, doc.media_type)} size={19} />
+        </div>
         <div><h2 title={doc.title}>{doc.title}</h2><p>{row.type} · {formatBytes(doc.byte_size)}</p></div>
         <Badge tone={tone(lifecycle)}>{LIFECYCLE[lifecycle].label}</Badge>
       </header>

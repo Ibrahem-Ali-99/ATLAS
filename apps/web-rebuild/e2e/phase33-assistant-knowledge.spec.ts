@@ -248,6 +248,7 @@ test("switching workspace resets conversations, context, documents and search", 
   await expect(page.locator(".assistant-history-list li").first()).toBeVisible();
   await page.getByRole("button", { name: /Switch workspace/ }).click();
   await page.getByRole("menuitem", { name: /Northwind Second/ }).or(page.getByRole("button", { name: /Northwind Second/ })).first().click();
+  await openNav(page, "Assistant");
   await expect(page.getByText("No conversations")).toBeVisible();
   await expect(page.getByRole("group", { name: "Attached context" })).toHaveCount(0);
   await openNav(page, "Knowledge");

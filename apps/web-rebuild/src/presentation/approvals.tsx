@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Check, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, Code2, Info, LoaderCircle, LockKeyhole, Search, X } from "lucide-react";
+import { AlertTriangle, Check, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, Clock3, Code2, Info, LoaderCircle, LockKeyhole, Search, ShieldCheck, X } from "lucide-react";
 import type { CrmTarget } from "@/data/crmQuery";
 import { crmTargets } from "@/data/crmQuery";
 import { ApiError } from "@/data/client";
@@ -38,7 +38,7 @@ import {
   type ApprovalRecord,
   type ApprovalRow,
 } from "@/data/resources";
-import { Badge, Button, Modal } from "./components";
+import { Badge, Button, Modal, ModuleHeading, ModuleMetric, ModuleMetrics } from "./components";
 
 const PAGE_SIZE = 12;
 const ORIGINS = ["agent", "assistant", "inbox", "calendar", "studio"] as const;
@@ -265,17 +265,26 @@ export function ApprovalsWorkspace({
     />
   );
 
+  const pendingCount = facets?.status?.pending ?? 0;
+  const executingCount = facets?.status?.executing ?? 0;
+  const expiredCount = facets?.status?.expired ?? 0;
+  const decidedCount = (facets?.status?.approved ?? 0) + (facets?.status?.rejected ?? 0) + (facets?.status?.executed ?? 0);
+
   return (
-    <main className="module-main operations-main ic ap">
-      <div className="module-heading">
-        <div>
-          <div className="eyebrow">
-            <span className="live-dot" /> Governed actions
-          </div>
-          <h1>Approvals</h1>
-          <p>Review the exact action an agent, workflow, the Assistant or the Inbox proposed. Approving authorises it. Execution is a separate, recorded step.</p>
-        </div>
-      </div>
+    <main className="module-main operations-main ic ap module-recovery">
+      <ModuleHeading
+        kicker={<><span className="live-dot" /> Governed actions</>}
+        title="Approvals"
+        description="Review the exact action an agent, workflow, the Assistant or the Inbox proposed. Approving authorises it. Execution is a separate, recorded step."
+      />
+      {facets ? (
+        <ModuleMetrics>
+          <ModuleMetric label="Pending review" value={pendingCount} detail="Needs a decision" icon={ShieldCheck} />
+          <ModuleMetric label="Executing" value={executingCount} detail="Approved, delivery in flight" icon={LoaderCircle} />
+          <ModuleMetric label="Expired" value={expiredCount} detail="Past deadline, unchanged" icon={Clock3} />
+          <ModuleMetric label="Decided" value={decidedCount} detail="Approved, rejected or executed" icon={Check} />
+        </ModuleMetrics>
+      ) : null}
 
       <section className="ic-toolbar ap-statuses" aria-label="Filter by status">
         <div className="ic-chipset" role="group" aria-label="Status">

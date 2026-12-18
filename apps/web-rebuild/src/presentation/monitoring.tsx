@@ -1,12 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { ChevronRight, CircleAlert, LoaderCircle, RefreshCw } from "lucide-react";
+import { Activity, ChevronRight, CircleAlert, LoaderCircle, PlugZap, RefreshCw, ShieldAlert } from "lucide-react";
 import { failureMessage, loadDiagnostics, type Diagnostics } from "@/data/resources";
 import { connectionLabel, workerSignal, type Signal } from "@/data/monitoringModel";
 import { SOURCE_LABELS, STATE_LABELS, stateTone, type ExecutionEntry, type ExecutionSource, type ExecutionState } from "@/data/executions";
 import { showcaseEnabled } from "@/showcase/config.ts";
-import { Badge, Button } from "./components";
+import { Badge, Button, ModuleHeading, ModuleMetric, ModuleMetrics } from "./components";
 import { humanize } from "./studioGraph";
 
 type Props = {
@@ -47,16 +47,27 @@ export function MonitoringWorkspace({ onOpenExecutions, onOpenExecution, onNavig
   const activity = data?.activity;
   const worker = workerSignal(data?.workers ?? [], Boolean(data?.platform_visible), recorded);
 
+  const failedRuns = runs ? (runs.by_state.failed ?? 0) + (runs.by_state.needs_attention ?? 0) : null;
+  const pendingApprovals = activity?.approvals?.pending;
+  const integrationCount = activity?.integrations?.length ?? 0;
+
   return (
-    <main className="module-main mo">
-      <div className="module-heading">
-        <div>
-          <div className="eyebrow">Operations</div>
-          <h1>Monitoring</h1>
-          <p>What ATLAS has actually observed. Uptime, latency history and server resources are not collected.</p>
-        </div>
+    <main className="module-main mo module-recovery">
+      <ModuleHeading
+        kicker="Operations"
+        title="Monitoring"
+        description="What ATLAS has actually observed. Uptime, latency history and server resources are not collected."
+      >
         <Button size="sm" disabled={loading} onClick={() => void load()}><RefreshCw size={13} /> Refresh</Button>
-      </div>
+      </ModuleHeading>
+      {data ? (
+        <ModuleMetrics>
+          <ModuleMetric label="Runs needing attention" value={failedRuns ?? "Unavailable"} detail={runs ? "Failed or uncertain outcomes" : "Diagnostics unavailable"} icon={ShieldAlert} />
+          <ModuleMetric label="Pending approvals" value={pendingApprovals ?? "Unavailable"} detail={activity?.approvals ? `${activity.approvals.delayed} older than a day` : "Not reported"} icon={Activity} />
+          <ModuleMetric label="Provider records" value={integrationCount} detail="Configured integrations" icon={PlugZap} />
+          <ModuleMetric label="Problem runs listed" value={runs?.recent_problems.length ?? "Unavailable"} detail={runs ? `${runs.problems_total} total recorded` : "Not reported"} />
+        </ModuleMetrics>
+      ) : null}
       <p className="mo-checked" role="status">{loading ? "Checking…" : checkedAt ? `${recorded ? "Recorded snapshot, opened" : "Checked"} ${checkedAt.toLocaleTimeString()}` : ""}</p>
 
       {error ? (

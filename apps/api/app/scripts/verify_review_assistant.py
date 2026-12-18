@@ -3,10 +3,17 @@
 from __future__ import annotations
 
 import json
+import os
 import re
+from pathlib import Path
 from typing import Any
 
-from app.scripts.review_client import _REPO_ROOT, open_review_session
+from app.scripts.review_client import (
+    _REPO_ROOT,
+    load_review_env,
+    open_review_session,
+    review_api_base,
+)
 
 QUESTIONS: list[dict[str, Any]] = [
     {
@@ -66,11 +73,12 @@ QUESTIONS: list[dict[str, Any]] = [
 
 FOLLOW_UP = {
     "content": (
-        "You mentioned cold-chain handling — how quickly must consultations be "
-        "acknowledged under our policy?"
+        "You mentioned cold-chain handling — what must we have signed before a "
+        "cold-chain transfer under the consultation response policy?"
     ),
     "min_len": 25,
-    "any_tokens": ("business day", "one business", "acknowledg"),
+    "any_tokens": ("signed", "handling sheet", "handling", "cold-chain"),
+    "require_citations": True,
 }
 
 REASONING_MARKERS = (
@@ -116,12 +124,35 @@ def _assess_turn(payload: dict, rules: dict[str, Any]) -> list[str]:
     return failures
 
 
+def _load_review_environment() -> Path:
+    explicit = os.environ.get("ATLAS_REVIEW_ENV_FILE")
+    if explicit:
+        path = Path(explicit)
+    else:
+        path = next(
+            (
+                candidate
+                for candidate in (
+                    _REPO_ROOT / "var" / "experience-recovery" / "review.env",
+                    _REPO_ROOT / "var" / "review" / "review.env",
+                )
+                if candidate.is_file()
+            ),
+            _REPO_ROOT / "var" / "review" / "review.env",
+        )
+    load_review_env(path)
+    os.environ["ATLAS_REVIEW_ENV_FILE"] = str(path)
+    return path
+
+
 def main() -> int:
-    client, organization_id, headers = open_review_session(timeout=120.0)
+    _load_review_environment()
+    print(f"review_api={review_api_base()}")
+    client, organization_id, headers = open_review_session("atlas-demo", timeout=120.0)
     conv = client.post(
         f"/api/v1/organizations/{organization_id}/conversations",
         headers=headers,
-        json={"title": "Owner review transcript"},
+        json={"title": "Summit Lane knowledge and follow-ups"},
     )
     conv.raise_for_status()
     conversation_id = conv.json()["id"]

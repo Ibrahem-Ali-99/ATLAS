@@ -72,7 +72,12 @@ import {
   type ResolvedTheme,
   type ThemePreference,
 } from "@/lib/theme";
-import { showcaseEnabled } from "@/showcase/config.ts";
+import { parseWorkspaceSearch, workspaceSearch, type WorkspaceView } from "@/data/workspaceRoute";
+import {
+  preferFlagshipWorkspace,
+  publicAssetPath,
+  showcaseEnabled,
+} from "@/showcase/config.ts";
 import { loadShowcaseSnapshot } from "@/showcase/loader.ts";
 import { resetShowcaseState } from "@/showcase/state.ts";
 import { ShowcaseActivityLog, ShowcaseBanner } from "@/showcase/banner.tsx";
@@ -131,8 +136,13 @@ const PREFER_FLAGSHIP_KEY = "atlas.rebuild.preferFlagship";
 function preferRecordingWorkspace(): boolean {
   if (typeof window === "undefined") return false;
   if (localStorage.getItem(PREFER_FLAGSHIP_KEY) === "1") return true;
-  // Review stack only (var/review uses 3020). CI Playwright uses 3012.
-  return window.location.port === "3020";
+  return preferFlagshipWorkspace();
+}
+
+function flagshipMembership(
+  memberships: Session["memberships"],
+): Session["memberships"][number] | undefined {
+  return memberships.find((item) => item.organization_slug === RECORDING_SLUG);
 }
 
 function defaultMembership(
@@ -140,16 +150,16 @@ function defaultMembership(
   saved: string | null,
 ): Session["memberships"][number] | undefined {
   if (showcaseEnabled()) {
-    const flagship = memberships.find((item) => item.organization_slug === RECORDING_SLUG);
+    const flagship = flagshipMembership(memberships);
+    if (flagship) return flagship;
+  }
+  if (preferRecordingWorkspace()) {
+    const flagship = flagshipMembership(memberships);
     if (flagship) return flagship;
   }
   if (saved) {
     const remembered = memberships.find((item) => item.organization_id === saved);
     if (remembered) return remembered;
-  }
-  if (preferRecordingWorkspace()) {
-    const flagship = memberships.find((item) => item.organization_slug === RECORDING_SLUG);
-    if (flagship) return flagship;
   }
   return memberships[0];
 }
@@ -287,13 +297,19 @@ function Shell({
 }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
-  const [activeNav, setActiveNav] = useState("Overview");
+  const bootRoute = parseWorkspaceSearch(typeof window === "undefined" ? "" : window.location.search);
+  const [activeNav, setActiveNav] = useState<string>(bootRoute.view);
+  const navRef = useRef<string>(bootRoute.view);
+  const crmSectionRef = useRef(bootRoute.crmSection);
+  navRef.current = activeNav;
   const [settingsSection, setSettingsSection] = useState<"general" | "profile">("general");
   const [profileOpen, setProfileOpen] = useState(false);
   const [orgOpen, setOrgOpen] = useState(false);
   const [counts, setCounts] = useState<NavCounts>({});
-  const [crmEntry, setCrmEntry] = useState<CrmEntry>({ section: "Companies", target: null, nonce: 0 });
+  const [crmEntry, setCrmEntry] = useState<CrmEntry>({ section: bootRoute.crmSection, target: null, nonce: 0 });
+  crmSectionRef.current = crmEntry.section;
   const crmViews = useRef<Partial<Record<CRMSection, CrmViewState>>>({});
+  const seenOrganization = useRef(organizationId);
   const [inboxFocus, setInboxFocus] = useState("");
   const [executionFocus, setExecutionFocus] = useState("");
   const [executionEntry, setExecutionEntry] = useState<{ nonce: number; entry: ExecutionEntry | null }>({ nonce: 0, entry: null });
@@ -329,6 +345,44 @@ function Shell({
     return () => document.body.classList.remove("mobile-nav-open");
   }, [sidebarOpen]);
 
+  useEffect(() => {
+    const route = parseWorkspaceSearch(window.location.search);
+    writeRoute(route.view, route.crmSection, "replace");
+    const onPop = () => {
+      if (!confirmLeaveStudio()) {
+        writeRoute(navRef.current, crmSectionRef.current, "push");
+        return;
+      }
+      applyRoute(window.location.search, true);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+    // Route helpers close over the latest refs; this listener is installed once per workspace mount.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function workspacePath() {
+    const path = window.location.pathname.replace(/\/$/, "") || "/";
+    if (path.endsWith("/workspace")) return path;
+    return showcaseEnabled() ? publicAssetPath("/workspace") : "/workspace";
+  }
+
+  function writeRoute(view: string, crmSection: CRMSection, mode: "push" | "replace") {
+    const next = `${workspacePath()}${workspaceSearch({ view: view as WorkspaceView, crmSection })}`;
+    const current = `${window.location.pathname}${window.location.search}`;
+    if (next === current) return;
+    window.history[mode === "push" ? "pushState" : "replaceState"]({ view, crmSection }, "", next);
+  }
+
+  function applyRoute(search: string, resetScroll: boolean) {
+    const route = parseWorkspaceSearch(search);
+    setActiveNav(route.view);
+    if (route.view === "CRM") {
+      setCrmEntry((entry) => (entry.section === route.crmSection && !entry.target ? entry : { section: route.crmSection, target: null, nonce: entry.nonce + 1 }));
+    }
+    if (resetScroll) document.querySelector(".workspace-viewport")?.scrollTo({ top: 0 });
+  }
+
   function navigate(label: string, keepCrmTarget = false) {
     if (!confirmLeaveStudio()) return;
     if (label !== "Executions") {
@@ -344,13 +398,23 @@ function Shell({
     setProfileOpen(false);
     setOrgOpen(false);
     setSearchOpen(false);
+    writeRoute(label, crmEntry.section, "push");
+    document.querySelector(".workspace-viewport")?.scrollTo({ top: 0 });
     void loadNavCounts(organizationId).then(setCounts);
   }
 
   /** Typed entry into the CRM: a section plus optional filters, search or record. */
   function openCrmTarget(target: CrmTarget) {
+    if (!confirmLeaveStudio()) return;
+    setExecutionFocus("");
     setCrmEntry((entry) => ({ section: target.section, target, nonce: entry.nonce + 1 }));
-    navigate("CRM", true);
+    setActiveNav("CRM");
+    writeRoute("CRM", target.section, "push");
+    document.querySelector(".workspace-viewport")?.scrollTo({ top: 0 });
+    setSidebarOpen(false);
+    setAssistantPrompt("");
+    setKnowledgeFocus(null);
+    void loadNavCounts(organizationId).then(setCounts);
   }
 
   function openExecutions(entry: ExecutionEntry) {
@@ -396,7 +460,11 @@ function Shell({
     setAssistantPrompt("");
     setKnowledgeFocus(null);
     setIntelligenceEntry((entry) => ({ nonce: entry.nonce + 1, insightId: null, detector: null }));
+    if (seenOrganization.current === organizationId) return;
+    seenOrganization.current = organizationId;
     setCrmEntry((entry) => ({ section: "Companies", target: null, nonce: entry.nonce + 1 }));
+    setActiveNav("Overview");
+    writeRoute("Overview", "Companies", "replace");
   }, [organizationId]);
 
   // The narrow-screen navigation is a drawer: it takes focus, keeps it, and gives it back.
@@ -544,6 +612,7 @@ function Shell({
               <span>{organizationName}</span>
               <ChevronRight size={13} />
               <strong>{navDisplayLabel(activeNav)}</strong>
+              {activeNav === "CRM" ? <><ChevronRight size={13} /><strong>{crmEntry.section === "Customer inquiries" ? "Inquiries" : crmEntry.section === "Customer interactions" ? "Interactions" : crmEntry.section}</strong></> : null}
             </div>
           </div>
           <div className="topbar-actions">
@@ -611,11 +680,12 @@ function Shell({
             onOpenExecution={(runId) => { setExecutionFocus(runId); navigate("Executions"); }}
           />
         ) : null}
-        {activeNav === "CRM" ? <CRMWorkspace key={organizationId} organizationId={organizationId} entry={crmEntry} views={crmViews.current} onViewChange={(section, state) => { crmViews.current[section] = state; }} onSectionChange={(section) => setCrmEntry((entry) => ({ section, target: null, nonce: entry.nonce + 1 }))} onToast={setToast} onOpenInbox={() => navigate("Inbox")} onAskAssistant={(type, id, label, section) => askAssistant({ type, id, label }, { workspace: "CRM", description: label, section, recordId: id })} /> : null}
+        {activeNav === "CRM" ? <CRMWorkspace key={organizationId} organizationId={organizationId} entry={crmEntry} views={crmViews.current} onViewChange={(section, state) => { crmViews.current[section] = state; }} onSectionChange={(section) => { setCrmEntry((entry) => ({ section, target: null, nonce: entry.nonce + 1 })); writeRoute("CRM", section, "push"); }} onToast={setToast} onOpenInbox={() => navigate("Inbox")} onAskAssistant={(type, id, label, section) => askAssistant({ type, id, label }, { workspace: "CRM", description: label, section, recordId: id })} /> : null}
         {activeNav === "Inbox" ? <InboxWorkspace key={organizationId} organizationId={organizationId} onToast={setToast} onOpenCrm={openCrmTarget} onCountsChange={() => void loadNavCounts(organizationId).then(setCounts)} focusQuery={inboxFocus} focusConversation={inboxConversation} onAskAssistant={(ref) => askAssistant(ref, { workspace: "Inbox", description: ref.label })} /> : null}
         {activeNav === "Assistant" ? (
           <AssistantWorkspace
             key={organizationId}
+            organizationSlug={membership?.organization_slug}
             onToast={setToast}
             initialPrompt={assistantPrompt}
             launch={assistantLaunch}

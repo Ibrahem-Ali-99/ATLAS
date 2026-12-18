@@ -4,7 +4,7 @@
 // `entities[].available`, and an action is offered only for an available record.
 
 import type { CrmSection } from "./crmQuery.ts";
-import type { InsightCategory, InsightEntity, InsightSeverity, InsightState } from "./resources.ts";
+import type { InsightCategory, InsightEntity, InsightSeverity, InsightState, IntelligenceInsight } from "./resources.ts";
 
 export const SEVERITIES: InsightSeverity[] = ["critical", "high", "medium", "low"];
 export const STATES: InsightState[] = ["active", "acknowledged", "dismissed", "resolved"];
@@ -55,6 +55,24 @@ export function readable(value: string): string {
 
 export function detectorLabel(detector: string): string {
   return DETECTOR_LABEL[detector] ?? readable(detector);
+}
+
+/** Surfaces affected records and run references so findings with similar titles stay distinct. */
+export function findingDistinctionLine(
+  item: Pick<IntelligenceInsight, "detector_id" | "affected_entities" | "evidence" | "deduplication_key">,
+): string | null {
+  const labels = [...new Set(item.affected_entities.map((entity) => entity.label).filter(Boolean))];
+  const evidence = item.evidence.find((row) =>
+    ["workflow_run", "studio_run", "workflow_task", "automation_studio_run"].includes(row.record_type),
+  );
+  const runRef = evidence ? `Run ${evidence.record_id.slice(0, 8)}` : null;
+  if (item.detector_id === "workflow_failure" || item.detector_id === "studio_run_failure") {
+    const parts = [...labels.slice(0, 2), runRef].filter(Boolean);
+    return parts.length ? parts.join(" · ") : item.deduplication_key.replace(/^workflow-failure:/, "Run ").replace(/^studio-run-failure:/, "Run ");
+  }
+  if (labels.length > 1) return labels.slice(0, 3).join(" · ");
+  if (labels.length === 1 && runRef) return `${labels[0]} · ${runRef}`;
+  return null;
 }
 
 export type BadgeTone = "neutral" | "blue" | "green" | "amber" | "red";

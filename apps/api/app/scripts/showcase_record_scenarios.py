@@ -357,7 +357,9 @@ def run_showcase_scenarios(
         if not row.get("ok"):
             continue
         conversation_id = row["conversation_id"]
-        if not primary_conversation:
+        if row.get("title") == "Cold-chain policy":
+            primary_conversation = conversation_id
+        elif not primary_conversation:
             primary_conversation = conversation_id
         match = next((p for p in ASSISTANT_PROMPTS if p[0] == row.get("title")), None)
         if match:
