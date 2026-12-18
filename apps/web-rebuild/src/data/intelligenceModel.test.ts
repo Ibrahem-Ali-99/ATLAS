@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { coverageNotice, entityActions, relativeAge, thresholdText } from "./intelligenceModel.ts";
+import { coverageNotice, entityActions, findingDistinctionLine, relativeAge, thresholdText } from "./intelligenceModel.ts";
 
 const record = { type: "opportunity", id: "o1", label: "Renewal", available: true } as never;
 
@@ -27,4 +27,15 @@ test("thresholds read with units", () => {
 
 test("relative age tolerates missing times", () => {
   assert.equal(typeof relativeAge(null), "string");
+});
+
+test("workflow findings show run and record distinction", () => {
+  const line = findingDistinctionLine({
+    detector_id: "workflow_failure",
+    deduplication_key: "workflow-failure:abc",
+    affected_entities: [{ type: "lead", id: "l1", label: "Summit inquiry" }],
+    evidence: [{ record_type: "workflow_run", record_id: "12345678-abcd", fields: {} }],
+  });
+  assert.match(line ?? "", /Summit inquiry/);
+  assert.match(line ?? "", /Run 12345678/);
 });

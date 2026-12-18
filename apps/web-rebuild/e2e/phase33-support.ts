@@ -3,6 +3,14 @@ import path from "node:path";
 import { expect, type Page } from "@playwright/test";
 
 export const admin = { email: "admin@example.com", password: "change-me-admin" };
+const E2E_WORKSPACE_SLUG = "northwind";
+
+/** Disposable browser databases seed Northwind for isolated CRM; atlas-demo exists for portfolio review. */
+export function e2ePrimaryMembership(session: {
+  memberships: { organization_id: string; organization_slug: string }[];
+}) {
+  return session.memberships.find((item) => item.organization_slug === E2E_WORKSPACE_SLUG) ?? session.memberships[0];
+}
 const repoRoot = path.resolve(__dirname, "../../..");
 const corpus = path.join(repoRoot, "apps/api/tests/data/knowledge_corpus");
 export const shotRoot = path.join(repoRoot, "var/product-audit/implementation/phase-3-3/screenshots");
@@ -88,7 +96,7 @@ export async function uploadCorpus(page: Page, seed: Pick<Seed, "base" | "header
 
 export async function seedWorkspace(page: Page): Promise<Seed> {
   const session = await page.request.get("/api/v1/auth/me").then((response) => response.json());
-  const membership = session.memberships[0];
+  const membership = e2ePrimaryMembership(session);
   const base = `/api/v1/organizations/${membership.organization_id}`;
   const headers = { "X-CSRF-Token": session.csrf_token };
   const ctx = { base, headers };

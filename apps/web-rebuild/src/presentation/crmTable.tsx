@@ -74,7 +74,7 @@ const updated = (row: { updated_at: string }) => <span className="crm-date">{rel
 
 export const COLUMNS: Record<CrmSection, Column[]> = {
   Companies: [
-    { key: "name", header: "Company", sort: "name", width: "minmax(200px,1.6fr)", cell: (r, open) => { const c = r as CompanyRow; return <Primary name={c.name} sub={c.website} onOpen={open} />; } },
+    { key: "name", header: "Company", sort: "name", width: "minmax(200px,1.6fr)", cell: (r, open) => { const c = r as CompanyRow; return <Primary name={c.name} onOpen={open} />; } },
     { key: "industry", header: "Industry", sort: "industry", width: "minmax(110px,1fr)", cell: (r) => { const c = r as CompanyRow; return c.industry ? <span>{c.industry}</span> : <Muted>Not set</Muted>; } },
     { key: "contacts", header: "Contacts", sort: "contacts", numeric: true, width: "84px", cell: (r) => <span className="crm-num">{(r as CompanyRow).contact_count}</span> },
     { key: "leads", header: "Active leads", numeric: true, width: "96px", cell: (r) => <span className="crm-num">{(r as CompanyRow).active_lead_count}</span> },
@@ -84,8 +84,8 @@ export const COLUMNS: Record<CrmSection, Column[]> = {
   Contacts: [
     { key: "name", header: "Contact", sort: "name", width: "minmax(190px,1.4fr)", cell: (r, open) => { const c = r as ContactRow; return <Primary name={c.full_name} sub={c.title} onOpen={open} />; } },
     { key: "company", header: "Company", sort: "company", width: "minmax(140px,1.1fr)", cell: (r) => { const c = r as ContactRow; return c.company_name ? <span>{c.company_name}</span> : <Muted>No company</Muted>; } },
-    { key: "email", header: "Email", width: "minmax(170px,1.2fr)", cell: (r) => { const c = r as ContactRow; return c.email ? <a className="crm-link" href={`mailto:${c.email}`}>{c.email}</a> : <Muted>Not recorded</Muted>; } },
-    { key: "phone", header: "Phone", width: "120px", hideBelow: "narrow", cell: (r) => { const c = r as ContactRow; return c.phone ? <span className="crm-num-left">{c.phone}</span> : <Muted>Not recorded</Muted>; } },
+    { key: "email", header: "Email", width: "minmax(220px,1.4fr)", cell: (r) => { const c = r as ContactRow; return c.email ? <a className="crm-link" href={`mailto:${c.email}`}>{c.email}</a> : <Muted>Not recorded</Muted>; } },
+    { key: "phone", header: "Phone", width: "148px", hideBelow: "narrow", cell: (r) => { const c = r as ContactRow; return c.phone ? <span className="crm-num-left">{c.phone}</span> : <Muted>Not recorded</Muted>; } },
     { key: "updated", header: "Updated", sort: "updated", width: "96px", cell: (r) => updated(r as ContactRow) },
   ],
   Leads: [
@@ -97,7 +97,7 @@ export const COLUMNS: Record<CrmSection, Column[]> = {
     { key: "updated", header: "Updated", sort: "updated", width: "96px", hideBelow: "narrow", cell: (r) => updated(r as LeadRow) },
   ],
   Opportunities: [
-    { key: "title", header: "Deal", sort: "title", width: "minmax(200px,1.5fr)", cell: (r, open) => { const o = r as OpportunityRow; return <Primary name={o.title} sub={o.lead_title ? `From lead: ${o.lead_title}` : null} onOpen={open} tone={stageTone(o.stage)} />; } },
+    { key: "title", header: "Deal", sort: "title", width: "minmax(240px,1.8fr)", cell: (r, open) => { const o = r as OpportunityRow; return <Primary name={o.title} onOpen={open} tone={stageTone(o.stage)} />; } },
     { key: "stage", header: "Stage", sort: "stage", width: "112px", cell: (r) => { const o = r as OpportunityRow; return <Badge tone={stageTone(o.stage)}>{humanize(o.stage)}</Badge>; } },
     { key: "value", header: "Value", sort: "value", numeric: true, width: "128px", cell: (r) => { const o = r as OpportunityRow; return o.value == null ? <Muted>No value</Muted> : <span className="crm-num">{formatMoney(o.value, o.currency)}</span>; } },
     { key: "company", header: "Company", sort: "company", width: "minmax(150px,1.1fr)", cell: (r) => { const o = r as OpportunityRow; return o.company_name ? <span className="crm-stack"><span>{o.company_name}</span>{o.contact_name ? <small>{o.contact_name}</small> : null}</span> : <Muted>No company</Muted>; } },

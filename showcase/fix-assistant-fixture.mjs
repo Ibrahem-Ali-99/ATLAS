@@ -17,11 +17,52 @@ const snapshot = JSON.parse(fs.readFileSync(snapshotPath, "utf8"));
 const org = snapshot.organization_id;
 const responses = snapshot.responses;
 
-const refusalId = "37041e46-d758-47c5-b4b6-c8609f5af5a6";
-const coldId = "3746dede-2f29-4fe4-a2f3-709b967865c8";
+const catalog = snapshot.scenarios?.catalog;
+const coldThread = catalog?.assistant_threads?.find((row) => row.title === "Cold-chain policy");
+function conversationIdFromReplayKey(key) {
+  const parts = key.split("/");
+  const idx = parts.indexOf("conversations");
+  return idx >= 0 ? parts[idx + 1] : undefined;
+}
+
+const glacierReplayKey = Object.keys(snapshot.stream_replays || {}).find((key) =>
+  key.includes("Glacier-class satellite"),
+);
+const coldReplayKey = Object.keys(snapshot.stream_replays || {}).find((key) =>
+  key.includes("cold-chain handling"),
+);
+const refusalId = glacierReplayKey ? conversationIdFromReplayKey(glacierReplayKey) : undefined;
+const coldId = coldThread?.conversation_id || (coldReplayKey ? conversationIdFromReplayKey(coldReplayKey) : undefined);
+if (!coldId || !refusalId) {
+  console.error("Could not resolve cold-chain or refusal conversation ids from snapshot");
+  process.exit(1);
+}
 
 const refusalText =
   "That topic is not part of the recorded Summit Lane showcase. Use the listed example questions or open Knowledge to browse stored documents.";
+
+function warehouseDocumentId() {
+  const docsKey = Object.keys(responses).find((key) => key.includes("/documents?page="));
+  const items = docsKey ? responses[docsKey]?.body?.items : null;
+  if (!Array.isArray(items)) return "";
+  const match = items.find((item) => item.title === "Warehouse service overview");
+  return match?.id ?? "";
+}
+
+const warehouseDocId = warehouseDocumentId();
+const warehouseChunkId = "ce8b6cc3-showcase-warehouse-cold-chain";
+const warehouseExcerpt = "Cold-chain cargo uses the chilled bays with temperature logging.";
+const warehouseSources = warehouseDocId
+  ? [
+      {
+        kind: "document",
+        title: "Warehouse service overview",
+        document_id: warehouseDocId,
+        chunk_id: warehouseChunkId,
+        excerpt: warehouseExcerpt,
+      },
+    ]
+  : [];
 
 const coldFirstKey = `POST /api/v1/organizations/${org}/conversations/${coldId}/messages/stream::{"content": "What does our warehouse policy require for cold-chain handling?"}`;
 const coldSecondKey = `POST /api/v1/organizations/${org}/conversations/${coldId}/messages/stream::{"content": "Cite the storage and logging requirements briefly."}`;
@@ -38,7 +79,7 @@ const coldSecondAnswer =
 const warehouseAnswer = {
   content:
     "Summit Lane Group provides ambient, chilled, and bonded storage. Cold-chain cargo uses the chilled bays with temperature logging. Onboarding covers contract review, site survey, and access credentials (typically 10–15 business days after contract review).",
-  sources: coldSecond.message.sources,
+  sources: warehouseSources.length ? warehouseSources : coldSecond.message.sources,
   steps: [
     {
       detail: "Retrieved passages from Warehouse service overview",
@@ -108,13 +149,48 @@ const coldMessages = [
   msg("assistant", coldSecondAnswer, {
     id: coldSecond.message.id,
     created_at: coldSecond.message.created_at,
-    sources: coldSecond.message.sources,
+    sources: warehouseSources.length ? warehouseSources : coldSecond.message.sources,
     steps: coldSecond.message.steps,
   }),
 ];
 
 if (coldSecond?.message) {
   coldSecond.message.content = coldSecondAnswer;
+  if (warehouseSources.length) {
+    coldSecond.message.sources = JSON.parse(JSON.stringify(warehouseSources));
+  }
+}
+
+if (warehouseDocId) {
+  const previewKey = `GET /api/v1/organizations/${org}/documents/${warehouseDocId}/preview`;
+  if (!responses[previewKey]) {
+    responses[previewKey] = {
+      status: 200,
+      body: {
+        document_id: warehouseDocId,
+        text: "Summit Lane Group warehouse services include ambient, chilled, and bonded storage. Cold-chain cargo uses the chilled bays with temperature logging.",
+        truncated: false,
+      },
+    };
+  }
+  const chunksKey = `GET /api/v1/organizations/${org}/documents/${warehouseDocId}/chunks`;
+  if (!responses[chunksKey]) {
+    responses[chunksKey] = {
+      status: 200,
+      body: {
+        items: [
+          {
+            id: warehouseChunkId,
+            chunk_index: 0,
+            content: warehouseExcerpt,
+            page_number: 1,
+            section_path: null,
+            embedding_model: "showcase-recorded",
+          },
+        ],
+      },
+    };
+  }
 }
 
 responses[`GET /api/v1/organizations/${org}/conversations/${coldId}`] = {

@@ -54,6 +54,7 @@ from app.domains.intelligence import service as intelligence
 from app.domains.knowledge.models import Chunk, Document
 from app.domains.onboarding.models import OrganizationSetup
 from app.domains.provenance.origin import Origin
+from app.scripts import flagship_scenarios as scenarios
 from app.scripts.schema import describe
 
 FLAGSHIP_SLUG = "atlas-demo"
@@ -383,9 +384,7 @@ def _clear_flagship(db: Session, organization_id: uuid.UUID) -> None:
 
 
 def _company_name(index: int) -> str:
-    root = _COMPANY_ROOTS[index % len(_COMPANY_ROOTS)]
-    suffix = _SUFFIXES[index % len(_SUFFIXES)]
-    return f"{root} {suffix}"
+    return scenarios.company_name(index)
 
 
 def _lead_status_for_stage(stage: str, position: int) -> LeadStatus:
@@ -427,15 +426,19 @@ def populate_flagship(
     contacts: list[Contact] = []
     for index in range(COMPANY_COUNT):
         name = _company_name(index)
-        slug = name.lower().replace(" ", "-").replace(".", "")
-        industry = _INDUSTRIES[index % len(_INDUSTRIES)]
+        slug = scenarios.company_slug(name)
+        industry = scenarios.industry_for(index)
+        brief = scenarios.brief_for(industry)
         created = now - _days(118 - index * 3, (index * 7) % 24)
         company = Company(
             organization_id=organization.id,
             name=name,
             industry=industry,
             website=f"https://{slug}.example",
-            notes=f"{industry} customer account. Fictional record for workspace review.",
+            notes=(
+                f"{name} is a {industry.lower()} account using Summit Lane for {brief['offer']}. "
+                f"Operating constraint: {brief['constraint']}."
+            ),
             origin=Origin.operational,
             created_at=created,
             updated_at=created + _days(1),
@@ -444,24 +447,25 @@ def populate_flagship(
         db.flush()
         companies.append(company)
         members: list[Contact] = []
-        for contact_index in range(2 if index % 3 else 1):
+        for contact_index in range(2):
             # Offset first/last independently, then step past any pair already used so that
             # every contact in the workspace has a distinct full name.
-            first_i = (index * 3 + contact_index * 5) % len(_FIRST_NAMES)
-            last_i = (index * 7 + contact_index * 11 + 3) % len(_LAST_NAMES)
-            while f"{_FIRST_NAMES[first_i]} {_LAST_NAMES[last_i]}" in used_names:
-                last_i = (last_i + 1) % len(_LAST_NAMES)
-                if f"{_FIRST_NAMES[first_i]} {_LAST_NAMES[last_i]}" in used_names:
-                    first_i = (first_i + 1) % len(_FIRST_NAMES)
-            first, last = _FIRST_NAMES[first_i], _LAST_NAMES[last_i]
+            first_i = (index * 3 + contact_index * 5) % len(scenarios.FIRST_NAMES)
+            last_i = (index * 7 + contact_index * 11 + 3) % len(scenarios.LAST_NAMES)
+            while f"{scenarios.FIRST_NAMES[first_i]} {scenarios.LAST_NAMES[last_i]}" in used_names:
+                last_i = (last_i + 1) % len(scenarios.LAST_NAMES)
+                if f"{scenarios.FIRST_NAMES[first_i]} {scenarios.LAST_NAMES[last_i]}" in used_names:
+                    first_i = (first_i + 1) % len(scenarios.FIRST_NAMES)
+            first, last = scenarios.FIRST_NAMES[first_i], scenarios.LAST_NAMES[last_i]
             used_names.add(f"{first} {last}")
             contact_created = created + _days(contact_index + 1, (contact_index + 1) * 5)
             contact = Contact(
                 organization_id=organization.id,
                 company_id=company.id,
                 full_name=f"{first} {last}",
-                email=f"{first.lower()}.{last.lower()}{index}{contact_index}@{slug}.example",
-                title=_CONTACT_TITLES[contact_index % len(_CONTACT_TITLES)],
+                email=f"{first.lower()}.{last.lower()}@{slug}.example",
+                phone=scenarios.contact_phone(len(contacts)),
+                title=scenarios.CONTACT_TITLES[(index + contact_index) % len(scenarios.CONTACT_TITLES)],
                 origin=Origin.operational,
                 created_at=contact_created,
                 updated_at=contact_created,
@@ -501,8 +505,11 @@ def populate_flagship(
             )
         else:
             updated = max(created, now - _days((index % 9) + 1, 2))
-        kind = _LEAD_KINDS[index % len(_LEAD_KINDS)]
-        title = f"{company.name.split()[0]} {kind}"
+        scenario = scenarios.scenario_for(index)
+        values = scenarios.scenario_values(
+            company=company.name, contact=contact.full_name, industry=company.industry or ""
+        )
+        title = scenarios.fill(scenario["lead"], **values)
         lead = Lead(
             organization_id=organization.id,
             company_id=company.id,
@@ -511,7 +518,7 @@ def populate_flagship(
             title=title,
             status=status,
             source=_SOURCES[index % len(_SOURCES)],
-            notes=_LEAD_NOTES[status],
+            notes=scenarios.fill(scenario["lead_note"], **values),
             origin=Origin.operational,
             created_at=created,
             updated_at=updated,
@@ -521,16 +528,18 @@ def populate_flagship(
         leads.append(lead)
         lead_company.append(company)
         lead_contact.append(contact)
-        if index % 4 == 0:
+        if index % 3 == 0:
             db.add(
                 Interaction(
                     organization_id=organization.id,
                     lead_id=lead.id,
-                    author_user_id=owner.id,
-                    kind=InteractionKind.note,
-                    body=_INTERACTION_BODIES[status].format(title=title),
+                    author_user_id=owner.id if index % 2 == 0 else staff.id,
+                    kind=(InteractionKind.call, InteractionKind.email, InteractionKind.note)[
+                        (index // 3) % 3
+                    ],
+                    body=scenarios.fill(scenario["interaction"], **values),
                     origin=Origin.operational,
-                    created_at=min(updated, created + _days(1 + (index // 4) % 9)),
+                    created_at=min(updated, created + _days(1 + (index // 3) % 9)),
                 )
             )
             interactions += 1
@@ -543,9 +552,15 @@ def populate_flagship(
         created = min(now - _days(1), lead.created_at + _days(1 + index % 10))
         updated = max(created, min(now - timedelta(hours=1), created + _days(2 + index % 15)))
         closed = stage in ("won", "lost")
+        lead_scenario = scenarios.scenario_for(index * LEADS_PER_COMPANY)
+        lead_values = scenarios.scenario_values(
+            company=company.name,
+            contact=lead_contact[index * LEADS_PER_COMPANY].full_name,
+            industry=company.industry or "",
+        )
         opportunity = Opportunity(
             organization_id=organization.id,
-            title=f"{company.name} {stage} opportunity",
+            title=scenarios.fill(lead_scenario["opportunity"], **lead_values),
             company_id=company.id,
             contact_id=lead.contact_id,
             lead_id=lead.id,
@@ -571,13 +586,19 @@ def populate_flagship(
     inquiries = 0
     for index in range(INQUIRY_COUNT):
         lead = leads[index]
+        company = lead_company[index]
+        contact = lead_contact[index]
+        scenario = scenarios.scenario_for(index)
+        values = scenarios.scenario_values(
+            company=company.name, contact=contact.full_name, industry=company.industry or ""
+        )
         db.add(
             Inquiry(
                 organization_id=organization.id,
                 company_id=lead.company_id,
                 lead_id=lead.id,
-                subject=f"Customer question: {lead.title}",
-                body=_INQUIRY_BODIES[index % len(_INQUIRY_BODIES)],
+                subject=scenarios.fill(scenario["inquiry_subject"], **values),
+                body=scenarios.fill(scenario["inquiry_body"], **values),
                 origin=Origin.operational,
                 created_at=min(now - timedelta(hours=2), lead.created_at + _days(1 + index % 14)),
             )
@@ -587,6 +608,12 @@ def populate_flagship(
     opportunity_by_lead = {item.lead_id: item for item in opportunities}
     for index in range(TASK_COUNT):
         lead = leads[index]
+        company = lead_company[index]
+        contact = lead_contact[index]
+        scenario = scenarios.scenario_for(index)
+        values = scenarios.scenario_values(
+            company=company.name, contact=contact.full_name, industry=company.industry or ""
+        )
         due = now + _days(-5 if index % 9 == 0 else 3 + index)
         created = min(
             due - _days(1),
@@ -600,8 +627,8 @@ def populate_flagship(
                 lead_id=lead.id,
                 contact_id=lead.contact_id,
                 opportunity_id=linked.id if linked is not None else None,
-                title=f"Follow up: {lead.title}",
-                description=_TASK_DESCRIPTIONS[index % len(_TASK_DESCRIPTIONS)],
+                title=scenarios.fill(scenario["task"], **values),
+                description=scenarios.fill(scenario["task_detail"], **values),
                 due_at=due,
                 status="open" if due >= now else "overdue",
                 priority="high" if index % 7 == 0 else "normal",
@@ -626,7 +653,14 @@ def populate_flagship(
             organization_id=organization.id,
             contact_id=contact.id,
             lead_id=lead.id,
-            subject=f"{company.name}: {lead.title}",
+            subject=scenarios.fill(
+                scenarios.scenario_for(index)["conversation_subject"],
+                **scenarios.scenario_values(
+                    company=company.name,
+                    contact=contact.full_name,
+                    industry=company.industry or "",
+                ),
+            ),
             channel=channel,
             status=(
                 InboxStatus.open
@@ -644,14 +678,17 @@ def populate_flagship(
         db.flush()
         conversations.append(conversation)
         provider = f"review-inbox-{index}"
-        variants = _INBOUND_MESSAGES[channel]
+        scenario = scenarios.scenario_for(index)
+        values = scenarios.scenario_values(
+            company=company.name, contact=contact.full_name, industry=company.industry or ""
+        )
         db.add(
             InboxMessage(
                 organization_id=organization.id,
                 conversation_id=conversation.id,
                 sender=contact.email,
                 recipient="inbox@summitlane.example",
-                body=variants[(index // len(channels)) % len(variants)],
+                body=scenarios.fill(scenario["inbound"], **values),
                 direction="inbound",
                 channel=channel,
                 delivery_status="received",
@@ -663,9 +700,9 @@ def populate_flagship(
             InboxMessage(
                 organization_id=organization.id,
                 conversation_id=conversation.id,
-                sender=staff.email,
+                sender=staff.email if conversation.assigned_to == staff.id else owner.email,
                 recipient=contact.email,
-                body="Thank you. A teammate will prepare a reviewed response shortly.",
+                body=scenarios.fill(scenario["reply"], **values),
                 direction="outbound",
                 channel=channel,
                 delivery_status="accepted",
@@ -673,6 +710,23 @@ def populate_flagship(
                 created_at=outbound_at,
             )
         )
+        if index % 3 == 0:
+            follow_at = outbound_at + timedelta(hours=5)
+            conversation.updated_at = follow_at
+            db.add(
+                InboxMessage(
+                    organization_id=organization.id,
+                    conversation_id=conversation.id,
+                    sender=contact.email,
+                    recipient="inbox@summitlane.example",
+                    body=scenarios.fill(scenario["follow_up"], **values),
+                    direction="inbound",
+                    channel=channel,
+                    delivery_status="received",
+                    provider_message_id=f"{provider}-follow",
+                    created_at=follow_at,
+                )
+            )
 
     # Backdated when inserted: a later update would be restamped by the table trigger.
     stamps = {

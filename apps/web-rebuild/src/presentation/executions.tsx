@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Background, Controls, ReactFlow } from "@xyflow/react";
-import { ChevronLeft, ChevronRight, CircleAlert, RefreshCw, RotateCcw, ShieldCheck, Square, X } from "lucide-react";
+import { AlertTriangle, ChevronLeft, ChevronRight, CircleAlert, LoaderCircle, RefreshCw, RotateCcw, ShieldCheck, Square, X } from "lucide-react";
 import {
   cancelAutomationStudioRun,
   failureMessage,
@@ -28,7 +28,7 @@ import {
   type ExecutionState,
 } from "@/data/executions";
 import type { CrmTarget } from "@/data/crmQuery";
-import { Badge, Button } from "./components";
+import { Badge, Button, ModuleHeading, ModuleMetric, ModuleMetrics } from "./components";
 import { humanize, studioNodeTypes, toFlowEdges, toFlowNodes } from "./studioGraph";
 
 export type ExecutionLinks = {
@@ -99,16 +99,22 @@ export function ExecutionsWorkspace({ focusRunId, workflowId, embedded, entry, .
   const Container = embedded ? "div" : "main";
 
   return (
-    <Container className={embedded ? "ex ex-embedded" : "module-main ex"}>
+    <Container className={embedded ? "ex ex-embedded" : "module-main ex module-recovery"}>
       {embedded ? null : (
-        <div className="module-heading">
-          <div>
-            <div className="eyebrow">Automation</div>
-            <h1>Executions</h1>
-            <p>Every agent run, requested action and workflow run, with what each one actually did.</p>
-          </div>
-        </div>
+        <ModuleHeading
+          kicker="Automation"
+          title="Executions"
+          description="Every agent run, requested action and workflow run, with what each one actually did."
+        />
       )}
+      {!embedded && data ? (
+        <ModuleMetrics secondary className="ex-summary">
+          <ModuleMetric label="Succeeded" value={counts.succeeded ?? 0} detail="Recorded completions" />
+          <ModuleMetric label="Failed" value={counts.failed ?? 0} detail="Needs inspection" icon={AlertTriangle} />
+          <ModuleMetric label="Awaiting approval" value={counts.awaiting_approval ?? 0} detail="Paused for review" icon={ShieldCheck} />
+          <ModuleMetric label="Running or queued" value={(counts.running ?? 0) + (counts.queued ?? 0)} detail="In progress now" icon={LoaderCircle} />
+        </ModuleMetrics>
+      ) : null}
       <div className="ex-filters" role="group" aria-label="Execution filters">
         {workflowId ? null : (
           <label className="field">

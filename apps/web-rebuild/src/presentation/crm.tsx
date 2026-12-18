@@ -62,13 +62,13 @@ export type CrmViewState = { query: CrmQuery; view: "table" | "board" };
 export type CrmEntry = { section: CrmSection; target: CrmTarget | null; nonce: number };
 
 const SECTIONS: { label: CrmSection; short: string; icon: LucideIcon; singular: string; blurb: string }[] = [
-  { label: "Companies", short: "Companies", icon: Building2, singular: "company", blurb: "Organizations, their people and the work connected to them." },
-  { label: "Contacts", short: "Contacts", icon: Contact, singular: "contact", blurb: "People, roles and how to reach them." },
-  { label: "Leads", short: "Leads", icon: Target, singular: "lead", blurb: "Qualify prospects and keep every lead owned and moving." },
-  { label: "Opportunities", short: "Opportunities", icon: Columns3, singular: "opportunity", blurb: "Deals in flight, by stage, value and expected close." },
-  { label: "Tasks", short: "Tasks", icon: CalendarCheck, singular: "task", blurb: "Customer-related work with owners and deadlines." },
+  { label: "Companies", short: "Companies", icon: Building2, singular: "company", blurb: "Accounts, their people, and the work in progress." },
+  { label: "Contacts", short: "Contacts", icon: Contact, singular: "contact", blurb: "People, roles, and how the team reaches them." },
+  { label: "Leads", short: "Leads", icon: Target, singular: "lead", blurb: "Open prospects, owners, and the next commercial step." },
+  { label: "Opportunities", short: "Opportunities", icon: Columns3, singular: "opportunity", blurb: "Deals by stage, value, and expected close." },
+  { label: "Tasks", short: "Tasks", icon: CalendarCheck, singular: "task", blurb: "Follow-ups with owners and due dates." },
   { label: "Customer inquiries", short: "Inquiries", icon: Inbox, singular: "inquiry", blurb: "Questions received from customers." },
-  { label: "Customer interactions", short: "Interactions", icon: MessageSquareText, singular: "interaction", blurb: "Calls, emails and notes recorded against leads." },
+  { label: "Customer interactions", short: "Interactions", icon: MessageSquareText, singular: "interaction", blurb: "Calls, emails, and notes recorded against leads." },
 ];
 
 const ARCHIVABLE: CrmSection[] = ["Companies", "Contacts", "Leads", "Opportunities", "Customer inquiries"];
@@ -350,7 +350,14 @@ export function CRMWorkspace({
 
       <nav className="crm-tabs" aria-label="CRM sections">
         {SECTIONS.map(({ label, short, icon: Icon }) => (
-          <button type="button" className={section === label ? "active" : ""} aria-current={section === label ? "page" : undefined} key={label} onClick={() => { if (label !== section) { setStack([]); onSectionChange(label); } }}>
+          <button type="button" className={section === label ? "active" : ""} aria-current={section === label ? "page" : undefined} key={label} onClick={() => {
+            if (label === section) return;
+            setStack([]);
+            setSelected([]);
+            setFiltersOpen(false);
+            setState(views[label] ?? { query: defaultQuery(label), view: "table" });
+            onSectionChange(label);
+          }}>
             <Icon size={15} aria-hidden="true" /><span>{short}</span>
           </button>
         ))}

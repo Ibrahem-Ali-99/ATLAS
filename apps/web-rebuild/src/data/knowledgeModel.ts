@@ -69,3 +69,17 @@ export function processingStep(lifecycle: Lifecycle): number | null {
   if (lifecycle === "indexing" || lifecycle === "replacing") return 2;
   return null;
 }
+
+export type DocumentVisual = "pdf" | "text" | "sheet" | "image" | "archive" | "generic";
+
+export function documentVisual(filename: string, mediaType?: string | null): DocumentVisual {
+  const lower = filename.toLowerCase();
+  const type = (mediaType ?? "").toLowerCase();
+  if (lower.endsWith(".pdf") || type.includes("pdf")) return "pdf";
+  if (/\.(xlsx?|csv)$/i.test(lower) || type.includes("spreadsheet") || type.includes("csv"))
+    return "sheet";
+  if (/\.(png|jpe?g|gif|webp)$/i.test(lower) || type.startsWith("image/")) return "image";
+  if (/\.(zip|tar|gz)$/i.test(lower)) return "archive";
+  if (/\.(txt|md|rtf)$/i.test(lower) || type.startsWith("text/")) return "text";
+  return "generic";
+}

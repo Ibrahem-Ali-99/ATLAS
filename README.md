@@ -12,11 +12,15 @@ Release identifier: `atlas-2.0.0-rc.1` (Git tag `v2.0.0-rc.1` on `main` when pub
 
 ## Engineering showcase (GitHub Pages)
 
-The static interactive showcase uses the canonical client (`apps/web-rebuild`), recorded Summit Lane deterministic fixtures, and simulated mutations. It does not run the API or paid inference on Pages. Build with `npm run build:showcase --prefix apps/web-rebuild`. Record or refresh fixtures with `uv run --directory apps/api python -m app.scripts.record_showcase_fixture`. Publishing is manual via `.github/workflows/showcase-pages.yml`. The full stack remains available through local development and optional portfolio Compose.
+**Live site:** [https://ibrahem-ali-99.github.io/ATLAS/](https://ibrahem-ali-99.github.io/ATLAS/) — marketing pages plus an interactive Summit Lane workspace backed by **56** recorded API responses (`showcase/fixtures/snapshot.json`). Approve/reject and new Assistant turns are simulated in the browser session only; reload restores the snapshot.
+
+The static showcase uses the canonical client (`apps/web-rebuild`), deterministic `double` fixtures, and the experience-recovery module shell (Overview-aligned headings and metrics across CRM, campaigns, monitoring, Automation Studio, and the rest of the desk). It does not run FastAPI, PostgreSQL, or paid inference on Pages.
+
+Build: `npm run build:showcase --prefix apps/web-rebuild` (set `SHOWCASE_BASE_PATH=/ATLAS` for production). Record or refresh fixtures: `uv run --directory apps/api python -m app.scripts.record_showcase_fixture`. Validate: `uv run --directory apps/api python -m app.scripts.validate_showcase_fixture`. Capture marketing screenshots: `npm run capture:showcase-screenshots --prefix apps/web-rebuild`. CI publishes via `.github/workflows/showcase-pages.yml` on `main`. Details: [docs/SHOWCASE.md](docs/SHOWCASE.md) and [docs/evidence/experience-recovery-qualification.md](docs/evidence/experience-recovery-qualification.md).
 
 ## Product overview
 
-Qualified interface captures for the current release are under `docs/evidence/stage-6/`. They show the workspace overview, CRM pipeline, grounded Assistant responses, Intelligence Center, Automation Studio, approvals, industry configuration, and sandbox billing on fictional data.
+Current portfolio captures for the public showcase are under `docs/evidence/showcase-screenshots/` (generated from the static build) and `apps/web-rebuild/public/portfolio/` (embedded on the landing page). Historical Stage 6 captures remain in `docs/evidence/stage-6/`. All images are viewport captures of the canonical client on fictional Summit Lane data, not a separate mock UI.
 
 ## Operating modes
 

@@ -43,7 +43,7 @@ import {
   type WorkspaceIndustry,
 } from "@/data/resources";
 import { appConfig } from "./appConfig";
-import { Avatar, Badge, Button, Modal } from "./components";
+import { Avatar, Badge, Button, Modal, ModuleHeading } from "./components";
 
 export type SettingsSection =
   | "general"
@@ -323,17 +323,14 @@ export function SettingsWorkspace({
     "Not applied";
 
   return (
-    <main className="module-main settings-main">
-      <div className="module-heading">
-        <div>
-          <div className="eyebrow">
-            <span className="live-dot" /> Workspace administration
-          </div>
-          <h1>Settings</h1>
-          <p>Workspace preferences, personal account controls, and administrative records.</p>
-        </div>
-        {dirty ? <Badge tone="amber">Unsaved changes</Badge> : <Badge tone="purple"><ShieldCheck size={13} /> Settings</Badge>}
-      </div>
+    <main className="module-main settings-main module-recovery">
+      <ModuleHeading
+        kicker={<><span className="live-dot" /> Workspace administration</>}
+        title="Settings"
+        description="Workspace preferences, personal account controls, and administrative records."
+      >
+        {dirty ? <Badge tone="amber">Unsaved changes</Badge> : <Badge tone="purple"><ShieldCheck size={13} /> Saved</Badge>}
+      </ModuleHeading>
 
       <div className="settings-layout">
         <nav className="settings-nav" aria-label="Settings sections">

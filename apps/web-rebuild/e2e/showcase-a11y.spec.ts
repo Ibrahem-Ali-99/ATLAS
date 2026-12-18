@@ -4,7 +4,7 @@ import { expect, test } from "@playwright/test";
 async function openWorkspace(page: import("@playwright/test").Page) {
   await page.goto("site/");
   await page.getByRole("button", { name: "Open interactive showcase" }).first().click();
-  await expect(page).toHaveURL(/\/workspace\/?$/);
+  await expect(page).toHaveURL(/\/workspace\/?(\?|$)/);
 }
 
 async function analyze(page: import("@playwright/test").Page, label: string) {
@@ -44,8 +44,9 @@ test.describe("Showcase accessibility (axe, incl. color-contrast)", () => {
     await page.locator(".run-drawer").waitFor({ state: "detached" });
 
     await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("button", { name: "Automation Studio" }).click();
-    await page.getByRole("heading", { name: "Visual workflow builder" }).waitFor();
-    await page.locator(".studio-node strong").first().waitFor();
+    await page.locator(".automation-studio-main.studio-editor-mode .studio-node strong").first().waitFor({
+      timeout: 30_000,
+    });
     await analyze(page, "automation-studio");
 
     await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("button", { name: "Executions" }).click();

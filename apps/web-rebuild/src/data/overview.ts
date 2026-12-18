@@ -2,6 +2,8 @@ import { apiFetch } from "@/data/client";
 import {
   buildAttention,
   buildPipeline,
+  describeAgentActivity,
+  leadWinRate,
   mergeActivity,
   type ActivityEvent,
   type AttentionItem,
@@ -14,6 +16,8 @@ type Analytics = {
   companies_total: number;
   leads_total: number;
   lead_metrics: { total: number; active: number; won: number; lost: number; unqualified: number; converted: number; unassigned_active?: number };
+  conversion?: { won: number; lost?: number; denominator: number; rate: number | null };
+  pipeline?: { open: { currency: string; count: number; valued_count: number; value: number | null; weighted_count: number; weighted_value: number | null }[] };
   executions?: { current_by_state: Record<string, number> };
   inquiries_total: number;
   lead_status: StatusCount[];
@@ -28,8 +32,18 @@ type Analytics = {
 type Page<T> = { items: T[]; total: number };
 type Company = { id: string; name: string };
 type Lead = { id: string; company_id: string | null; title: string; owner_user_id: string | null; status: string };
-type Approval = { id: string; action_type: string; payload: Record<string, unknown>; created_at?: string };
+type Approval = {
+  id: string;
+  action_type: string;
+  payload: Record<string, unknown>;
+  created_at?: string;
+  status?: string;
+  expires_at?: string;
+  run_id?: string | null;
+  context?: { effective_status?: string; expired?: boolean };
+};
 type OpportunityRecord = OpportunityInput & { id: string };
+type AgentRunRow = { id: string; status: string; inquiry_id: string; inquiry_subject?: string; updated_at: string };
 
 export type ApprovalItem = {
   id: string;
@@ -49,6 +63,7 @@ export type OverviewSnapshot = {
   pendingApprovals: number;
   approvalsTotal: number;
   pipeline: PipelineSummary;
+  leadOutcomes: { won: number; lost: number; closed: number; rate: number | null };
   attention: AttentionItem[];
   approvals: ApprovalItem[];
   events: ActivityEvent[];
@@ -214,12 +229,14 @@ function approvalRequest(action: string, payload: Record<string, unknown>, resol
 
 export async function loadOverview(organizationId: string, period: string): Promise<OverviewSnapshot> {
   const query = new URLSearchParams({ scope: "all", period });
-  const [analytics, companies, leads, approvals, opportunities] = await Promise.all([
+  const [analytics, companies, leads, approvals, opportunities, runs, approvalHistory] = await Promise.all([
     apiFetch<Analytics>(org(organizationId, `/analytics?${query.toString()}`)),
     apiFetch<Page<Company>>(org(organizationId, "/companies?page=1&page_size=100")),
     apiFetch<Page<Lead>>(org(organizationId, "/leads?page=1&page_size=100")),
     apiFetch<Page<Approval>>(org(organizationId, "/approvals?page=1&status=pending&page_size=20")),
     apiFetch<OpportunityRecord[]>(org(organizationId, "/opportunities")),
+    apiFetch<Page<AgentRunRow>>(org(organizationId, "/agent-runs?page=1&scope=all")).catch(() => ({ items: [], total: 0 })),
+    apiFetch<Page<Approval>>(org(organizationId, "/approvals?page=1&page_size=20")).catch(() => ({ items: [], total: 0 })),
   ]);
   const companyName = new Map(companies.items.map((company) => [company.id, company.name]));
   const leadById = new Map(leads.items.map((lead) => [lead.id, lead]));
@@ -247,6 +264,12 @@ export async function loadOverview(organizationId: string, period: string): Prom
       request: approvalRequest(approval.action_type, payload, resolved),
     };
   });
+  const runById = new Map(runs.items.map((run) => [run.id, run]));
+  const approvalsByRun = new Map<string, Approval[]>();
+  for (const approval of approvalHistory.items) {
+    if (!approval.run_id) continue;
+    approvalsByRun.set(approval.run_id, [...(approvalsByRun.get(approval.run_id) ?? []), approval]);
+  }
   const events: ActivityEvent[] = [
     ...analytics.recent_interactions.map((item): ActivityEvent => {
       const lead = leadById.get(item.lead_id);
@@ -255,24 +278,37 @@ export async function loadOverview(organizationId: string, period: string): Prom
         id: `interaction-${item.id}`,
         kind: "interaction",
         title: lead?.title ?? kind,
-        detail: `${kind}${item.summary ? ` · ${humanizeIsoTimestamps(item.summary)}` : ""}`,
+        detail: item.summary ? humanizeIsoTimestamps(item.summary) : kind,
         at: item.created_at,
         target: "lead",
         leadId: item.lead_id,
         leadTitle: lead?.title,
+        category: kind === "Note" ? "CRM note" : `CRM ${kind.toLowerCase()}`,
+        tone: "accent",
       };
     }),
-    ...(analytics.recent_agent_activity ?? []).map((item): ActivityEvent => ({
-      id: `run-${item.id}`,
-      kind: "agent_run",
-      title: "Agent run",
-      detail: `Status: ${item.status.replaceAll("_", " ")}`,
-      at: item.updated_at,
-      target: "agentRuns",
-    })),
+    ...(analytics.recent_agent_activity ?? []).map((item): ActivityEvent => {
+      const run = runById.get(item.id);
+      const described = describeAgentActivity(run?.status ?? item.status, (approvalsByRun.get(item.id) ?? []).map((approval) => ({
+        run_id: approval.run_id,
+        status: approval.status ?? "pending",
+        expires_at: approval.expires_at,
+        context: approval.context,
+      })));
+      return {
+        id: `run-${item.id}`,
+        kind: "agent_run",
+        title: run?.inquiry_subject?.trim() || "Agent run",
+        detail: described.detail,
+        at: item.updated_at,
+        target: "agentRuns",
+        category: described.category,
+        tone: described.tone,
+      };
+    }),
     ...approvals.items.flatMap((approval): ActivityEvent[] =>
       approval.created_at
-        ? [{ id: `approval-${approval.id}`, kind: "approval", title: approvalTitle(approval.action_type), detail: "Approval requested", at: approval.created_at, target: "approvals" }]
+        ? [{ id: `approval-${approval.id}`, kind: "approval", title: approvalTitle(approval.action_type), detail: "Approval requested", at: approval.created_at, target: "approvals", category: "Approval", tone: "warn" }]
         : [],
     ),
   ];
@@ -286,6 +322,7 @@ export async function loadOverview(organizationId: string, period: string): Prom
     pendingApprovals: analytics.approvals.pending,
     approvalsTotal,
     pipeline: buildPipeline(opportunities),
+    leadOutcomes: leadWinRate(analytics.lead_metrics.won, analytics.lead_metrics.lost),
     attention: buildAttention({
       pendingApprovals: analytics.approvals.pending,
       overdueTasks: analytics.sales.tasks_overdue ?? 0,

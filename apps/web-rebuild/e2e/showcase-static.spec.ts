@@ -23,7 +23,7 @@ async function assertShowcaseHealthy(page: import("@playwright/test").Page) {
 async function openWorkspace(page: import("@playwright/test").Page) {
   await page.goto("site/");
   await page.getByRole("button", { name: "Open interactive showcase" }).first().click();
-  await expect(page).toHaveURL(/\/workspace\/?$/);
+  await expect(page).toHaveURL(/\/workspace\/?(\?|$)/);
   await expect(page.getByRole("heading", { level: 1, name: /^Overview$/ })).toBeVisible();
   await assertShowcaseHealthy(page);
 }
@@ -93,7 +93,7 @@ test.describe("GitHub Pages showcase static export", () => {
     await openWorkspace(page);
     await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("button", { name: "CRM" }).click();
     await expect(page.getByRole("heading", { name: "Companies" })).toBeVisible();
-    await expect(page.getByText("Atlas Co.", { exact: true })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText("Harborline Holdings", { exact: true })).toBeVisible({ timeout: 15_000 });
     await assertShowcaseHealthy(page);
   });
 
@@ -109,11 +109,12 @@ test.describe("GitHub Pages showcase static export", () => {
     // Enters without the shared Overview heading check, which covers a different screen.
     await page.goto("site/");
     await page.getByRole("button", { name: "Open interactive showcase" }).first().click();
-    await expect(page).toHaveURL(/\/workspace\/?$/);
+    await expect(page).toHaveURL(/\/workspace\/?(\?|$)/);
     const nav = page.getByRole("navigation", { name: "Primary navigation" });
     await nav.getByRole("button", { name: "Automation Studio" }).click();
-    await expect(page.getByRole("heading", { name: "Visual workflow builder" })).toBeVisible();
-    await expect(page.locator(".studio-node strong").first()).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator(".automation-studio-main.studio-editor-mode .studio-node strong").first()).toBeVisible({
+      timeout: 30_000,
+    });
     await nav.getByRole("button", { name: "Executions" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Executions" })).toBeVisible();
     await page.getByLabel("Source").selectOption("studio_run");

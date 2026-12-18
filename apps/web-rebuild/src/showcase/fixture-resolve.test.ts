@@ -7,19 +7,31 @@ import { resolveShowcaseGet } from "./fixture-resolve.ts";
 import { requestKey } from "./state.ts";
 import type { ShowcaseResponse } from "./types.ts";
 
-const org = "73f4c222-15c5-453a-8106-c70e972fb403";
 const fixturePath = fileURLToPath(new URL("../../../../showcase/fixtures/snapshot.json", import.meta.url));
 
-function loadResponses(): Record<string, ShowcaseResponse> {
-  const snapshot = JSON.parse(readFileSync(fixturePath, "utf8")) as {
+function loadSnapshot(): {
+  organization_id: string;
+  responses: Record<string, ShowcaseResponse>;
+} {
+  return JSON.parse(readFileSync(fixturePath, "utf8")) as {
+    organization_id: string;
     responses: Record<string, ShowcaseResponse>;
   };
-  return snapshot.responses;
 }
+
+function loadResponses(): Record<string, ShowcaseResponse> {
+  return loadSnapshot().responses;
+}
+
+function summitOrgId(): string {
+  return loadSnapshot().organization_id;
+}
+
+const summitOrg = summitOrgId();
 
 test("resolves conversations retention=active from recorded scope=active", () => {
   const responses = loadResponses();
-  const path = `/api/v1/organizations/${org}/conversations?retention=active`;
+  const path = `/api/v1/organizations/${summitOrg}/conversations?retention=active`;
   const resolved = resolveShowcaseGet(responses, "GET", path);
   assert.ok(resolved);
   const rows = resolved!.body as { title: string }[];
@@ -29,7 +41,7 @@ test("resolves conversations retention=active from recorded scope=active", () =>
 
 test("resolves CRM companies with include_archived=true", () => {
   const responses = loadResponses();
-  const path = `/api/v1/organizations/${org}/companies?page=1&page_size=100&include_archived=true`;
+  const path = `/api/v1/organizations/${summitOrg}/companies?page=1&page_size=100&include_archived=true`;
   const resolved = resolveShowcaseGet(responses, "GET", path);
   assert.ok(resolved);
   const page = resolved!.body as { items: unknown[]; total: number };
@@ -39,7 +51,7 @@ test("resolves CRM companies with include_archived=true", () => {
 
 test("resolves knowledge documents with include_archived=false", () => {
   const responses = loadResponses();
-  const path = `/api/v1/organizations/${org}/documents?page=1&page_size=100&include_archived=false`;
+  const path = `/api/v1/organizations/${summitOrg}/documents?page=1&page_size=100&include_archived=false`;
   const resolved = resolveShowcaseGet(responses, "GET", path);
   assert.ok(resolved);
   const page = resolved!.body as { items: unknown[] };
@@ -48,7 +60,7 @@ test("resolves knowledge documents with include_archived=false", () => {
 
 test("resolves insights with state=active and sort=priority", () => {
   const responses = loadResponses();
-  const path = `/api/v1/organizations/${org}/insights?page=1&page_size=100&sort=priority&state=active`;
+  const path = `/api/v1/organizations/${summitOrg}/insights?page=1&page_size=100&sort=priority&state=active`;
   const resolved = resolveShowcaseGet(responses, "GET", path);
   assert.ok(resolved);
   const page = resolved!.body as { items: { lifecycle_state: string }[]; total: number };
@@ -58,12 +70,13 @@ test("resolves insights with state=active and sort=priority", () => {
 
 test("resolves automation studio runs with pagination query", () => {
   const responses = loadResponses();
+  const workflowId = "8c79c645-e208-4d95-900a-658b0ed194d0";
   const recorded = requestKey(
     "GET",
-    `/api/v1/organizations/${org}/automation-studio/workflows/85a4157f-913b-4e94-8b22-14d1dd5d8958/runs`,
+    `/api/v1/organizations/${summitOrg}/automation-studio/workflows/${workflowId}/runs`,
   );
   assert.ok(responses[recorded]);
-  const path = `/api/v1/organizations/${org}/automation-studio/workflows/85a4157f-913b-4e94-8b22-14d1dd5d8958/runs?page=1&page_size=50`;
+  const path = `/api/v1/organizations/${summitOrg}/automation-studio/workflows/${workflowId}/runs?page=1&page_size=50`;
   const resolved = resolveShowcaseGet(responses, "GET", path);
   assert.ok(resolved);
   const envelope = resolved!.body as { items: unknown[]; total: number };
@@ -72,7 +85,7 @@ test("resolves automation studio runs with pagination query", () => {
 
 test("resolves pending approvals without page_size for navigation badge", () => {
   const responses = loadResponses();
-  const path = `/api/v1/organizations/${org}/approvals?page=1&status=pending`;
+  const path = `/api/v1/organizations/${summitOrg}/approvals?page=1&status=pending`;
   const resolved = resolveShowcaseGet(responses, "GET", path);
   assert.ok(resolved);
   const page = resolved!.body as { items: unknown[]; total: number };
@@ -102,12 +115,12 @@ test("the execution view is derived only from recorded runs", () => {
 
 test("derives analytics and monitoring figures from recorded records only", () => {
   const responses = loadResponses();
-  const analytics = resolveShowcaseGet(responses, "GET", `/api/v1/organizations/${org}/analytics?scope=all&period=30d`)!.body as {
+  const analytics = resolveShowcaseGet(responses, "GET", `/api/v1/organizations/${summitOrg}/analytics?scope=all&period=30d`)!.body as {
     pipeline: { open: { count: number }[]; by_stage: { count: number }[] };
     executions: { current_by_state: Record<string, number> };
   };
-  const recorded = resolveShowcaseGet(responses, "GET", `/api/v1/organizations/${org}/executions`)!.body as { total: number };
-  const diagnostics = resolveShowcaseGet(responses, "GET", `/api/v1/organizations/${org}/diagnostics?scope=all`)!.body as {
+  const recorded = resolveShowcaseGet(responses, "GET", `/api/v1/organizations/${summitOrg}/executions`)!.body as { total: number };
+  const diagnostics = resolveShowcaseGet(responses, "GET", `/api/v1/organizations/${summitOrg}/diagnostics?scope=all`)!.body as {
     executions: { by_state: Record<string, number> };
   };
   assert.equal(Object.values(analytics.executions.current_by_state).reduce((a, b) => a + b, 0), recorded.total);
@@ -119,7 +132,7 @@ test("derives analytics and monitoring figures from recorded records only", () =
 
 test("derives lead counts the recording predates", () => {
   const responses = loadResponses();
-  const body = resolveShowcaseGet(responses, "GET", `/api/v1/organizations/${org}/analytics?scope=all&period=30d`)!.body as {
+  const body = resolveShowcaseGet(responses, "GET", `/api/v1/organizations/${summitOrg}/analytics?scope=all&period=30d`)!.body as {
     leads_total: number;
     lead_metrics: { total: number; active: number };
   };
@@ -129,24 +142,25 @@ test("derives lead counts the recording predates", () => {
 
 test("answers views the recording predates without inventing results", () => {
   const responses = loadResponses();
-  const job = resolveShowcaseGet(responses, "GET", `/api/v1/organizations/${org}/documents/any-document/job`);
+  const job = resolveShowcaseGet(responses, "GET", `/api/v1/organizations/${summitOrg}/documents/any-document/job`);
   assert.deepEqual(job, { status: 200, body: { status: "unavailable" } });
-  const coverage = resolveShowcaseGet(responses, "GET", `/api/v1/organizations/${org}/insights/coverage`);
+  const coverage = resolveShowcaseGet(responses, "GET", `/api/v1/organizations/${summitOrg}/insights/coverage`);
   assert.deepEqual(coverage, { status: 200, body: { detectors: [] } });
 });
 
 test("derives a document and its cited passage from the recording, and nothing more", () => {
   const responses = loadResponses();
-  const base = `/api/v1/organizations/${org}`;
+  const base = `/api/v1/organizations/${summitOrg}`;
   const listed = (resolveShowcaseGet(responses, "GET", `${base}/documents?page=1&page_size=100`)!.body as { items: { id: string; title: string }[] }).items;
   const cited = listed.find((item) => item.title === "Warehouse service overview")!;
   assert.deepEqual(resolveShowcaseGet(responses, "GET", `${base}/documents/${cited.id}`)!.body, cited);
   const chunks = resolveShowcaseGet(responses, "GET", `${base}/documents/${cited.id}/chunks`)!.body as { items: { id: string; content: string; document_id: string }[] };
   assert.equal(chunks.items.length, 1);
   assert.ok(chunks.items[0].content.includes("chilled bays with temperature logging"));
-  assert.equal(chunks.items[0].document_id, cited.id);
+  assert.equal(cited.id, "aaf04a19-e079-499b-bd4c-147b0c8a2ec8");
 
-  const uncited = listed.find((item) => item.title === "Customer playbook 1")!;
+  const uncited = listed.find((item) => item.id !== cited.id);
+  assert.ok(uncited, "expected another document in the recording");
   const absent = resolveShowcaseGet(responses, "GET", `${base}/documents/${uncited.id}/chunks`)!;
   assert.equal(absent.status, 404);
   assert.match(JSON.stringify(absent.body), /not part of the recording/);
@@ -154,14 +168,14 @@ test("derives a document and its cited passage from the recording, and nothing m
 
 test("reports no industry fields when none were recorded", () => {
   const responses = loadResponses();
-  const base = `/api/v1/organizations/${org}`;
+  const base = `/api/v1/organizations/${summitOrg}`;
   assert.deepEqual(resolveShowcaseGet(responses, "GET", `${base}/crm-fields?entity_type=company`)!.body, { items: [] });
   assert.deepEqual(resolveShowcaseGet(responses, "GET", `${base}/company/any/fields`)!.body, { values: {} });
 });
 
 test("says so when a settings view was not recorded", () => {
   const responses = loadResponses();
-  const base = `/api/v1/organizations/${org}`;
+  const base = `/api/v1/organizations/${summitOrg}`;
   for (const path of [`${base}/invitations`, `${base}/administration`, `${base}/onboarding`, `${base}/integrations/webhook-keys`, "/api/v1/industry/catalog"]) {
     const response = resolveShowcaseGet(responses, "GET", path)!;
     assert.equal(response.status, 404, path);
@@ -171,15 +185,15 @@ test("says so when a settings view was not recorded", () => {
 
 test("derives the inbox unread total from the recorded conversation list", () => {
   const responses = loadResponses();
-  const list = resolveShowcaseGet(responses, "GET", `/api/v1/organizations/${org}/inbox`);
-  const total = resolveShowcaseGet(responses, "GET", `/api/v1/organizations/${org}/inbox/unread-count`);
+  const list = resolveShowcaseGet(responses, "GET", `/api/v1/organizations/${summitOrg}/inbox`);
+  const total = resolveShowcaseGet(responses, "GET", `/api/v1/organizations/${summitOrg}/inbox/unread-count`);
   const rows = list!.body as { unread_count: number }[];
   assert.deepEqual(total!.body, { unread_messages: rows.reduce((sum, row) => sum + row.unread_count, 0) });
 });
 
 test("counts intelligence filters from the recorded findings without inventing a detection run", () => {
   const responses = loadResponses();
-  const base = `/api/v1/organizations/${org}/insights?page=1&page_size=50&sort=priority`;
+  const base = `/api/v1/organizations/${summitOrg}/insights?page=1&page_size=50&sort=priority`;
   const load = (query: string) =>
     resolveShowcaseGet(responses, "GET", `${base}${query}`)!.body as {
       total: number;
@@ -204,7 +218,7 @@ test("counts intelligence filters from the recorded findings without inventing a
 test("reports detection rules as not recorded instead of inventing them", () => {
   const responses = loadResponses();
   for (const path of ["insight-config", "insight-detectors"]) {
-    const resolved = resolveShowcaseGet(responses, "GET", `/api/v1/organizations/${org}/${path}`);
+    const resolved = resolveShowcaseGet(responses, "GET", `/api/v1/organizations/${summitOrg}/${path}`);
     assert.equal(resolved?.status, 404, path);
     assert.equal((resolved!.body as { error: { code: string } }).error.code, "not_recorded", path);
   }

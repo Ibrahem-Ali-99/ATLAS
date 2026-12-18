@@ -22,6 +22,12 @@ if (!fs.existsSync(path.join(fixturesSource, "snapshot.json"))) {
   die("showcase/fixtures/snapshot.json missing. Run: uv run --directory apps/api python -m app.scripts.record_showcase_fixture");
 }
 
+const fixAssistant = path.join(repoRoot, "showcase", "fix-assistant-fixture.mjs");
+if (fs.existsSync(fixAssistant)) {
+  const fix = spawnSync("node", [fixAssistant], { cwd: repoRoot, stdio: "inherit" });
+  if (fix.status !== 0) die("fix-assistant-fixture.mjs failed");
+}
+
 fs.rmSync(work, { recursive: true, force: true });
 fs.mkdirSync(work, { recursive: true });
 

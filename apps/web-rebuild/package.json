@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test:unit": "node --experimental-strip-types --test src/data/client.test.ts src/data/session.test.ts src/data/resources.test.ts src/data/overviewModel.test.ts src/data/intelligenceModel.test.ts src/data/approvalsModel.test.ts src/data/crmQuery.test.ts src/data/crmData.test.ts src/data/inboxModel.test.ts src/data/answerSections.test.ts src/data/knowledgeModel.test.ts src/data/executions.test.ts src/data/analyticsModel.test.ts src/data/monitoringModel.test.ts",
+    "test:unit": "node --experimental-strip-types --test src/data/client.test.ts src/data/session.test.ts src/data/resources.test.ts src/data/overviewModel.test.ts src/data/workspaceRoute.test.ts src/data/intelligenceModel.test.ts src/data/approvalsModel.test.ts src/data/crmQuery.test.ts src/data/crmData.test.ts src/data/inboxModel.test.ts src/data/answerSections.test.ts src/data/knowledgeModel.test.ts src/data/executions.test.ts src/data/analyticsModel.test.ts src/data/monitoringModel.test.ts",
     "typecheck": "tsc --noEmit",
     "e2e": "playwright test",
     "build:showcase": "node showcase/build.mjs",

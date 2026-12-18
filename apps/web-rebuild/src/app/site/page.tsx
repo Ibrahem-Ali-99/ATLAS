@@ -315,9 +315,10 @@ export default function SitePage() {
             <p className="site-kicker">Interactive showcase</p>
             <h2>Open the Summit Lane demo workspace.</h2>
             <p className="site-copy">
-              Walk through CRM, knowledge, assistant, automation, and approvals in one coherent scenario. Industry pack
-              journeys on the demo page use qualification screenshots; self-hosted deployments can provision short-lived
-              visitor organizations through the API.
+              Walk CRM, inbox, grounded Assistant citations, campaigns, monitoring, Automation Studio, and approvals on
+              Summit Lane Group. On GitHub Pages this is a static snapshot with session-local mutations; screenshots on
+              this page come from that build. Self-hosted deployments can still provision short-lived visitor organizations
+              through the API.
             </p>
           </div>
           <LaunchDemo label="Open interactive showcase" />

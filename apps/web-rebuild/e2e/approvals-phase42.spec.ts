@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { api, openNav, signIn, settled } from "./phase33-support";
+import { api, e2ePrimaryMembership, openNav, signIn, settled } from "./phase33-support";
 
 // Screenshots and evidence are written only when a folder is supplied.
 const shots = process.env.ATLAS_P42_SHOTS;
@@ -26,7 +26,7 @@ async function shot(page: Page, name: string): Promise<void> {
 
 async function context(page: Page): Promise<Ctx> {
   const session = await page.request.get("/api/v1/auth/me").then((response) => response.json());
-  const orgId = session.memberships[0].organization_id as string;
+  const orgId = e2ePrimaryMembership(session).organization_id as string;
   return { base: `/api/v1/organizations/${orgId}`, headers: { "X-CSRF-Token": session.csrf_token }, orgId, userId: session.user.id };
 }
 

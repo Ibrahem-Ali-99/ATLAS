@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { api, openNav, setTheme, signIn, type Seed, settled } from "./phase33-support";
+import { api, e2ePrimaryMembership, openNav, setTheme, signIn, type Seed, settled } from "./phase33-support";
 
 // Screenshots and reconciliation evidence are written only when a folder is supplied.
 const out = process.env.ATLAS_P6_OUT;
@@ -18,7 +18,7 @@ type ExecutionPage = { total: number; items: { id: string; state: string }[] };
 // Own record names: specs that share one database must not collide with each other.
 async function seedRecords(page: Page): Promise<Seed> {
   const session = await page.request.get("/api/v1/auth/me").then((response) => response.json());
-  const orgId = session.memberships[0].organization_id as string;
+  const orgId = e2ePrimaryMembership(session).organization_id as string;
   const ctx = { base: `/api/v1/organizations/${orgId}`, headers: { "X-CSRF-Token": session.csrf_token as string } };
   const company = await api<{ id: string }>(page, ctx, "post", "/companies", { name: "Meridian Cold Chain", industry: "Food distribution" });
   const lead = await api<{ id: string }>(page, ctx, "post", "/leads", { title: "Meridian onboarding", status: "qualified", source: "website", owner_user_id: session.user.id, company_id: company.id });
@@ -167,7 +167,7 @@ test("analytics, monitoring and remaining screens report recorded data only", as
     await shot(page, "integrations", false);
     await openNav(page, "Agent Runs");
     await shot(page, "agent-runs", false);
-    await page.getByRole("button", { name: "Actions and workflow runs are listed in Executions" }).click();
+    await page.getByRole("button", { name: "Workflow and action runs are in Executions" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Executions" })).toBeVisible();
   });
 

@@ -1,6 +1,75 @@
 import { useEffect, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { ChevronRight, X, type LucideIcon } from "lucide-react";
 
+export function ModuleHeading({
+  kicker,
+  title,
+  description,
+  children,
+}: {
+  kicker?: ReactNode;
+  title: string;
+  description?: ReactNode;
+  children?: ReactNode;
+}) {
+  return (
+    <header className="module-heading module-recovery-heading">
+      <div>
+        {kicker ? <div className="kicker">{kicker}</div> : null}
+        <h1>{title}</h1>
+        {description ? <p>{description}</p> : null}
+      </div>
+      {children ? <div className="page-actions">{children}</div> : null}
+    </header>
+  );
+}
+
+export function ModuleMetrics({ children, secondary, className = "" }: { children: ReactNode; secondary?: boolean; className?: string }) {
+  return (
+    <section className={`mod-metrics${secondary ? " mod-metrics-secondary" : ""} ${className}`.trim()} aria-label="Summary metrics">
+      {children}
+    </section>
+  );
+}
+
+export function ModuleMetric({
+  label,
+  value,
+  detail,
+  icon: Icon,
+  onClick,
+}: {
+  label: string;
+  value: string | number;
+  detail?: string;
+  icon?: LucideIcon;
+  onClick?: () => void;
+}) {
+  const body = (
+    <>
+      {Icon ? (
+        <span className="mod-metric-icon" aria-hidden="true">
+          <Icon size={17} />
+        </span>
+      ) : null}
+      <span>
+        <span className="mod-metric-label">{label}</span>
+        <strong>{typeof value === "number" ? value.toLocaleString("en-US") : value}</strong>
+        {detail ? <small>{detail}</small> : null}
+      </span>
+      {onClick ? <ChevronRight className="mod-metric-arrow" size={16} aria-hidden="true" /> : null}
+    </>
+  );
+  if (onClick) {
+    return (
+      <button type="button" className="mod-metric" onClick={onClick}>
+        {body}
+      </button>
+    );
+  }
+  return <article className="mod-metric mod-metric-static">{body}</article>;
+}
+
 export type Tone = "neutral" | "blue" | "green" | "amber" | "red" | "purple";
 
 export function Button({

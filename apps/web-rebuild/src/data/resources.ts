@@ -97,7 +97,7 @@ export async function loadCrm(): Promise<Record<CrmSection, CrmRecord[]>> {
     Companies: companies.map((item) => ({
       id: item.id,
       name: item.name,
-      detail: [item.industry, item.website].filter(Boolean).join(" · ") || "Company",
+      detail: item.industry || "Company",
       status: item.archived_at ? "Archived" : "Active",
       owner: "Unassigned",
       updated: relativeTime(item.updated_at),
@@ -720,6 +720,7 @@ export type ApprovalRow = {
   execution_error: string | null;
   execution_result?: Record<string, unknown> | null;
   requested_by: string;
+  run_id?: string | null;
   /** Absent in the static demonstration, whose recordings predate server-side context. */
   context?: ApprovalContext;
 };

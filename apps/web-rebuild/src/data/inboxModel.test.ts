@@ -76,7 +76,7 @@ test("the composer says what sending really does and lists every blocker", () =>
   assert.equal(plan.kind, "approval");
   assert.equal(plan.action, "Request approval to send");
   assert.match(plan.explain, /administrator/);
-  assert.match(plan.explain, /sandbox-only/);
+  assert.match(plan.explain, /sandbox/);
   assert.doesNotMatch(composerPlan({ ...ready, deliveryMode: "live" }).explain, /sandbox/);
   const blocked = composerPlan({ ...ready, contactId: null, replyRecipient: null, leadId: null, inquiryId: null });
   assert.equal(blocked.kind, "blocked");

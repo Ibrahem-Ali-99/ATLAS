@@ -17,6 +17,8 @@ const measures = [
 ];
 
 const achievements = [
+  "Public showcase: 56 recorded API responses with manifest SHA validation; 26/26 Playwright showcase tests and 67/67 frontend unit tests (see docs/evidence/experience-recovery-qualification.md)",
+  "Experience recovery: Overview-aligned module shell across the signed-in desk, including Automation Studio and showcase banners",
   "Assistant business tools: 23 typed tools in app/domains/assistant/tools.py",
   "Business capability evaluation pack: 154 frozen cases in evaluation/business-capabilities/",
   "API pytest collection: 1,057 tests across 135 modules in apps/api/tests (see release verification for executed counts)",

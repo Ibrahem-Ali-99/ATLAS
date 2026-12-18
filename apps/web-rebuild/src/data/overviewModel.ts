@@ -99,13 +99,24 @@ export function buildAttention(input: AttentionInput): AttentionItem[] {
 
 // --- Pipeline -----------------------------------------------------------------------------
 
-export type OpportunityInput = { stage: string; value: number | null; currency: string };
+export type OpportunityInput = { stage: string; value: number | null; currency: string; probability?: number | null };
 export type MoneyTotal = { currency: string; amount: number };
 export type StageSummary = { stage: string; label: string; count: number; values: MoneyTotal[]; unvalued: number };
+export type CurrencyPipeline = {
+  currency: string;
+  count: number;
+  valuedCount: number;
+  amount: number;
+  weighted: number | null;
+  weightedCount: number;
+};
+export type ClosedSummary = { won: number; lost: number; wonValues: MoneyTotal[]; lostValues: MoneyTotal[] };
 export type PipelineSummary = {
   open: StageSummary[];
   openCount: number;
   openValues: MoneyTotal[];
+  openByCurrency: CurrencyPipeline[];
+  closed: ClosedSummary;
   won: number;
   lost: number;
 };
@@ -124,33 +135,51 @@ function addMoney(target: MoneyTotal[], currency: string, amount: number) {
   else target.push({ currency, amount });
 }
 
+/** Same rule as the API: stored 0–1 is a fraction, 1–100 is a percentage, anything else is ignored. */
+export function probabilityFraction(value: number | null | undefined): number | null {
+  if (value == null || !Number.isFinite(value) || value < 0 || value > 100) return null;
+  return value <= 1 ? value : value / 100;
+}
+
 /**
  * Groups opportunities by stage. Amounts are summed per currency and never converted or
- * combined across currencies. Terminal stages are counted, not valued, so the figure shown
- * is an open pipeline value rather than anything realised.
+ * combined across currencies. Open value is pipeline, not revenue. Closed deals are counted
+ * and valued separately so they are never mixed into the open pipeline total.
  */
 export function buildPipeline(opportunities: OpportunityInput[], configuredOrder: string[] = []): PipelineSummary {
   const byStage = new Map<string, StageSummary>();
   const openValues: MoneyTotal[] = [];
+  const openByCurrency = new Map<string, CurrencyPipeline>();
+  const wonValues: MoneyTotal[] = [];
+  const lostValues: MoneyTotal[] = [];
   let won = 0;
   let lost = 0;
   for (const item of opportunities) {
     const key = item.stage.trim().toLowerCase();
-    if (key === "won") {
-      won += 1;
-      continue;
-    }
-    if (key === "lost") {
-      lost += 1;
+    const currency = item.currency.trim().toUpperCase() || "USD";
+    if (key === "won" || key === "lost") {
+      if (key === "won") won += 1;
+      else lost += 1;
+      if (item.value != null && Number.isFinite(item.value)) addMoney(key === "won" ? wonValues : lostValues, currency, item.value);
       continue;
     }
     const current = byStage.get(key) ?? { stage: key, label: stageLabel(key), count: 0, values: [], unvalued: 0 };
     current.count += 1;
+    const bucket = openByCurrency.get(currency) ?? { currency, count: 0, valuedCount: 0, amount: 0, weighted: null, weightedCount: 0 };
+    bucket.count += 1;
     if (item.value == null || !Number.isFinite(item.value)) current.unvalued += 1;
     else {
-      addMoney(current.values, item.currency, item.value);
-      addMoney(openValues, item.currency, item.value);
+      addMoney(current.values, currency, item.value);
+      addMoney(openValues, currency, item.value);
+      bucket.valuedCount += 1;
+      bucket.amount += item.value;
+      const chance = probabilityFraction(item.probability);
+      if (chance != null) {
+        bucket.weighted = (bucket.weighted ?? 0) + item.value * chance;
+        bucket.weightedCount += 1;
+      }
     }
+    openByCurrency.set(currency, bucket);
     byStage.set(key, current);
   }
   const rank = (stage: string): number => {
@@ -162,11 +191,54 @@ export function buildPipeline(opportunities: OpportunityInput[], configuredOrder
   const open = [...byStage.values()].sort((a, b) => rank(a.stage) - rank(b.stage) || a.stage.localeCompare(b.stage));
   const sortMoney = (list: MoneyTotal[]) => list.sort((a, b) => a.currency.localeCompare(b.currency));
   open.forEach((stage) => sortMoney(stage.values));
-  return { open, openCount: open.reduce((sum, stage) => sum + stage.count, 0), openValues: sortMoney(openValues), won, lost };
+  return {
+    open,
+    openCount: open.reduce((sum, stage) => sum + stage.count, 0),
+    openValues: sortMoney(openValues),
+    openByCurrency: [...openByCurrency.values()].sort((a, b) => a.currency.localeCompare(b.currency)),
+    closed: { won, lost, wonValues: sortMoney(wonValues), lostValues: sortMoney(lostValues) },
+    won,
+    lost,
+  };
 }
 
 export function formatMoney(total: MoneyTotal): string {
   return `${total.currency} ${Math.round(total.amount).toLocaleString("en-US")}`;
+}
+
+export function formatMoneyDisplay(total: MoneyTotal): string {
+  const amount = Math.round(total.amount).toLocaleString("en-US");
+  if (total.currency === "EUR") return `€${amount}`;
+  if (total.currency === "USD") return `$${amount}`;
+  return `${total.currency} ${amount}`;
+}
+
+export function stageValue(stage: StageSummary, currency: string): number {
+  return stage.values.find((item) => item.currency === currency)?.amount ?? 0;
+}
+
+/** Axis maximum is a readable step above the largest recorded stage value. */
+export function chartAxis(peak: number): { max: number; ticks: number[] } {
+  if (!(peak > 0)) return { max: 1, ticks: [1, 0.75, 0.5, 0.25, 0] };
+  const rough = peak / 4;
+  const magnitude = 10 ** Math.floor(Math.log10(rough));
+  const residual = rough / magnitude;
+  const nice = residual <= 1 ? 1 : residual <= 2 ? 2 : residual <= 2.5 ? 2.5 : residual <= 5 ? 5 : 10;
+  const step = nice * magnitude;
+  const max = Math.ceil(peak / step) * step;
+  return { max, ticks: [max, max * 0.75, max * 0.5, max * 0.25, 0] };
+}
+
+export function formatAxisTick(currency: string, value: number): string {
+  const compact = value >= 1000 && value % 1000 === 0 ? `${value / 1000}k` : Math.round(value).toLocaleString("en-US");
+  if (currency === "EUR") return `€${compact}`;
+  if (currency === "USD") return `$${compact}`;
+  return `${currency} ${compact}`;
+}
+
+export function leadWinRate(won: number, lost: number): { won: number; lost: number; closed: number; rate: number | null } {
+  const closed = won + lost;
+  return { won, lost, closed, rate: closed === 0 ? null : won / closed };
 }
 
 // --- Intelligence -------------------------------------------------------------------------
@@ -233,9 +305,15 @@ export function groupInsights(
     }
     const top = [...members].sort((a, b) => SEVERITY_RANK[insightSeverity(a.severity)] - SEVERITY_RANK[insightSeverity(b.severity)])[0];
     const affected = [...new Set(members.flatMap((member) => (member.affected_entities ?? []).map((entity) => entity.label)).filter(Boolean))];
+    const groupedLabel =
+      count > 1 && (detector === "workflow_failure" || detector === "studio_run_failure")
+        ? `${top.title} · ${count} distinct runs`
+        : count > 1
+          ? `${detectorLabel(detector)} · ${count} records`
+          : top.title;
     groups.push({
       detector,
-      label: count > 1 ? `${detectorLabel(detector)} · ${count} records` : top.title,
+      label: groupedLabel,
       severity: insightSeverity(top.severity),
       count,
       affected: affected.slice(0, 3),
@@ -258,7 +336,48 @@ export type ActivityEvent = {
   target: "lead" | "agentRuns" | "approvals";
   leadId?: string;
   leadTitle?: string;
+  category?: string;
+  tone?: "warn" | "accent";
 };
+
+export type ApprovalTiming = {
+  run_id?: string | null;
+  status: string;
+  expires_at?: string;
+  context?: { effective_status?: string; expired?: boolean };
+};
+
+export function approvalHasExpired(approval: ApprovalTiming, now = Date.now()): boolean {
+  if (approval.context?.expired || approval.context?.effective_status === "expired" || approval.status === "expired") return true;
+  if (approval.status !== "pending" || !approval.expires_at) return false;
+  const expires = Date.parse(approval.expires_at);
+  return Number.isFinite(expires) && expires <= now;
+}
+
+export function describeAgentActivity(
+  status: string,
+  approvals: ApprovalTiming[],
+  now = Date.now(),
+): { category: string; detail: string; tone: "warn" | "accent" } {
+  const linked = approvals;
+  const expired = linked.find((item) => approvalHasExpired(item, now));
+  if (status === "awaiting_approval" && expired) {
+    const when = expired.expires_at ? new Date(expired.expires_at) : null;
+    const deadline = when && !Number.isNaN(when.getTime())
+      ? when.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })
+      : null;
+    return {
+      category: "Agent · expired",
+      detail: deadline ? `Approval deadline passed on ${deadline}.` : "The approval deadline has passed.",
+      tone: "warn",
+    };
+  }
+  if (status === "awaiting_approval") {
+    return { category: "Agent · awaiting approval", detail: "Waiting for a person to approve or reject the stored request.", tone: "warn" };
+  }
+  const label = status.replaceAll("_", " ");
+  return { category: "Agent", detail: label.charAt(0).toUpperCase() + label.slice(1), tone: "accent" };
+}
 
 export function mergeActivity(events: ActivityEvent[], limit = 8): ActivityEvent[] {
   return events

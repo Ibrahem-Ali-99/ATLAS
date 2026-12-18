@@ -26,7 +26,7 @@ import {
   Zap,
 } from "lucide-react";
 import { createWorkflowRow, failureMessage, listLeadChoices, listWorkflowRunRows, listWorkflows, relativeTime, reviewWorkflowRun, startWorkflow, updateWorkflowRow, workflowCommand, type WorkflowRunDetail } from "@/data/resources";
-import { Badge, Button, Modal, type Tone } from "./components";
+import { Badge, Button, Modal, ModuleHeading, type Tone } from "./components";
 import { showcaseEnabled } from "@/showcase/config.ts";
 import { AutomationStudioWorkspace } from "./automationStudio";
 import type { ExecutionLinks } from "./executions";
@@ -204,8 +204,15 @@ export function WorkflowsWorkspace(links: ExecutionLinks) {
     return <AutomationStudioWorkspace {...links} onClose={() => { if (confirmLeaveStudio()) setStudioOpen(false); }} />;
   }
   return (
-    <main className="module-main operations-main workflows-main">
-      <div className="module-heading"><div><div className="eyebrow"><span className="live-dot" /> Governed automation</div><h1>Workflows</h1><p>Create and inspect controlled automations with explicit approval steps.</p></div><div className="page-actions"><Button onClick={() => setStudioOpen(true)}><Workflow size={15} /> Open Automation Studio</Button><Button variant="primary" onClick={() => openEditor()}><Plus size={15} /> New workflow</Button></div></div>
+    <main className="module-main operations-main workflows-main module-recovery">
+      <ModuleHeading
+        kicker={<><span className="live-dot" /> Governed automation</>}
+        title="Workflows"
+        description="Create and inspect controlled automations with explicit approval steps."
+      >
+        <Button onClick={() => setStudioOpen(true)}><Workflow size={15} /> Open Automation Studio</Button>
+        <Button variant="primary" onClick={() => openEditor()}><Plus size={15} /> New workflow</Button>
+      </ModuleHeading>
       <div className="workflow-layout">
         <section className="panel workflow-library">
           <div className="operations-toolbar workflow-toolbar"><label className="module-search"><Search size={15} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search workflows" aria-label="Search workflows" /></label><Button size="icon" aria-label="Reset workflow filters" onClick={() => { setStatus("All statuses"); setTrigger("All triggers"); }}><Filter size={14} /></Button></div>

@@ -10,8 +10,9 @@ from sqlalchemy.orm import Session
 
 from app.core.database import engine
 from app.db.tenant_relationships import cross_tenant_violations
-from app.domains.crm.models import Company, Contact, Opportunity
+from app.domains.crm.models import Company, Contact, Inquiry, Interaction, Lead, Opportunity
 from app.domains.identity.models import Organization
+from app.domains.inbox.models import InboxConversation, InboxMessage
 from app.domains.knowledge.models import Document
 from app.scripts import populate_review_flagship as populate
 from app.scripts.schema import describe
@@ -122,6 +123,86 @@ def test_population_is_coherent_and_stays_in_its_workspace(
     assert documents == len(populate._POLICIES)
     with engine.connect() as connection:
         assert cross_tenant_violations(connection) == {}
+
+
+def test_flagship_scenarios_are_varied_and_commercially_related(
+    db: Session, workspaces: dict[str, Any]
+) -> None:
+    assert populate.main(RESET) == 0
+    flagship = workspaces["atlas-demo"]
+
+    companies = {
+        row.id: row
+        for row in db.scalars(select(Company).where(Company.organization_id == flagship))
+    }
+    contacts = list(db.scalars(select(Contact).where(Contact.organization_id == flagship)))
+    leads = {row.id: row for row in db.scalars(select(Lead).where(Lead.organization_id == flagship))}
+    opportunities = list(
+        db.scalars(select(Opportunity).where(Opportunity.organization_id == flagship))
+    )
+    inquiries = list(db.scalars(select(Inquiry).where(Inquiry.organization_id == flagship)))
+    interactions = list(db.scalars(select(Interaction).where(Interaction.organization_id == flagship)))
+    conversations = list(
+        db.scalars(select(InboxConversation).where(InboxConversation.organization_id == flagship))
+    )
+    messages = list(db.scalars(select(InboxMessage).where(InboxMessage.organization_id == flagship)))
+
+    names = [contact.full_name for contact in contacts]
+    assert len(names) == len(set(names))
+    assert all(contact.phone for contact in contacts)
+    assert all(contact.title for contact in contacts)
+    assert all(company.website and company.website.endswith(".example") for company in companies.values())
+    assert all("Fictional record" not in (company.notes or "") for company in companies.values())
+
+    for lead in leads.values():
+        contact = next(item for item in contacts if item.id == lead.contact_id)
+        assert contact.company_id == lead.company_id
+        assert companies[lead.company_id].name.split()[0] in lead.title
+
+    for opportunity in opportunities:
+        lead = leads[opportunity.lead_id]
+        assert opportunity.company_id == lead.company_id
+        assert opportunity.contact_id == lead.contact_id
+        assert "opportunity" not in opportunity.title.lower()
+
+    inquiry_subjects = [item.subject for item in inquiries]
+    assert len(set(inquiry_subjects)) >= 20
+    assert all(not subject.startswith("Customer question:") for subject in inquiry_subjects)
+    for inquiry in inquiries:
+        lead = leads[inquiry.lead_id]
+        assert inquiry.company_id == lead.company_id
+
+    interaction_bodies = [item.body for item in interactions]
+    assert len(set(interaction_bodies)) >= 12
+    assert all("Logged the first enquiry" not in body for body in interaction_bodies)
+
+    outbound = [item.body for item in messages if item.direction == "outbound"]
+    inbound = [item.body for item in messages if item.direction == "inbound"]
+    assert len(set(outbound)) >= 16
+    assert len(set(inbound)) >= 16
+    assert all("A teammate will prepare a reviewed response shortly." not in body for body in outbound)
+
+    contact_by_id = {contact.id: contact for contact in contacts}
+    for conversation in conversations:
+        lead = leads[conversation.lead_id]
+        contact = contact_by_id[conversation.contact_id]
+        company = companies[lead.company_id]
+        assert contact.company_id == company.id
+        assert conversation.contact_id == lead.contact_id
+        assert company.name.split()[0] in conversation.subject
+        assert not conversation.subject.startswith(f"{company.name}:")
+
+    stored_copy = [
+        *[item.subject for item in conversations],
+        *[item.body for item in messages],
+        *[item.subject for item in inquiries],
+        *[item.body for item in inquiries],
+        *interaction_bodies,
+        *[item.title for item in leads.values()],
+        *[item.notes or "" for item in leads.values()],
+        *[item.title for item in opportunities],
+    ]
+    assert all("Co.." not in text for text in stored_copy)
 
 
 def test_replacing_rows_needs_reset_and_repeats_the_same_shape(

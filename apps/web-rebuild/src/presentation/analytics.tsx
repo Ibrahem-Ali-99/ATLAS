@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ChevronRight, CircleAlert, Download, LoaderCircle, RotateCcw } from "lucide-react";
+import { Building2, ChevronRight, CircleAlert, Download, LineChart, LoaderCircle, MessageSquareText, RotateCcw, Users } from "lucide-react";
 import {
   exportAnalytics,
   failureMessage,
@@ -15,7 +15,7 @@ import { daysBetween, money, percent, rangeError, rangeInstants, stageRows } fro
 import { formatDuration, SOURCE_LABELS, STATE_LABELS, type ExecutionEntry, type ExecutionSource, type ExecutionState } from "@/data/executions";
 import { crmTargets, type CrmTarget } from "@/data/crmQuery";
 import { showcaseEnabled } from "@/showcase/config.ts";
-import { Button } from "./components";
+import { Button, ModuleHeading, ModuleMetric, ModuleMetrics } from "./components";
 import { humanize } from "./studioGraph";
 
 type Props = {
@@ -86,13 +86,12 @@ export function AnalyticsWorkspace({ onToast, onOpenCrm, onOpenExecutions, onOpe
   const reset = () => { setPeriod("30d"); setStart(""); setEnd(""); setChannel("all"); setOwnerId(""); };
 
   return (
-    <main className="module-main an">
-      <div className="module-heading">
-        <div>
-          <div className="eyebrow">Business performance</div>
-          <h1>Analytics</h1>
-          <p>What the business has now, what happened in the selected period, and what needs a person.</p>
-        </div>
+    <main className="module-main an module-recovery">
+      <ModuleHeading
+        kicker="Business performance"
+        title="Analytics"
+        description="What the business has now, what happened in the selected period, and what needs a person."
+      >
         {showcaseEnabled() ? null : (
           <div className="an-export">
             <label className="field"><span className="sr-only">Report to export</span>
@@ -103,7 +102,7 @@ export function AnalyticsWorkspace({ onToast, onOpenCrm, onOpenExecutions, onOpe
             <Button size="sm" disabled={exporting || Boolean(invalid)} onClick={exportReport}><Download size={13} /> {exporting ? "Exporting…" : `Export ${report}`}</Button>
           </div>
         )}
-      </div>
+      </ModuleHeading>
 
       <section className="panel an-filters" aria-label="Analytics filters">
         {showcaseEnabled() ? (
@@ -164,9 +163,19 @@ function Report({ data, busy, onOpenCrm, onOpenExecutions, onOpenApprovals }: Om
   const activity = data.customer_activity ?? [];
   const leadsByDay = new Map((data.lead_trend ?? []).map((row) => [row.day, row.count]));
   const response = data.support;
+  const openOpps = data.pipeline?.open.reduce((sum, row) => sum + row.count, 0) ?? 0;
+  const currencies = data.pipeline?.open.length ?? 0;
+  const pendingApprovals = data.approvals?.pending ?? "—";
+  const leadsPeriod = data.comparison?.leads_created?.current ?? [...leadsByDay.values()].reduce((a, b) => a + b, 0);
 
   return (
     <div className="an-report" aria-busy={busy}>
+      <ModuleMetrics>
+        <ModuleMetric label="Open opportunities" value={openOpps} detail={currencies ? `${currencies} ${currencies === 1 ? "currency" : "currencies"}` : "Current pipeline"} icon={LineChart} onClick={() => onOpenCrm(crmTargets.openOpportunities())} />
+        <ModuleMetric label="Leads in period" value={leadsPeriod} detail={periodLabel} icon={Users} />
+        <ModuleMetric label="Inquiries in period" value={inquiries} detail="Recorded customer inquiries" icon={MessageSquareText} />
+        <ModuleMetric label="Pending approvals" value={pendingApprovals} detail="Waiting on a person now" icon={Building2} onClick={onOpenApprovals} />
+      </ModuleMetrics>
       <Section title="Pipeline now" note="Current opportunities. The date period does not apply; the owner filter does. Amounts are recorded values, not revenue, and are never converted between currencies.">
         {data.pipeline?.open.length ? (
           <div className="an-table-wrap">
