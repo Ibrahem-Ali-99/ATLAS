@@ -1,6 +1,6 @@
 {
   "captured_at": "2026-12-17T22:30:42.559857+00:00",
-  "source_commit": "b33c9a86447464d5401eafc7d15fe04970d7ef2f",
+  "source_commit": "374c134c1cdb53fd2cba400caec77a40d9068813",
   "dataset": "summit-lane-atlas-demo",
   "providers": {
     "llm": "double",
@@ -12,7 +12,7 @@
   "organization_name": "Summit Lane Group",
   "fixture_sha256": {
     "snapshot.json": "498aad0b4470f7ba262bf6b6b9fe8c0389b0d40e96dacde2b300b403226be4ec",
-    "api-inventory.json": "f383f17694303041de04c7685845a18fd872571af6fbc672114fe956ca55b09c"
+    "api-inventory.json": "91543244387625b41a07a1fbacf6ae41deedcaf9679e523a3346fa8490eb749c"
   },
   "recording_database": "atlas_e2e_e0dcf52605e7466cbfea9862feeb67c9",
   "scenario_traces": [
