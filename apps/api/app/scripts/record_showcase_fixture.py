@@ -341,7 +341,9 @@ def main() -> int:
             if isinstance(assistant_conversation_id, str):
                 refs["assistant_conversation_id"] = assistant_conversation_id
             conv_rows = _conversation_list_body(responses, org_id) or []
-            refs["conversation_ids"] = [row["id"] for row in conv_rows if isinstance(row, dict) and row.get("id")]
+            refs["conversation_ids"] = [
+                row["id"] for row in conv_rows if isinstance(row, dict) and row.get("id")
+            ]
             campaigns_key = _request_key("GET", f"/api/v1/organizations/{org_id}/campaigns")
             campaigns_body = responses.get(campaigns_key, {}).get("body")
             campaign_rows = campaigns_body if isinstance(campaigns_body, list) else None

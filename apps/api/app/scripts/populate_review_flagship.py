@@ -465,7 +465,9 @@ def populate_flagship(
                 full_name=f"{first} {last}",
                 email=f"{first.lower()}.{last.lower()}@{slug}.example",
                 phone=scenarios.contact_phone(len(contacts)),
-                title=scenarios.CONTACT_TITLES[(index + contact_index) % len(scenarios.CONTACT_TITLES)],
+                title=scenarios.CONTACT_TITLES[
+                    (index + contact_index) % len(scenarios.CONTACT_TITLES)
+                ],
                 origin=Origin.operational,
                 created_at=contact_created,
                 updated_at=contact_created,

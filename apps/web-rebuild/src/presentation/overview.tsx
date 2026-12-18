@@ -417,7 +417,7 @@ export function Overview({
       </Modal>
       <Modal open={reviewing !== null} title={reviewing?.title ?? ""} description="Review the request details before confirming approval." onClose={() => { if (!saving) setReviewing(null); }}>
         <div className="approval-review">
-          <div className="review-callout"><AlertCircle size={17} /><span><strong>Review required</strong><p>Confirm the stored request before it can run.</p></span></div>
+          <div className="review-callout"><AlertCircle size={17} /><span><strong>Review required</strong><p>Confirm the proposal before it can run.</p></span></div>
           <dl>
             <div><dt>Request</dt><dd>{reviewing?.request}</dd></div>
             <div><dt>Record</dt><dd>{reviewing?.detail}</dd></div>

@@ -22,6 +22,7 @@ test("a CRM inquiry can create a follow-up task", async ({ page }) => {
   await page.getByRole("button", { name: "Create follow-up" }).click();
   expect((await created).status()).toBe(201);
   await page.reload();
+  await page.getByRole("navigation", { name: "Primary navigation" }).getByRole("button", { name: "Overview" }).click();
   await expect(page.getByRole("heading", { level: 1, name: /^Overview$/ })).toBeVisible();
   await navigation.getByRole("button", { name: "CRM" }).click();
   await page.getByRole("button", { name: "Tasks", exact: true }).click();

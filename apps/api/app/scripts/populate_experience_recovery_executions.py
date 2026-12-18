@@ -4,6 +4,8 @@ Uses only supported API operations and workflow dispatch against the review API
 (see var/experience-recovery/review.env). Does not reset CRM or Inbox seed data.
 """
 
+# ruff: noqa: E501
+
 from __future__ import annotations
 
 import json
@@ -23,8 +25,8 @@ from app.domains.approvals.models import Approval
 from app.domains.automation.models import WorkflowKind, WorkflowRun, WorkflowStatus
 from app.domains.automation.workflows import dispatch_workflow
 from app.scripts.prepare_summit_recording_workspace import (
-    _complete_workflow,
     _companies,
+    _complete_workflow,
     _leads_for_company,
     _ok,
 )
@@ -54,7 +56,11 @@ def _create_definition(
     created = client.post(
         f"/api/v1/organizations/{org_id}/workflow-definitions",
         headers=headers,
-        json={"name": name, "slug": _slug(name.casefold().replace(' ', '-')), "definition": definition},
+        json={
+            "name": name,
+            "slug": _slug(name.casefold().replace(" ", "-")),
+            "definition": definition,
+        },
     )
     created.raise_for_status()
     workflow = created.json()
@@ -145,8 +151,18 @@ def _successful_follow_up_runs(
             "condition_mode": "any",
             "conditions": [],
             "actions": [
-                {"type": "create_task", "title": "Confirm service requirements", "priority": "normal", "due_in_hours": 48},
-                {"type": "create_task", "title": "Schedule warehouse walkthrough", "priority": "high", "due_in_hours": 72},
+                {
+                    "type": "create_task",
+                    "title": "Confirm service requirements",
+                    "priority": "normal",
+                    "due_in_hours": 48,
+                },
+                {
+                    "type": "create_task",
+                    "title": "Schedule warehouse walkthrough",
+                    "priority": "high",
+                    "due_in_hours": 72,
+                },
             ],
         },
     )
@@ -394,9 +410,7 @@ def _agent_runs(client: httpx.Client, org_id: str, headers: dict[str, str]) -> l
             entry["run"] = run
             run_id = str(run["id"])
             if run.get("status") == RunStatus.awaiting_approval.value and completed < 2:
-                entry["completion"] = _approve_and_resume_agent_run(
-                    client, org_id, headers, run_id
-                )
+                entry["completion"] = _approve_and_resume_agent_run(client, org_id, headers, run_id)
                 if entry["completion"].get("status_after") == RunStatus.completed.value:
                     completed += 1
         else:
@@ -516,7 +530,9 @@ def main() -> int:
         baseline_lead = evidence["steps"]["baseline_workflow"].get("lead_id")
         if baseline_lead:
             consumed_leads.add(str(baseline_lead))
-        evidence["steps"]["successful_follow_ups"] = _successful_follow_up_runs(client, org_id, headers)
+        evidence["steps"]["successful_follow_ups"] = _successful_follow_up_runs(
+            client, org_id, headers
+        )
         for item in evidence["steps"]["successful_follow_ups"]:
             consumed_leads.add(str(item["lead_id"]))
         evidence["steps"]["failed_follow_up"] = _failed_follow_up_run(
@@ -527,7 +543,9 @@ def main() -> int:
             client, org_id, headers, skip_lead_ids=consumed_leads
         )
         consumed_leads.add(str(evidence["steps"]["approval_workflow"]["lead_id"]))
-        evidence["steps"]["lead_processing"] = _lead_processing_run(client, org_id, headers, user_id)
+        evidence["steps"]["lead_processing"] = _lead_processing_run(
+            client, org_id, headers, user_id
+        )
         evidence["steps"]["agent_runs"] = _agent_runs(client, org_id, headers)
         evidence["steps"]["calendar_approvals"] = _calendar_approvals(client, org_id, headers)
 
@@ -543,7 +561,9 @@ def main() -> int:
             f"/api/v1/organizations/{org_id}/diagnostics?scope=operational",
             headers=headers,
         )
-        evidence["executions_preview"] = executions.json() if _ok(executions) else executions.text[:200]
+        evidence["executions_preview"] = (
+            executions.json() if _ok(executions) else executions.text[:200]
+        )
         evidence["analytics_ok"] = _ok(analytics)
         evidence["diagnostics_ok"] = _ok(diagnostics)
         evidence["summary"] = _summarize(org_id)

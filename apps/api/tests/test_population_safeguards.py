@@ -136,22 +136,30 @@ def test_flagship_scenarios_are_varied_and_commercially_related(
         for row in db.scalars(select(Company).where(Company.organization_id == flagship))
     }
     contacts = list(db.scalars(select(Contact).where(Contact.organization_id == flagship)))
-    leads = {row.id: row for row in db.scalars(select(Lead).where(Lead.organization_id == flagship))}
+    leads = {
+        row.id: row for row in db.scalars(select(Lead).where(Lead.organization_id == flagship))
+    }
     opportunities = list(
         db.scalars(select(Opportunity).where(Opportunity.organization_id == flagship))
     )
     inquiries = list(db.scalars(select(Inquiry).where(Inquiry.organization_id == flagship)))
-    interactions = list(db.scalars(select(Interaction).where(Interaction.organization_id == flagship)))
+    interactions = list(
+        db.scalars(select(Interaction).where(Interaction.organization_id == flagship))
+    )
     conversations = list(
         db.scalars(select(InboxConversation).where(InboxConversation.organization_id == flagship))
     )
-    messages = list(db.scalars(select(InboxMessage).where(InboxMessage.organization_id == flagship)))
+    messages = list(
+        db.scalars(select(InboxMessage).where(InboxMessage.organization_id == flagship))
+    )
 
     names = [contact.full_name for contact in contacts]
     assert len(names) == len(set(names))
     assert all(contact.phone for contact in contacts)
     assert all(contact.title for contact in contacts)
-    assert all(company.website and company.website.endswith(".example") for company in companies.values())
+    assert all(
+        company.website and company.website.endswith(".example") for company in companies.values()
+    )
     assert all("Fictional record" not in (company.notes or "") for company in companies.values())
 
     for lead in leads.values():
@@ -180,7 +188,9 @@ def test_flagship_scenarios_are_varied_and_commercially_related(
     inbound = [item.body for item in messages if item.direction == "inbound"]
     assert len(set(outbound)) >= 16
     assert len(set(inbound)) >= 16
-    assert all("A teammate will prepare a reviewed response shortly." not in body for body in outbound)
+    assert all(
+        "A teammate will prepare a reviewed response shortly." not in body for body in outbound
+    )
 
     contact_by_id = {contact.id: contact for contact in contacts}
     for conversation in conversations:

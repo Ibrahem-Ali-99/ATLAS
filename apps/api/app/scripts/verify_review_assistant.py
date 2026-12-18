@@ -5,11 +5,15 @@ from __future__ import annotations
 import json
 import os
 import re
+from pathlib import Path
 from typing import Any
 
-from pathlib import Path
-
-from app.scripts.review_client import _REPO_ROOT, load_review_env, open_review_session, review_api_base
+from app.scripts.review_client import (
+    _REPO_ROOT,
+    load_review_env,
+    open_review_session,
+    review_api_base,
+)
 
 QUESTIONS: list[dict[str, Any]] = [
     {
